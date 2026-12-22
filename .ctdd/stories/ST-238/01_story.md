@@ -85,6 +85,13 @@ page ── law.run.start ──> service ── spawns ──> runner (own grou
 
 **Presence and authorization.** Starting follows the rule `law.verify` has today for the page: a declared repository or one of its registered worktrees, no Touch ID asked by the server (the page asks for an open window, unchanged). Cancelling is recommended `pilot_only`, like `agents.gesture.interrupt`: an agent must not be able to stop the pilot's run through Anvil. Cost: one touch when the window is closed. What a caller gains over `law.verify`: the run outlives it. An MCP client without a session can already run `law.verify` on a declared repository; it could now leave a run behind it, one at a time and for 60 minutes at most. The caller table is in the contract.
 
+**With the test runner of ST-228 and the build folders of ST-229** (read in `scripts/test-tmp.pl` and its decision; answers of the stream that owns them, 2026-12-22):
+
+- The names of the tests do not change: plain `cargo test` prints the same `Running …` lines with and without the runner (tried by that stream on a small crate). `law.verify` reads only what comes before the parenthesis. A real `law.verify` of this repository through the runner has not been run yet.
+- The runner stays in `cargo`'s process group, passes `SIGTERM` on and keeps the output open until it has removed its temporary folder, 2 s at most in the ordinary case. So the lock of the output file (R-8, R-11) frees after that cleanup, inside the 5 s of grace. After a `SIGKILL` the folder waits for the next run. This needs R-12: the runner gives the test the signal mask it received.
+- ST-229 will compare where the test program sits with its checkout, and does not read `CARGO_TARGET_DIR`: `<checkout>/target` (R-13) passes. A refused program prints no test line; when all are refused the run is `failed`, never a verdict. When only some are, their checks would read `MISSING`: P-1 must treat a program that starts and announces no test as a `failed` run.
+- The planned purge of `target/` could have removed a program that a run had not started yet. That stream closes it: no purge for the hour after a plain `cargo test` program starts. An instant remains between the end of the build and the first program; it is left open.
+
 ## 4. Size and deliveries
 
 | Delivery | Content | Size | Needs |
