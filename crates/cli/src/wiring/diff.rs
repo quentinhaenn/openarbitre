@@ -388,7 +388,11 @@ async fn summary<S: Store>(
         ));
     }
     let computed = summarize_cached(&root, Some(head), None, &super::code::cache_db())?.0;
-    Ok(with_age(computed.summary.reviewed(&reviews, &unread), &[], true))
+    Ok(with_age(
+        computed.summary.reviewed(&reviews, &unread),
+        &[],
+        true,
+    ))
 }
 
 /// The reviews of the pull request `pr`: the readable ones, and the records that do not decode.
