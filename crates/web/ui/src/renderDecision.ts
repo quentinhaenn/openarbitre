@@ -48,7 +48,7 @@ export type Model = {
   verdicts: { id: VerdictId; label: string; consequence: string; enabled: false; reason: string }[]
 }
 
-const NO_ACTIONS = (live: boolean) => (live ? 'A verdict on this decision is not available yet.' : 'Sample data: a verdict cannot be recorded here.')
+const NO_ACTIONS = 'Sample data: a verdict cannot be recorded here.'
 const GKIND: Record<string, 'L' | 'T' | 'I' | 'P'> = { law: 'L', test: 'T', invariant: 'I', proof: 'P' }
 const IMPORTANCE = ['high', 'normal', 'low']
 
@@ -77,8 +77,7 @@ function decision(d: Dec, index: number, of: number): DecView {
   }
 }
 
-export function buildModel(r: Report, c?: Comparison, opt: { live?: boolean } = {}): Model {
-  const live = opt.live === true
+export function buildModel(r: Report, c?: Comparison): Model {
   const available = r.status !== 'unavailable'
   const limits = r.limits.filter((l) => l.code !== 'review_fields_unavailable')
   const sorted = available ? [...(r.decisions ?? [])].sort((a, b) => IMPORTANCE.indexOf(a.importance) - IMPORTANCE.indexOf(b.importance)) : null
@@ -110,6 +109,6 @@ export function buildModel(r: Report, c?: Comparison, opt: { live?: boolean } = 
       { label: 'Merge', ...unknown, text: 'This report contains no merge authorisation.' },
       { label: 'Review', ...unknown, text: available ? `${n} decision${n === 1 ? '' : 's'} to review: review state is not read yet` : 'No decision to review: the report is unavailable' },
     ],
-    verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS(live) })) : [],
+    verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS })) : [],
   }
 }

@@ -29,6 +29,8 @@ const fresh = () => ({
   reviews: {},
   stale: false,
   noText: false,
+  textMs: 0,
+  down: false,
   sent: [],
 })
 let S = fresh()
@@ -57,6 +59,7 @@ const answer = (action, input) => {
       const end = input.end + input.context
       return { ref: input.ref, path: input.path, side: input.side, range: { start: input.start, end: input.end }, window: { start, end }, lines: Array.from({ length: end - start + 1 }, (_, i) => ({ line: start + i, text: `line ${start + i}`, in_range: true })) }
     }
+    case 'diff.summarize': S.stale = false; return { ...answer('diff.summary', input), written: true }
     case 'pilot/diff.review': {
       S.sent.push(input.input)
       if (S.stale) return refuse('review_stale', 'the decision is not in the stored summary of that head, or it changed')
@@ -78,6 +81,8 @@ const serve = async () => {
     if (url.pathname.startsWith('/api/')) {
       let body = ''
       for await (const c of req) body += c
+      if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
+      if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
       const d = answer(url.pathname.slice(5), JSON.parse(body || url.searchParams.get('input') || '{}'))
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
@@ -116,7 +121,7 @@ try {
     const ledger = await text('.ledger')
     assert.match(ledger, /none failing/, 'the checks of GitHub are shown')
     assert.match(ledger, /declares no rule: nothing was evaluated/, 'no rule is not a pass')
-    assert.doesNotMatch(ledger, /hold|pass/, 'nothing positive without a rule')
+    assert.doesNotMatch(ledger, /none violated|pass/, 'nothing positive without a rule')
     assert.match(ledger, /no merge verdict exists before that/)
     assert.equal((await button('Accept decision 1')).off, true, 'verdicts wait for the sources')
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('h2.dh')].some((x) => x.textContent.includes('Other decisions the merge gate reads'))), true, 'the unmatched summary decision is listed apart')
@@ -139,7 +144,7 @@ try {
     await p.evaluate(() => { const i = document.querySelector('article .verdict input'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'too wide'); i.dispatchEvent(new Event('input', { bubbles: true })) })
     await shot('reason-' + w)
     await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent.trim() === "Record refusal").click())
-    await wait(() => /You refused this decision: too wide/.test(document.querySelector('article .verdict')?.textContent), 'the refusal and its reason are shown')
+    await wait(() => /You refused this decision at this head: too wide/.test(document.querySelector('article .verdict')?.textContent), 'the refusal and its reason are shown')
     assert.equal(S.sent.at(-1).reason, 'too wide')
     assert.match(await text('.mline'), /blocked/, 'the footer says the merge is blocked')
     await shot('refused-' + w)
@@ -151,7 +156,7 @@ try {
 
   await p.setViewport(1440, 900)
   await open({ rules: [{ name: 'layers', state: 'ok', violations: 0 }], blocker: 'pr_conflict', checks: 'failure', items: [{ name: 'ci', state: 'failure' }] })
-  assert.match(await text('.ledger'), /1 declared rule evaluated at this head, none violated/)
+  assert.match(await text('.ledger'), /1 declared rule, none violated at this head/)
   assert.match(await text('.ledger'), /1 of 1 check failing: ci/)
   assert.match(await text('.ledger'), /merge conflict/)
   await shot('blocked')
@@ -162,8 +167,35 @@ try {
   await p.press('Escape')
   await click('Accept decision 1')
   await wait(() => !!document.querySelector('article .verdict [role="alert"]'), 'a refused act is said')
+  await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.sent.length, 1, 'and never retried')
   await shot('stale')
+  await click('Compute decision summary')
+  await wait(() => !document.querySelector('article .verdict [role="alert"]'), 'computing the summary clears the refusal')
+
+  // a source closed before its text arrives is not opened
+  await open({ textMs: 600 })
+  await p.evaluate(() => document.querySelector('article .evb').click())
+  await wait(() => !!document.querySelector('.ins'), 'reader open, text on its way')
+  await p.press('Escape')
+  await wait(() => !document.querySelector('.ins'), 'closed before the text')
+  assert.equal((await button('Accept decision 1')).off, true, 'the verdict still waits')
+  assert.match(await text('article .verdict .gate'), /0 of 1 opened/)
+
+  // an acceptance given at another head says so
+  await open({ reviews: { 'config:.config/nextest.toml': { review: 'accepted', reviewed_head: 'd'.repeat(40) } } })
+  assert.match(await text('article .vnow'), /another head \(dddddddd\): the files may have changed since/)
+  assert.match(await text('.ledger'), /1 given at another head/)
+  await shot('carried')
+
+  // a summary that cannot be read claims nothing and can be read again
+  S = { ...fresh(), down: true }
+  await p.goto(SEL)
+  await wait(() => /did not answer/.test(document.querySelector('.fr')?.textContent), 'a lost summary is said')
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.vcons').length), 0, 'and offers no verdict')
+  S.down = false
+  await click('Read the decision summary again')
+  await wait(() => !!document.querySelector('article .verdict .vcons'), 'the summary is read again')
 
   await open({ noText: true })
   await p.evaluate(() => document.querySelector('article .evb').click())

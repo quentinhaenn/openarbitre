@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blockRequests, excerptInput, excerptRef, excerptTarget, locatorOfSel, outcomeOf, refusalWords, reportInput, selOf, toWindow } from './live.ts'
-import { buildModel } from './renderDecision.ts'
-import { comparison, report } from './reviewFixtures.test-util.ts'
+import { comparison } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -77,16 +76,6 @@ test('full-diff requests: one per block side that has a range, capped', () => {
   assert.equal(blockRequests(c, 2).length, 2)
   const one = blockRequests({ ...c, blocks: [{ occurrence: 'x', path: 'p', fragments: [], old: undefined, new: { start: 4, end: 6 } }] }, 5)
   assert.deepEqual(one, [{ side: 'new', path: 'p', start: 4, end: 6 }])
-})
-
-test('a live model says this report, not a fixture, and keeps verdicts inert', () => {
-  const m = buildModel(report('ex2-deterministic-complete'), comparison('comparison-f476'), { live: true })
-  assert.ok(m.verdicts.length > 0)
-  for (const v of m.verdicts) {
-    assert.equal(v.enabled, false)
-    assert.ok(!/ample data|fixture|allowed_actions|B\.3/.test(v.reason), v.reason)
-  }
-  assert.match(buildModel(report('ex2-deterministic-complete'), comparison('comparison-f476')).verdicts[0].reason, /Sample data/)
 })
 
 test('a renamed and modified file: old side reads old_path at the base, new side the new path at the head', () => {

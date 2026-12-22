@@ -3,19 +3,18 @@ export type Target = { fx: string; dec: string; key: string }
 type Ev = { key: string }
 
 export function createProofs() {
-  const open = new Set<string>() // proofs the pilot has shown in the reader
-  const failed = new Set<string>() // opened, but their text could not be read
+  const seen = new Map<string, boolean>() // proofs whose read is over: true when their text was shown, false when it could not be read
   const subs = new Set<() => void>()
   let cur: Target | null = null
   let ver = 0
   const k = (fx: string, dec: string, key: string) => `${fx}|${dec}|${key}`
   const bump = () => { ver++; subs.forEach((f) => f()) }
   return {
-    // counts only what the pilot opened or inspected: a contradicting proof shown by default is not read yet
-    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => open.has(k(fx, dec, e.key))).length,
-    inspect(t: Target | null) { if (t) open.add(k(t.fx, t.dec, t.key)); cur = t; bump() },
-    unread: (fx: string, dec: string, es: Ev[]) => es.filter((e) => failed.has(k(fx, dec, e.key))).length,
-    mark(t: Target, read: boolean) { const id = k(t.fx, t.dec, t.key); if (failed.has(id) !== read) return; read ? failed.delete(id) : failed.add(id); bump() },
+    // a proof counts once its text was shown or could not be read, never while it is still read
+    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => seen.has(k(fx, dec, e.key))).length,
+    inspect(t: Target | null) { cur = t; bump() },
+    unread: (fx: string, dec: string, es: Ev[]) => es.filter((e) => seen.get(k(fx, dec, e.key)) === false).length,
+    mark(t: Target, read: boolean) { const id = k(t.fx, t.dec, t.key); if (seen.get(id) !== read) (seen.set(id, read), bump()) },
     target: () => cur,
     subscribe(f: () => void) { subs.add(f); return () => void subs.delete(f) },
     snapshot: () => ver,

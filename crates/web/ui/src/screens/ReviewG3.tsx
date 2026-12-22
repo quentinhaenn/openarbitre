@@ -1,7 +1,7 @@
 // Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report, diff.excerpt and diff.summary; B's fixtures stay beside them. Verdicts are sent for live ones only.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import '../g3.css'
-import { checksRow, linkDecisions, mergeRow, rulesRow, unjudgedWords, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
+import { checksRow, linkDecisions, mergeRow, rulesRow, short, unjudgedWords, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
@@ -15,14 +15,13 @@ import { ENVIRONMENTS } from '../prs.ts'
 import { reviewRows, type RDecision } from '../review.ts'
 import { go, hashOf, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
+import { snapshotLabel } from '../snapshot.ts'
 import { usePrSnapshots, useProjects } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 import { GateSection, useGate, VerdictWell } from './GateReads.tsx'
 
-const short = (h: string) => h.slice(0, 8)
 const models = new WeakMap<object, Model>()
-const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison, { live: !!f.live })), models.get(f.report)!)
-const src = (f: Fixture) => (f.live ? 'this report' : 'the fixture')
+const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
 /** The declared repositories, `null` until the project list is read. */
 const useRepos = (): string[] | null => { const d = useProjects().data; return d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null }
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
@@ -59,9 +58,9 @@ const SIGN = { add: '+', del: '−', ctx: ' ' }
 const scrolls = new Map<string, number>()
 
 const St = ({ rune, tone, children }: { rune: string; tone?: string; children: ReactNode }) => <span className={`st ${tone ?? ''}`}><Rune id={rune} />{children}</span>
-const LSTATE = { unknown: ['perthro', 'calm'], need: ['naudiz', 'need'], pass: ['dagaz', 'good'], info: ['struck-block', 'calm'] } as const
+const LSTATE = { unknown: ['perthro', 'calm'], need: ['naudiz', 'need'], info: ['struck-block', 'calm'] } as const
 /** What a live page knows of the decision summary. */
-type Judge = { gate: GateRead; byId: Map<string, RDecision>; rest: RDecision[]; listedHead: string | undefined; again: () => void }
+type Judge = { gate: GateRead; byId: Map<string, RDecision>; rest: RDecision[]; listed: Listed; again: () => void }
 
 function Stmt({ s, label }: { s: StmtView; label?: string }) {
   return (
@@ -201,11 +200,11 @@ function Verdicts({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
   const g = gate(open, d.evidence.length)
   if (fx.live) {
     const item = judge.byId.get(d.id)
-    if (item) return <VerdictWell key={item.id} item={item} locator={fx.live.locator} head={m.head} listedHead={judge.listedHead} open={open} total={d.evidence.length} unread={proofs.unread(fx.id, d.id, d.evidence)} name={`decision ${d.index}`} again={judge.again} />
+    if (item) return <VerdictWell key={item.id} item={item} locator={fx.live.locator} head={m.head} listed={judge.listed} open={open} total={d.evidence.length} unread={proofs.unread(fx.id, d.id, d.evidence)} name={`decision ${d.index}`} again={judge.again} />
     return (
       <section className="verdict" aria-label={`Verdict on decision ${d.index}`}>
         <h3 className="runhead">Verdict</h3>
-        <p className="hintl" role="status">{unjudgedWords(judge.gate)}</p>
+        <p className="hintl" role="status">{unjudgedWords(judge.gate, fx.report.base.resolved)}</p>
       </section>
     )
   }
@@ -424,7 +423,7 @@ function Leaf({ fx, m, cur, judge }: { fx: Fixture; m: Model; cur: string | null
           </div>
         )}
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} judge={judge} />)}
-        {fx.live && <GateSection gate={judge.gate} rest={judge.rest} locator={fx.live.locator} head={m.head} listedHead={judge.listedHead} again={judge.again} />}
+        {fx.live && <GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
         {m.unaddressed.length > 0 && (
           <><h2 className="dh"><span className="runhead">Unaddressed observations</span><span className="dt">Seen by an analyzer, cited by no decision</span></h2>
             {m.unaddressed.map((u) => <div key={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.length > 0 && <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}</div>)}</>
@@ -434,7 +433,7 @@ function Leaf({ fx, m, cur, judge }: { fx: Fixture; m: Model; cur: string | null
             {m.accounting && <p className="counts"><b>{m.accounting.lines.total} changed lines</b> · {m.accounting.lines.cited} cited by a decision · {m.accounting.lines.uncited} not cited · blocks: {m.accounting.blocks.explained} explained, {m.accounting.blocks.partial} partial, {m.accounting.blocks.unexplained} unexplained</p>}
             {m.noAnalyzers && m.unexplained.length > 0 && <p className="callout">Unexplained because nothing was run, not because nothing was found.</p>}
             {m.unexplained.map((u) => <Unexplained key={u.key} fx={fx} u={u} />)}
-            {m.unexplained.length > 0 && <p className="hintl" style={{ marginTop: 8 }}>{fx.live ? 'Asking about these lines or for a correction is not available yet.' : `Ask about these lines, ask for a correction and examine: not served by ${src(fx)}.`}</p>}</>
+            {m.unexplained.length > 0 && <p className="hintl" style={{ marginTop: 8 }}>{fx.live ? 'Asking about these lines or for a correction is not available yet.' : 'Ask about these lines, ask for a correction and examine: not served by the fixture.'}</p>}</>
         )}
         {m.accounting && m.decisions !== null && <Mechanical m={m} />}
         {m.decisions !== null && <FullDiff fx={fx} />}
@@ -489,12 +488,13 @@ function Ledger({ rows, live }: { rows: LedgerRow[]; live: boolean }) {
   )
 }
 
-function Folio({ fx, listed }: { fx: Fixture; listed: Listed }) {
+type GitHubRead = { label: string; error: string; refreshing: boolean; refresh: () => void } | null
+function Folio({ fx, listed, github }: { fx: Fixture; listed: Listed; github: GitHubRead }) {
   const m = modelOf(fx)
   const { gate: summary, again } = useGate(fx.live, m.head)
-  const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listedHead: listed?.pr.head, again }
+  const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, again }
   const merge = fx.live ? mergeRow(listed, m.head, summary) : null
-  const rows = merge ? [checksRow(listed, m.head), rulesRow(summary), verdictsRow(summary), merge] : m.ledger
+  const rows = merge ? [checksRow(listed, m.head), rulesRow(summary), verdictsRow(summary, m.head), merge] : m.ledger
   const ds = m.decisions ?? []
   const cur = useCurrent(fx, ds.map((d) => d.id))
   const hero = useRef<HTMLElement>(null)
@@ -505,7 +505,7 @@ function Folio({ fx, listed }: { fx: Fixture; listed: Listed }) {
     <div className="folio leaf">
       <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
       {cur === 'past' && ds.length > 0 && (
-        <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">Accounting and file changes</span></div>
+        <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">{judge.rest.length ? 'Other decisions, accounting and file changes' : 'Accounting and file changes'}</span></div>
       )}
       {d && (
         <div className="runner" data-on={gone} inert={!gone}>
@@ -521,6 +521,7 @@ function Folio({ fx, listed }: { fx: Fixture; listed: Listed }) {
         {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading stores the derived comparison. A verdict is recorded in the decision summary the merge gate reads.</p>}
         <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
         <Ledger rows={rows} live={!!fx.live} />
+        {github && <p className="t-fine">Checks and blockers come from the GitHub list, {github.label}. <button type="button" className="btn quiet" disabled={github.refreshing} onClick={github.refresh}>{github.refreshing ? 'Refreshing…' : 'Refresh'}</button>{github.error && <span role="alert"> {github.error}</span>}</p>}
         {ds.length > 0 && (
           <details className="legend">
             <summary>New here? How to read this page</summary>
@@ -545,7 +546,7 @@ function Folio({ fx, listed }: { fx: Fixture; listed: Listed }) {
       )}
       <NextStep fx={fx} ds={ds} cur={cur} />
       {ds.length > 0 && <p className="keys"><kbd>j</kbd><kbd>k</kbd>decisions<kbd>esc</kbd>back</p>}
-      <div className="mline" title={merge?.text}><span className="runhead">Merge</span>{merge?.state === 'need' ? <St rune="naudiz" tone="need">{merge.word}</St> : <St rune="perthro" tone="calm">No verdict</St>}</div>
+      <div className="mline" title={merge?.text}><span className="runhead">Merge</span>{merge?.state === 'need' ? <St rune="naudiz" tone="need">{merge.word}</St> : <St rune="perthro" tone="calm">{merge?.word ?? 'No verdict'}</St>}</div>
     </div>
     </>
   )
@@ -636,7 +637,7 @@ function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: R
 
 export function ReviewG3(): ReactNode {
   const r = useRoute()
-  const { envs, answered } = usePrSnapshots()
+  const { envs, now, answered } = usePrSnapshots()
   const projects = useProjects()
   const [scope] = useScope()
   const opens = ENVIRONMENTS.map((e) => envs.find((x) => x.environment === e)?.open)
@@ -646,7 +647,9 @@ export function ReviewG3(): ReactNode {
   const loc = locatorOfSel(r.sel)
   const row = loc ? rows.find((p) => p.locator === loc) : undefined
   const ls = loc ? live.get(loc) : undefined
-  const listed: Listed = row ? { pr: row, old: !!envs.find((x) => x.environment === row.environment)?.state.old } : null
+  const env = row && envs.find((x) => x.environment === row.environment)
+  const listed: Listed = row ? { pr: row, old: !!env?.state.old } : null
+  const github: GitHubRead = env?.state.meta ? { label: snapshotLabel(env.state.meta, now), error: env.state.refreshError, refreshing: env.state.refreshing, refresh: () => void env.refresh() } : null
   // explicit selection only: one diff.report per selected pull request, never repeated by a list refresh
   useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title) }, [loc, row?.head]) // eslint-disable-line react-hooks/exhaustive-deps
   const fx = loc ? (ls?.kind === 'ok' ? ls.fx : undefined) : FIXTURES.find((f) => f.id === r.sel)
@@ -722,7 +725,7 @@ export function ReviewG3(): ReactNode {
       </nav>
       <div className="fr" ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
         {loc && <LiveNote loc={loc} row={row} ls={ls} answered={answered} />}
-        {fx ? <Folio fx={fx} listed={listed} /> : !picked && (
+        {fx ? <Folio fx={fx} listed={listed} github={github} /> : !picked && (
           <div className="empty">
             <img src="/anvil-emblem.png" alt="" width="132" height="132" />
             <p className="et">Pick a pull request</p>

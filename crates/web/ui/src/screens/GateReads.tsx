@@ -2,13 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { gateOf, openedWords, verdictOff, type GateRead } from '../gateReads.ts'
+import { gateOf, openedWords, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
 import { useStore } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
-
-const short = (h: string) => h.slice(0, 8)
 
 /** `diff.summary` of a live pull request head; re-read only on `again()`. A fixture reads nothing. */
 export function useGate(live: { locator: string } | undefined, head: string): { gate: GateRead; again: () => void } {
@@ -32,10 +30,10 @@ export function useGate(live: { locator: string } | undefined, head: string): { 
   return { gate, again: () => setN((x) => x + 1) }
 }
 
-type Target = { locator: string; head: string; listedHead: string | undefined; again: () => void }
+type Target = { locator: string; head: string; listed: Listed; again: () => void }
 
 /** The verdict recorded on one decision of the summary, and the gestures that change it. */
-export function VerdictWell({ item, locator, head, listedHead, open, total, unread, name, again }: Target & { item: RDecision; open: number; total: number; unread: number; name: string }) {
+export function VerdictWell({ item, locator, head, listed, open, total, unread, name, again }: Target & { item: RDecision; open: number; total: number; unread: number; name: string }) {
   const st = useStore()
   const [busy, setBusy] = useState(false)
   const [refusing, setRefusing] = useState(false)
@@ -44,13 +42,14 @@ export function VerdictWell({ item, locator, head, listedHead, open, total, unre
   const acceptRef = useRef<HTMLButtonElement>(null)
   const refuseRef = useRef<HTMLButtonElement>(null)
   const back = useRef<HTMLButtonElement | null>(null)
+  const well = useRef<HTMLElement>(null)
   // a disabled button drops the focus: it comes back once the call is over
   useEffect(() => {
     if (busy || !back.current) return
-    if (document.activeElement === document.body) back.current.focus({ preventScroll: true })
+    if (document.activeElement === document.body) (back.current.disabled ? well.current : back.current)?.focus({ preventScroll: true })
     back.current = null
   }, [busy])
-  const at = { offered: st.can(['diff.review']).real, listedHead, head, total }
+  const at = { offered: st.can(['diff.review']).real, listed: listed && listed.pr, head, total }
   const off = verdictOff({ ...at, open })
   const takeOff = verdictOff({ ...at, open: total })
   const send = async (state: ReviewState, from: HTMLButtonElement | null, text?: string) => {
@@ -63,6 +62,7 @@ export function VerdictWell({ item, locator, head, listedHead, open, total, unre
       if (!r.ok) return setRefusal({ id: r.id, text: outcomeLine(r).text })
       setRefusing(false)
       setReason('')
+      st.setSay({ ok: true, text: `${{ accepted: 'Acceptance recorded', rejected: 'Refusal recorded', to_review: 'Verdict taken back' }[state]} on ${name}, head ${short(head)}.` })
       again()
     } finally {
       setBusy(false)
@@ -71,12 +71,12 @@ export function VerdictWell({ item, locator, head, listedHead, open, total, unre
   const cancel = () => (setRefusing(false), refuseRef.current?.focus())
   const bad = reasonError(reason)
   return (
-    <section className="verdict" aria-label={`Verdict on ${name}`}>
+    <section className="verdict" ref={well} tabIndex={-1} aria-label={`Verdict on ${name}`}>
       <h3 className="runhead">Verdict</h3>
       <p className={`gate${!off && total > 0 && !unread ? ' ok' : ''}`} role="status">{off ?? openedWords(total, unread)}</p>
       {item.review !== 'to_review' && (
         <p className="vnow">
-          <span>{item.review === 'accepted' ? 'You accepted this decision' : `You refused this decision: ${item.reason ?? 'no reason recorded'}`}{item.reviewedHead && `, at head ${short(item.reviewedHead)}`}</span>
+          <span>{recordedWords(item, head)}</span>
           <button type="button" className="btn quiet" disabled={busy || !!takeOff} title={takeOff ?? undefined} aria-label={`Take back your verdict on ${name}`} onClick={() => void send('to_review', acceptRef.current)}>Take back</button>
         </p>
       )}
@@ -109,18 +109,18 @@ export function VerdictWell({ item, locator, head, listedHead, open, total, unre
           {refusal.id === 'review_stale' && (
             <>
               <p>The decision summary is not stored for this head, or the decision changed. Compute it, read it again, then judge.</p>
-              <ComputeSummary pr={locator} head={head} onDone={again} />
+              <ComputeSummary pr={locator} head={head} onDone={() => (setRefusal(null), again())} />
             </>
           )}
         </div>
       )}
-      <p className="hintl">A verdict here is kept on <span className="mono">{item.id}</span>, for head {short(head)}. It applies while the decision&apos;s text and files stay the same.</p>
+      <p className="hintl">A verdict here is kept on <span className="mono">{item.id}</span>, for head {short(head)}. It follows the decision to later heads while its sentence and list of files stay the same, even if the content of those files changes.</p>
     </section>
   )
 }
 
 /** The summary decisions no report decision carries, and what stands in the way of reading them. */
-export function GateSection({ gate, rest, ...target }: Target & { gate: GateRead; rest: RDecision[] }) {
+export function GateSection({ gate, base, rest, ...target }: Target & { gate: GateRead; base: string; rest: RDecision[] }) {
   const { locator, head, again } = target
   const compute = <ComputeSummary pr={locator} head={head} onDone={again} />
   const stale = gate.kind === 'read' ? staleBanner(gate.review.stale) : null
@@ -128,8 +128,10 @@ export function GateSection({ gate, rest, ...target }: Target & { gate: GateRead
     <>
       {rest.length > 0 && <h2 className="dh"><span className="runhead">Other decisions the merge gate reads</span><span className="dt">In the decision summary, matched to no decision above</span></h2>}
       {stale && <p className="callout">{stale}</p>}
-      {gate.kind === 'read' && gate.review.kind === 'absent' && <div className="callout"><p>The decision summary holds no decision list for this head.</p>{compute}</div>}
-      {gate.kind === 'refused' && <div className="callout"><p>{gate.text}</p>{gate.id === 'head_unavailable' && compute}</div>}
+      {gate.kind === 'read' && gate.base !== base && <div className="callout"><p>The decision summary compares this head with another base ({short(gate.base)}) than this report ({short(base)}). Compute it again before you judge.</p>{compute}</div>}
+      {gate.kind === 'read' && gate.review.kind === 'absent' && <div className="callout"><p>{gate.error ? 'The decisions of this head could not be extracted: review the full diff.' : 'The decision summary holds no decision list for this head.'}</p>{compute}</div>}
+      {gate.kind === 'refused' && <div className="callout"><p>{gate.text}</p>{gate.id === 'head_unavailable' && <><p>Computing the decision summary fetches this head into the clone.</p>{compute}</>}</div>}
+      {gate.kind !== 'loading' && gate.kind !== 'off' && <p className="hintl">{gate.kind === 'down' && 'The service did not answer: the decision summary is not read. '}<button type="button" className="btn quiet" onClick={again}>Read the decision summary again</button></p>}
       {rest.map((d) => (
         <div key={d.id} className="other">
           <p className="claim">{d.summary}</p>
