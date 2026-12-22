@@ -43,6 +43,7 @@ use anvil_diff::facts::FileProblem;
 use anvil_diff::{Snapshot, checkout, zones};
 use sha2::{Digest, Sha256};
 
+use super::change::submitted_change;
 use super::docs::{Revision, docs_digest, latest, revisions};
 use super::orchestrator::of_project;
 use super::reconcile::warning_message;
@@ -2836,6 +2837,13 @@ impl<R: anvil_core::Repo> Agents<R> {
             .check_submit(by, name, &before, &phase, &docs, ctx)
             .await?;
         let digest = digest_text(&head, &docs_digest(&docs));
+        let change = if head.is_empty() {
+            None
+        } else {
+            let read = submitted_change(Path::new(&by.copy), &head);
+            let why = |e| format!("the change identity cannot be read: {e}");
+            Some(read.map_err(|e| precheck_failed(why(e)))?)
+        };
         self.seam("prechecked");
         let data = self.data()?;
         let _lock = lock(&data)?;
@@ -2862,6 +2870,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             head: &head,
             digest: &digest,
             warnings: &warnings,
+            change: change.as_ref(),
         };
         let now = ctx.clock.now();
         let step = st.rec.submit_as(&who, &sub, now).map_err(to_error)?;

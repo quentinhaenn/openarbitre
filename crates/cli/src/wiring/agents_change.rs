@@ -10,6 +10,7 @@ use std::path::Path;
 use anvil_agents::change::{AnchorRec, Change, PrChange, normalise};
 use anvil_core::{Carried, LineMap};
 use anvil_diff::blocks::{SegError, canon_diff};
+use anvil_diff::checkout::{commit_sha, default_base};
 use anvil_diff::comparison::{merge_base, merge_of};
 use sha2::{Digest, Sha256};
 
@@ -25,6 +26,13 @@ pub(super) fn read_change(root: &Path, target: &str, head: &str) -> Result<Chang
         .map_err(unreadable)?
         .ok_or("unreadable change: no common ancestor")?;
     diff_change(root, base, head)
+}
+
+/// What `head` brings to the default branch, as a submission from `copy` records it.
+// ponytail: the target as this clone last fetched it; a head that merged a newer one fetched it too
+pub(super) fn submitted_change(copy: &Path, head: &str) -> Result<Change, String> {
+    let target = default_base(copy).and_then(|b| commit_sha(copy, &b));
+    read_change(copy, &target.ok_or("no target branch")?, head)
 }
 
 /// `anchors` read on `from`, carried to the commit `to` in the same order; anything that cannot

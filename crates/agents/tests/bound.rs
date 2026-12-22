@@ -272,6 +272,7 @@ fn run(c: &Chantier, o: &Op) -> Result<Option<Chantier>, anvil_agents::refusal::
                 head: "h",
                 digest: "d1",
                 warnings: &[],
+                change: None,
             };
             return c.submit_as(&who, &sub, 5).map(|s| Some(s.next));
         }
@@ -684,6 +685,7 @@ fn generated_state_by_event_matrix_matches_table() {
                     head: "h",
                     digest: "d1",
                     warnings: &[],
+                    change: None,
                 };
                 c.submit_as(&who, &sub, 5).map(|_| ()).map_err(|e| e.id)
             }
@@ -757,6 +759,7 @@ fn sub(rev: u64) -> Submission<'static> {
         head: "h",
         digest: "d1",
         warnings: &[],
+        change: None,
     }
 }
 

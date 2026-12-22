@@ -1004,6 +1004,8 @@ pub struct Submission<'a> {
     pub head: &'a str,
     pub digest: &'a str,
     pub warnings: &'a [String],
+    /// What `head` brings to the target, read in step 1 too; `None` without a head (RG-208-22).
+    pub change: Option<&'a Change>,
 }
 
 /// RG-208-16: `Ok` when the session may act on the work item.
@@ -1228,6 +1230,7 @@ impl Chantier {
         if let Some(e) = sub {
             e.head = s.head.into();
             e.digest = s.digest.into();
+            e.change = s.change.cloned();
         }
         step.next.stamp(self.history.len());
         Ok(step)

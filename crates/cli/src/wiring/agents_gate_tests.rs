@@ -910,3 +910,66 @@ fn a_skeleton_handed_over_with_no_commit_refuses_the_code_submit() {
     f.commit_copy("code");
     assert_refused_and_nothing_written(&f, "s-2");
 }
+
+// ---- ST-208 T-17a: the change a submission records ----
+
+/// `code_ready` with its code on a branch, `main` left where it is: the copy, `main`, the head.
+fn code_on_a_branch(tag: &str) -> (Fx, std::path::PathBuf, String, String) {
+    let f = code_ready(tag);
+    let copy = f.dir.join("copy");
+    let main = rev(&copy);
+    git(&copy, &["switch", "-q", "-c", "work"]);
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    let head = f.commit_copy("code");
+    (f, copy, main, head)
+}
+
+fn last_change(f: &Fx) -> (String, Option<anvil_agents::change::Change>) {
+    let rec = f.get("st-9");
+    let e = rec.history.iter().rev().find(|e| e.kind == "submitted");
+    let e = e.expect("a submission");
+    (e.head.clone(), e.change.clone())
+}
+
+// CTDD: RG-208-22
+#[test]
+fn a_submission_records_the_change_its_head_brings_to_main() {
+    let (f, copy, main, head) = code_on_a_branch("change-submit");
+    f.submit_as("s-2").unwrap();
+    let (at, change) = last_change(&f);
+    let change = change.expect("a change");
+    assert_eq!((at, &change.merge_base), (head.clone(), &main));
+    let read = super::super::change::read_change(&copy, &main, &head);
+    assert_eq!(Ok(change), read);
+}
+
+// CTDD: RG-208-21: a commit that lands after the prechecks is not what was submitted
+#[test]
+fn the_change_recorded_is_the_one_the_prechecks_saw() {
+    let (f, copy, main, head) = code_on_a_branch("change-gap");
+    let f = Rc::new(f);
+    let g = f.clone();
+    f.agents.set_seam(move |at| {
+        if at == "prechecked" {
+            g.write_copy("crates/a/src/x.rs", "fn unchecked() {}\n");
+            g.commit_copy("too late");
+        }
+    });
+    f.submit_as("s-2").unwrap();
+    assert_ne!(rev(&copy), head, "a commit did land");
+    let read = super::super::change::read_change(&copy, &main, &head).unwrap();
+    assert_eq!(last_change(&f), (head, Some(read)));
+}
+
+// CTDD: RG-208-22, O-13
+#[test]
+fn a_change_that_cannot_be_read_refuses_the_submission() {
+    let (f, copy, ..) = code_on_a_branch("change-unreadable");
+    git(&copy, &["branch", "-m", "main", "trunk"]);
+    let before = handover_writes(&f);
+    let why = f.submit_as("s-2").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    assert!(m.contains("the change identity cannot be read"), "{m}");
+    assert_eq!(handover_writes(&f), before, "nothing written");
+}
