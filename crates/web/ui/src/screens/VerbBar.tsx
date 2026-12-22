@@ -1,6 +1,7 @@
 // The served gestures of one row, sent through `sendVerb` only (docs/contract/ST-217.md, `VerbRow`).
 import { useRef, useState } from 'react'
-import { confirmWords, groupVerbs, NOTE_MAX, reasonWords, sendVerb, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
+import { confirmWords, groupVerbs, reasonWords, sendVerb, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
+import { NOTE_MAX } from '../progress.ts'
 import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
 

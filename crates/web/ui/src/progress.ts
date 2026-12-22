@@ -8,6 +8,7 @@ export type Step = { name: string; state: string; reason: string }
 export type Task = { id: string; status: string; note: string; at: string; pr: number }
 export type Story = {
   story: string
+  project?: string
   title: string
   kind: string
   repo: string
@@ -313,6 +314,9 @@ export const ABANDON_WARNING = `It is marked abandoned, then one cleanup runs. $
 export function abandonResult(d: Obj): { end: string; released: number; kept: string[]; unavailable: string[] } {
   return { end: str(d, 'end') ?? '', released: num(d, 'released') ?? 0, kept: strings(d, 'kept'), unavailable: strings(d, 'unavailable') }
 }
+
+/** Said only when no call left the page. */
+export const NOTHING_SENT = 'Nothing was sent: the Touch ID window is closed or another action is running.'
 
 /** The line shown after the call: the result, or the refusal with its existing wording. */
 export function abandonLine(r: { ok: true; data: Obj } | { ok: false; id: string; message: string; data?: Obj } | null): string {

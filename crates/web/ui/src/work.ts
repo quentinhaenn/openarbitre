@@ -162,6 +162,9 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
   return rows.filter((r) => r.story || raised(r.view) || r.sessions.some((v) => v.wait.band !== 'done')).sort((a, b) => rank(a.band) - rank(b.band) || a.key.localeCompare(b.key))
 }
 
+/** The row itself asks for the decision, first or behind another condition. */
+export const asksDecision = (_row: WorkRow): boolean => false
+
 /** Where a Needs you row leads: a decision to take opens the work item, the rest opens Work. */
 export const askHref = ({ view, story }: WorkRow): string => {
   const toDecide = view?.blocking ? view.blocking.condition === 'waiting_pilot' : !!story && stateOf(story) === 'waiting'

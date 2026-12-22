@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Session } from './model.ts'
 import type { View } from './view.ts'
-import { askHref, buildRows, countsLine, hhmm, needsRows, remainingOf, sessionFacts, sessionWait, since } from './work.ts'
+import { askHref, asksDecision, buildRows, countsLine, hhmm, needsRows, remainingOf, sessionFacts, sessionWait, since } from './work.ts'
 import { workFixture } from './workFixture.ts'
 
 const NOW = Date.parse('2026-12-21T12:00:00Z')
@@ -114,8 +114,8 @@ test('a raised condition is never hidden, even with no story, task or session; e
 
 test('the same name in two projects gives two rows', () => {
   const rows = served([view('at-10', 'waiting_pilot', 'pilot'), view('at-10', 'limit_until', 'provider', { project: 'lib' })], [])
-  assert.deepEqual(rows.map((r) => [r.key, r.band, r.view!.project]), [['at-10', 'you', 'atlas'], ['at-10@lib', 'waits', 'lib']])
-  assert.match(rows[1].title, /lib/)
+  assert.deepEqual(rows.map((r) => [r.key, r.band, r.view!.project]), [['at-10@atlas', 'you', 'atlas'], ['at-10@lib', 'waits', 'lib']])
+  assert.deepEqual(rows.map((r) => r.title), ['at-10 · atlas', 'at-10 · lib'])
 })
 
 test('normal, provider and system waits stay out of Needs you', () => {
@@ -166,7 +166,9 @@ test('a running session that cannot be observed is trouble, never dead or stoppe
     assert.match(w.cause, new RegExp(`cannot be observed since ${hhmm(AT)}`, 'i'))
     assert.doesNotMatch(`${w.cause} ${w.by} ${w.resume}`, /\b(dead|stopped)\b/i)
   }
-  assert.equal(sessionWait({ ...base, silentSecs: 90_000 }).band, 'working')
+  // The engine sees it: a long silence is an age, not a state.
+  assert.equal(sessionWait({ ...base, shown: 'silent', silentSecs: 90_000 }).band, 'working')
+  assert.equal(sessionWait({ ...base, lifecycle: undefined, observation: undefined, shown: 'silent', silentSecs: 90_000 }).band, 'trouble')
 })
 
 test('the signal uses the served observation time, else the time of the read', () => {
@@ -189,4 +191,43 @@ test('the row of a decision to take opens the work item, any other one opens Wor
   assert.deepEqual([askHref(ask), askHref(wait)], ['#/roadmap?g=at-1', '#/agents'])
   const plan = served([], [{ ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }])[0]
   assert.equal(askHref(plan), '#/roadmap?g=FX-2')
+})
+
+test('two projects, one name: a permission request stays with its project and is never judged by the other attempt', () => {
+  const views = [view('at-10', 'working', 'session s-1', { attempt: 5 }), view('at-10', 'working', 'session s-2', { project: 'lib', attempt: 2 })]
+  const ask: Session = { ...base, id: 'ask', chantier: 'AT-10', attempt: 2, state: 'waiting_permission', shown: 'waiting_permission' }
+  const at = (project: string | undefined, vs = views) => needsRows(served(vs, [], [{ ...ask, project }])).map((r) => [r.key, r.sessions.map((v) => v.s.id)])
+  assert.deepEqual(at('lib'), [['at-10@lib', ['ask']]])
+  assert.deepEqual(at(''), [['at-10', ['ask']]], 'no project known: its own row')
+  assert.deepEqual(at('web', [views[0]]), [['at-10@web', ['ask']]], 'the only view is another project\'s')
+  // One view and no project to compare: they are the same work item.
+  assert.deepEqual(served([views[0]], [], [{ ...ask, attempt: 5, project: '' }]).map((r) => r.key), ['at-10'])
+})
+
+test('two projects, one name: each story keeps its own row, named by project', () => {
+  const stories = ['atlas', 'lib'].map((project) => ({ ...fx.stories[0], story: 'AT-10', title: `AT-10 — in ${project}`, project }))
+  const rows = served([view('at-10', 'waiting_pilot', 'pilot'), view('at-10', 'limit_until', 'provider', { project: 'lib' })], stories)
+  assert.deepEqual(rows.map((r) => [r.key, r.title]), [['at-10@atlas', 'AT-10 · in atlas · atlas'], ['at-10@lib', 'AT-10 · in lib · lib']])
+})
+
+test('once the engine describes the item, an ended session adds no cause of its own', () => {
+  const ended = (endedAs: string, shown: string): Session => ({ ...base, lifecycle: 'ended', observation: undefined, endedAs, shown, state: shown, chantier: 'FX-2' })
+  const got = (s: Session, v: View) => { const r = served([v], [fx.stories[1]], [s])[0]; return [r.band, r.wait.cause] }
+  assert.deepEqual(got(ended('stopped', 'finished'), view('fx-2', 'waiting_external', 'event', { attempt: 3 })), ['waits', 'Waiting for an external event'])
+  assert.deepEqual(got(ended('stopped', 'finished'), view('fx-2', 'waiting_pilot', 'pilot', { attempt: 3 })), ['you', 'Waiting for your decision'])
+  assert.deepEqual(got(ended('not_found', 'not_found'), view('fx-2', 'limit_until', 'provider', { attempt: 3 })), ['waits', 'Paused by the provider'])
+  assert.equal(got(ended('stopped', 'finished'), { chantier: 'fx-2', project: 'atlas', attempt: 3 })[0], 'waits')
+  // Not described by the engine: the old rule stands.
+  assert.equal(buildRows([ended('stopped', 'finished')], [fx.stories[1]], NOW, 0)[0].wait.cause, 'Ended without a verified result.')
+  // A live request is never covered by it.
+  assert.equal(got({ ...base, chantier: 'FX-2', shown: 'waiting_permission', state: 'waiting_permission' }, view('fx-2', 'waiting_external', 'event', { attempt: 3 }))[0], 'you')
+})
+
+test('a row asks for the decision when it is raised first, behind another condition, or declared by the story', () => {
+  const lead = (condition: string, detail: string[] = []) => served([{ ...view('at-1', condition, 'pilot'), blocking: { condition, owner: 'pilot', detail } }], [])[0]
+  assert.deepEqual([lead('waiting_pilot'), lead('merged_outside', ['waiting_pilot']), lead('session_lost')].map(asksDecision), [true, true, false])
+  assert.equal(askHref(lead('merged_outside', ['waiting_pilot'])), '#/roadmap?g=at-1')
+  const plan = { ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }
+  assert.equal(asksDecision(served([], [plan])[0]), true)
+  assert.equal(asksDecision(served([view('fx-2', 'session_lost', 'pilot')], [plan])[0]), false)
 })

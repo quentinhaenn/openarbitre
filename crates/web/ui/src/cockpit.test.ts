@@ -79,4 +79,7 @@ test('a plan review already shown as a work row is asked once; every other ask s
   const keys = (rows: string[]) => oneAsk(q, rows).map((n) => n.key)
   assert.deepEqual(keys(['st-2', 'c1']), q.map((n) => n.key).filter((k) => k !== 'p:plan:st-2'))
   assert.deepEqual(keys([]), q.map((n) => n.key))
+  // One name in two projects: only the review of the row's own project is the same ask.
+  assert.equal(keys(['st-2@p-emp']).includes('p:plan:st-2'), false)
+  assert.equal(keys(['st-2@p-per']).includes('p:plan:st-2'), true)
 })

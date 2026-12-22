@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pilot, post, read, setOnPresenceLost, setSecret } from './api.ts'
+import { pilot, post, read, setOnPresenceLost, setSecret, Unreachable, UNKNOWN_OUTCOME, unknownOutcome } from './api.ts'
 import { closeWindow, openWindow, removeAuthenticator } from './presence.ts'
 
 const seen: { url: string; header?: string }[] = []
@@ -68,4 +68,10 @@ test('a pilot call refused for presence asks the page to reopen the window, once
   setOnPresenceLost(null)
   Object.assign(globalThis, { fetch: real })
   assert.equal(asked, 2)
+})
+
+test('a call that left and got no answer is not said unsent; any other error is not swallowed', () => {
+  assert.deepEqual(unknownOutcome(new Unreachable()), { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME })
+  assert.doesNotMatch(UNKNOWN_OUTCOME, /nothing was sent/i)
+  assert.throws(() => unknownOutcome(new TypeError('bug')), TypeError)
 })

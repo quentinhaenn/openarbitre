@@ -57,7 +57,7 @@ export const stepCapacity = (minutes: number, dir: -1 | 1): number => Math.min(1
 
 export const slippedLine = (n: number) => `${n} task${n === 1 ? '' : 's'} slipped from yesterday. ${n === 1 ? 'It is' : 'They are'} marked below.`
 
-export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[]; parent: string; orchestrates: string; shown?: string; silentSecs?: number; lifecycle?: string; observation?: string; observationSince?: number; attempt?: number; lostSince?: number; lostWhy?: string; endedAs?: string; observedAt?: number; verbs?: Verb[] }
+export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[]; parent: string; orchestrates: string; shown?: string; silentSecs?: number; lifecycle?: string; observation?: string; observationSince?: number; attempt?: number; lostSince?: number; lostWhy?: string; endedAs?: string; observedAt?: number; verbs?: Verb[]; project?: string }
 
 export const toSession = (o: Obj): Session | null => {
   const id = str(o, 'id')

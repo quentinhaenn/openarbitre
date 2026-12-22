@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import type { Obj, Result } from './api.ts'
-import { confirmWords, groupVerbs, itemVerbs, NOTE_MAX, NOTHING_SENT, reasonWords, sendVerb, sessionVerbs, wayOf, type Verb } from './pilotWrites.ts'
+import { UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
+import { confirmWords, groupVerbs, itemVerbs, reasonWords, sendVerb, sessionVerbs, stillServed, wayOf, type Verb } from './pilotWrites.ts'
+import { NOTE_MAX, NOTHING_SENT } from './progress.ts'
 
 const DIR = new URL('../../../cli/tests/golden/chantier_view/', import.meta.url)
 const golden = (name: string): Obj => JSON.parse(readFileSync(new URL(`${name}.json`, DIR), 'utf8')).list
@@ -123,6 +124,7 @@ test('a refusal is said and never retried', async () => {
     return s.text
   }
   assert.equal(await say(null), NOTHING_SENT)
+  assert.equal(await say({ ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }), UNKNOWN_OUTCOME)
   assert.match(await say({ ok: false, id: 'rev_stale', message: 'x', data: { rev: 9, state: { current: 'review' } } } as Result), /moved since you read it \(now at revision 9, phase review\)/)
   assert.equal(await say({ ok: false, id: 'session_lost', message: 'A session of this work item is lost.' } as Result), 'A session of this work item is lost.')
   assert.equal(await say({ ok: false, id: 'odd_id', message: '' } as Result), 'Refused: odd_id')
@@ -134,4 +136,44 @@ test('done is said, and a launch the engine refused after the decision is not hi
   assert.equal(await said({ launched: 's-12', launch_refused: '' }), 'Done: Resume. Session s-12 started.')
   assert.equal(await said({ launch_refused: 'cycle_cap_reached', launch_refused_message: 'The cap is reached.' }), 'Recorded: Resume. No session started: The cap is reached.')
   assert.match(await said({ end: 'abandoned', released: 2, kept: ['copy /x: unmerged'], unavailable: [] }, verb({ action: 'abandon', label: 'Abandon', name: 'agents.chantier.abandon', confirm: true })), /^Ended as abandoned: 2 resources released, kept: copy \/x: unmerged/)
+})
+
+test('reconcile says what started, what was refused and what was left, never a bare Done', async () => {
+  const v = verb({ action: 'reconcile_now', label: 'Reconcile now', name: 'agents.reconcile', input: { chantier: 'at-10' }, takesNote: false })
+  const said = async (data: Obj) => sendVerb(wire({ ok: true, data }).send, [v], v.action)
+  assert.deepEqual(await said({ launched: [], refused: [], skipped: [], lost: [] }), { ok: true, text: 'Done: Reconcile now. Nothing to start.' })
+  assert.deepEqual(await said({ launched: [{ chantier: 'at-10', session: 's-12', attempt: 3 }], refused: [], skipped: [], lost: [] }), { ok: true, text: 'Done: Reconcile now. Session s-12 started.' })
+  assert.deepEqual(await said({ launched: [], refused: [{ chantier: 'at-10', attempt: 3, id: 'session_cap', class: 'transient' }], skipped: [], lost: [] }), { ok: false, text: 'Done: Reconcile now. No session started: session_cap.' })
+  const left = await said({ launched: [], refused: [], skipped: [{ chantier: 'at-10', why: 'tries_exhausted' }], lost: ['s-9'] })
+  assert.equal(left.ok, false)
+  assert.match(left.text, /^Done: Reconcile now\. Not started: .*tried too many times.*Session s-9 is lost\.$/)
+  for (const why of ['terminal', 'backoff', 'blocked_by_session']) assert.doesNotMatch((await said({ skipped: [{ why }] })).text, new RegExp(why))
+})
+
+test('settling and declaring ended report what the engine did, and what it could not see', async () => {
+  const said = async (v: Verb, data: Obj) => (await sendVerb(wire({ ok: true, data }).send, [v], v.action, { confirmed: true })).text
+  const settle = verb({ action: 'settle_release', label: 'Release', name: 'agents.chantier.settle', input: { chantier: 'at-10', answer: 'release' }, takesNote: false, confirm: true })
+  assert.equal(await said(settle, { end: 'ended', released: 1, kept: ['copy /x: unmerged'], unavailable: ['docker'] }), 'Ended as ended: 1 resource released, kept: copy /x: unmerged. Not readable: docker.')
+  const ended = verb({ action: 'declare_ended', label: 'Declare s-7 ended', name: 'agents.session.declare-ended', input: { id: 's-7', confirm: true }, takesNote: false, confirm: true })
+  assert.equal(await said(ended, { found: 'yes', reconcile: 'none' }), 'Done: Declare s-7 ended. Anvil stopped it.')
+  assert.equal(await said(ended, { found: 'no', reconcile: 'none' }), 'Done: Declare s-7 ended. The tool no longer lists it.')
+  assert.equal(await said(ended, { found: 'unknown', reconcile: 'due' }), 'Done: Declare s-7 ended. The tool could not be read: its process may still be running. The next agent can start: use Reconcile now.')
+})
+
+test('a note says where it went, and when no session could receive it', async () => {
+  const said = async (sent_to: string, note: string) => (await sendVerb(wire({ ok: true, data: { sent_to } }).send, [verb()], 'resume', { note })).text
+  assert.match(await said('orchestrator', 'x'), /^Done: Resume\. Your note went to the project's orchestrator\.$/)
+  assert.match(await said('', 'x'), /no session could receive it/)
+  assert.equal(await said('', ''), 'Done: Resume.')
+})
+
+test('a lost session still counts: the confirmation says so', () => {
+  assert.match(confirmWords(verb({ action: 'declare_lost', confirm: true })), /still counts.*may still be running/i)
+})
+
+test('an opened gesture is sent only while the engine still serves the same one', () => {
+  const v = verb({ action: 'declare_ended', name: 'agents.session.declare-ended', input: { id: 's-7', confirm: true }, confirm: true })
+  assert.equal(stillServed(v, [verb(), { ...v, input: { ...v.input } }]), true)
+  for (const now of [[], [{ ...v, input: { id: 's-8', confirm: true } }], [{ ...v, enabled: false, reason: 'not_lost' }], [{ ...v, action: 'other' }]]) assert.equal(stillServed(v, now), false)
+  assert.equal(stillServed(verb(), [verb({ input: { chantier: 'at-10', rev: 9, option: 'resume' } })]), false)
 })

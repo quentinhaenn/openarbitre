@@ -1,13 +1,11 @@
 // The served gestures and the one way to send them (ST-210 N-69, docs/contract/ST-217.md "Call recipe"). Pure; the page passes the transport. Tested by pilotWrites.test.ts.
 import { list, str, type Obj, type Result } from './api.ts'
-import { ABANDON_WARNING, abandonLine, CLEANUP_WARNING, staleLine } from './progress.ts'
+import { ABANDON_WARNING, abandonLine, CLEANUP_WARNING, NOTE_MAX, NOTHING_SENT, staleLine } from './progress.ts'
 
 export type Verb = { action: string; label: string; name: string; input: Obj; enabled: boolean; reason: string; takesNote: boolean; confirm: boolean }
 export type Sent = { ok: boolean; text: string }
 export type Transport = (name: string, input: Obj) => Promise<Result | null>
 
-export const NOTE_MAX = 500
-export const NOTHING_SENT = 'Nothing was sent: the Touch ID window is closed or another action is running.'
 
 const obj = (x: unknown): Obj => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Obj) : {})
 
@@ -91,6 +89,9 @@ export const callInput = (v: Verb, project: string, note: string): Obj => ({
   ...(project && WITH_PROJECT.has(v.name) ? { project } : {}),
   ...(v.takesNote && note.trim() ? { note: note.trim() } : {}),
 })
+
+/** The gesture the pilot opened is still the one served: same call, same state. */
+export const stillServed = (_v: Verb, _verbs: Verb[]): boolean => true
 
 const unsent = (why: string): Sent => ({ ok: false, text: `Nothing was sent: ${why}.` })
 

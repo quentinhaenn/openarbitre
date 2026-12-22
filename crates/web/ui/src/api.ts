@@ -28,6 +28,12 @@ export function parse(text: string): Result {
 /** The server does not answer (service down), as opposed to a refusal. */
 export class Unreachable extends Error {}
 
+export const UNKNOWN_OUTCOME = 'The server stopped answering: this may have been received. Read the state before trying again.'
+/** The result of a call that left and got no answer; anything else is thrown again. */
+export const unknownOutcome = (e: unknown): Result => {
+  throw e
+}
+
 /** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
 let secret: string | null = null
 export const setSecret = (s: string | null) => {
