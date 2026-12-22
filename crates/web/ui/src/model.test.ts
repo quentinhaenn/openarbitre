@@ -121,3 +121,10 @@ test('a session reads how many messages wait and how many are not confirmed', ()
 test('a session is fenced only when the server says so', () => {
   assert.deepEqual([true, false, undefined, 'true'].map((fenced) => toSession({ id: 's', fenced })!.fenced), [true, undefined, undefined, undefined])
 })
+
+test('the model of a session is carried, and unknown is not a model', () => {
+  const s = toSession({ id: 's', model_assigned: 'sonnet', model_effective: 'claude-sonnet-5-6', model_gap: 'no' })!
+  assert.deepEqual([s.modelAssigned, s.modelEffective, s.modelGap], ['sonnet', 'claude-sonnet-5-6', undefined])
+  const u = toSession({ id: 's', model_assigned: 'sonnet', model_effective: 'unknown', model_gap: 'yes' })!
+  assert.deepEqual([u.modelEffective, u.modelGap], [undefined, true])
+})

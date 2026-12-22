@@ -190,6 +190,9 @@ export function groups(tasks: Task[]): Group[] {
   })
 }
 
+/** The pull request column of a task: `pr` is a planned index until the task starts, then possibly a GitHub number, unmarked. */
+export const taskPrWords = (t: Pick<Task, 'pr' | 'status'>): string => (!t.pr ? 'PR not said' : t.status === 'todo' ? `Planned PR ${t.pr}` : 'PR planned')
+
 /** A task's last update as a short age ("3 h ago"); text that is not a date is shown as it came. */
 export function sinceWords(at: string, now: number): string {
   const t = Date.parse(at)

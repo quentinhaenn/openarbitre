@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, type Story, storiesNotRead, cellWords, finished, CELL_MARK, openTasks, openTasksLine, notDone } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, stateOf, stateWord, summary, taskCounts, taskPrWords, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, type Story, storiesNotRead, cellWords, finished, CELL_MARK, openTasks, openTasksLine, notDone } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -268,4 +268,10 @@ test('a story whose steps are all over with tasks still open says so and is not 
   for (const state of ['deferred', 'unknown', 'closed', 'in_progress', 'to_validate']) assert.equal(openTasks(of(['done', state], 'todo')), 0, state)
   assert.equal(openTasks(of([], 'todo')), 0)
   assert.deepEqual([notDone(of(['done'], 'blocked')), finished(of(['done'], 'blocked')), notDone(of(['done'], 'done')), notDone({ ...of(['closed'], 'done'), current: 'plan' })], [true, true, false, true])
+})
+
+test('a task shows its number only while it can only be the planned index', () => {
+  assert.equal(taskPrWords({ pr: 2, status: 'todo' }), 'Planned PR 2')
+  assert.equal(taskPrWords({ pr: 607, status: 'done' }), 'PR planned')
+  assert.equal(taskPrWords({ pr: 0, status: 'todo' }), 'PR not said')
 })

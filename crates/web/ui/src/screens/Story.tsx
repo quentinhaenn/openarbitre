@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, H
 import { useEffect, useState, type ReactNode } from 'react'
 import { list, obj, str, type Result } from '../api.ts'
 import { docKind, matching, toWaiting } from '../approval.ts'
-import { ACTION, ALERT_SHORT, alertWord, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, DOCUMENTS, storyInput, docHeading, documentsNote, type CellState, type Story, CELL_MARK, cellWords, storiesNotRead, notDone, openTasks, openTasksLine, type Cell } from '../progress.ts'
+import { ACTION, ALERT_SHORT, alertWord, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, taskPrWords, TASK_WORDS, titleOf, toStories, toDocs, DOCUMENTS, storyInput, docHeading, documentsNote, type CellState, type Story, CELL_MARK, cellWords, storiesNotRead, notDone, openTasks, openTasksLine, type Cell } from '../progress.ts'
 import { itemVerbs, pausedLine } from '../pilotWrites.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -289,7 +289,7 @@ function PlanReview({ s, project }: { s: Story; project: string }) {
                   {t.status === 'done' ? <Check className="size-3.5 text-success" aria-hidden /> : t.status === 'blocked' || t.status === 'abandoned' ? <X className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5 text-soft" aria-hidden />}
                   {TASK_WORDS[t.status] ?? t.status}
                 </span>
-                <span className="w-24 text-xs text-soft">{t.pr ? `PR ${t.pr}` : 'PR not said'}</span>
+                <span className="w-24 text-xs text-soft">{taskPrWords(t)}</span>
                 <span className="w-40 text-right text-xs text-soft" title={t.at || undefined}>{t.at ? sinceWords(t.at, Date.now()) : 'not started'}</span>
               </div>
             ))}
