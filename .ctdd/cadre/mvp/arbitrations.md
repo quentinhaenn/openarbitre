@@ -60,7 +60,7 @@ Last update: 2026-12-22, late evening.
 | D-20 | Sensitive commands go to the page with Touch ID (ST-243, option A): **agreement in principle** | no command leaves the terminal before its equivalent exists in the interface; a documented recovery when Touch ID is unavailable; a robust distinction between a new store and one whose presence data is absent or unreadable. Each step is signed | A-12 |
 | D-21 | ST-241: named accesses, several per project, revoked one by one; correction rules; limit on the terminal's historical rights accepted provisionally | agreement in principle on the contract | A-11 |
 | D-22 | Stream leads go back to Sonnet, each in a fresh session started from a short handoff | asked by the pilot because of the tokens: since 17:00 UTC, the leads on Opus account for 77 % of the cached tokens read. The orchestrator kept authorisations (ST-243) and critical reviews on Opus, and told him | four handoffs written |
-| D-23 | `ci-change` label on #652 | set by the pilot | merge in progress |
+| D-23 | `ci-change` label on #652 | set by the pilot | merged (#652) |
 
 Earlier decisions are in the [log](README.md), the [scope decision](scope-reduction-2026-12-21.md) and the [decision records](../../../docs/decisions/).
 
