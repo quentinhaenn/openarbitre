@@ -161,7 +161,7 @@ export function Cockpit() {
   const [reading, failed] = [named('reading'), named('failed')]
   const complete = !reading && !failed
   const results = useResults()
-  const resultsKnown = !results.real || !!results.rows || !!results.note // their card is above the list
+  const resultsKnown = !results.real || !!results.rows || !!results.note // their card adds to the page height
   const scroller = useKeptScroll('needs', !reading && resultsKnown)
   const partial = !complete || (!!work.rows && !work.viewRead) // some work may be missing from the counts
   const kpi = useReviewCounts()
@@ -258,7 +258,6 @@ export function Cockpit() {
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4 self-start">
-          <Results served={results} fixture={work.fixture ? workFixture(now).results : undefined} />
           <Card className="overflow-hidden">
             <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${total}`} sub={ORDER} />
             <div data-rows className="divide-y divide-line border-t border-line">
@@ -274,6 +273,7 @@ export function Cockpit() {
               {listed}
             </div>
           </Card>
+          <Results served={results} fixture={work.fixture ? workFixture(now).results : undefined} />
         </div>
         <div className="space-y-4">
           <Card className="px-4 py-3.5">

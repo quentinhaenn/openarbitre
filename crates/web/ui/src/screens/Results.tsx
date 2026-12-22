@@ -1,4 +1,4 @@
-// "Ready for you": the results the pilot asked for, above what waits for him (ST-224 RG-224-9).
+// "Ready for you": the results the pilot asked for, below what waits for him (ST-224 RG-224-9).
 import { Package } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { pausedLine } from '../pilotWrites.ts'
