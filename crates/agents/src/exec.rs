@@ -215,6 +215,8 @@ pub struct Order<'a> {
     pub copy: &'a str,
     pub revision: &'a str,
     pub rel_dir: &'a str,
+    /// The first object of a merge, as stored: the pull request. Not looked at otherwise.
+    pub object: &'a str,
 }
 
 /// The authorized fingerprint seals this very order (INV-ST37-2), in the order of

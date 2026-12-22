@@ -3,8 +3,8 @@
 
 use anvil_agents::exec::D_EXEC_MAX_SECS;
 use anvil_agents::pilot::{
-    Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Unreadable, conform, defer,
-    done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
+    Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Shown, Unreadable, conform,
+    defer, done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
 };
 use anvil_agents::refusal::{CHANGED, EXECUTING, Refusal, UNKNOWN};
 use anvil_agents::reply::{Carrier, CopyCheck, allowed};
@@ -69,6 +69,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Branch displayed, required for a merge.",
                     false,
                 ),
+                word("head", "Commit displayed, required for a merge.", false),
             ],
             changed_out(),
         )),
@@ -325,7 +326,12 @@ impl<R: Repo> Agents<R> {
         let l = pilot_load(&ctx.store, id).await?;
         let [fingerprint, branch] = seen;
         let branch = if l.ext.scope == "merge" { branch } else { "" };
-        if grant_checks(&l.facts(), fingerprint, branch).map_err(refused)? == Go::Unchanged {
+        let shown = Shown {
+            fingerprint,
+            branch,
+            head: "",
+        };
+        if grant_checks(&l.facts(), &shown).map_err(refused)? == Go::Unchanged {
             let CopyCheck::Read(gone) = self.origin_check(ctx, &l.ext).await else {
                 return Ok(changed_obj(id, false));
             };
@@ -360,6 +366,7 @@ impl<R: Repo> Agents<R> {
             fingerprint: fingerprint.clone(),
             at: now as i64,
             target_branch: branch.into(),
+            head: String::new(),
         };
         let w = fields(
             id,
@@ -1504,6 +1511,7 @@ mod tests {
                 fingerprint: fp,
                 at: 9,
                 target_branch: String::new(),
+                head: String::new(),
             }
             .encode(),
         );

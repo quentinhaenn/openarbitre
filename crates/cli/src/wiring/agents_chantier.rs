@@ -17,7 +17,7 @@ use anvil_agents::chantier::{
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
-use anvil_agents::pilot::{Extension, pinned};
+use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{
     Changed, CodeInput, Finding, Outcome, cycle_docs_in_repo, precheck_code, precheck_sheet,
     tasks_not_done,
@@ -3512,7 +3512,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// RG-208-40, 41: the pull request read in `m` brings the validated change of every tied work
-    /// item, none of them moved meanwhile, and the command merges exactly that head.
+    /// item, and none of them moved meanwhile.
     pub(super) async fn merge_holds<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
@@ -3529,9 +3529,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                     format!("{name}: {why}"),
                 ))
             })?;
-            let head = cycle_gate(&st.rec, name, Some(&pr), NOT_REQUIRED_YET);
-            let head = head.map_err(|mut all| to_error(all.swap_remove(0)))?;
-            pinned(&ext.command, &ext.review, head.unwrap_or_default()).map_err(to_error)?;
+            cycle_gate(&st.rec, name, Some(&pr), NOT_REQUIRED_YET)
+                .map_err(|mut all| to_error(all.swap_remove(0)))?;
             let now = load(view, key).await?;
             if now.is_none_or(|now| now.rec.rev() != st.rec.rev()) {
                 let why = format!("{name} changed while its pull request was read");

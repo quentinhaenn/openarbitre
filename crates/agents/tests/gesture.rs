@@ -25,6 +25,14 @@ fn auth() -> Deposit {
     d
 }
 
+/// A merge names its pull request and carries no command (ST-208 N-a).
+fn merge() -> Deposit {
+    let mut d = auth();
+    d.scope = "merge".into();
+    d.command = String::new();
+    d
+}
+
 fn by_hand() -> Deposit {
     let mut d = base(Form::ByHand);
     d.title = "Create the secret in the console".into();
@@ -142,7 +150,7 @@ fn scope_rules() {
     for s in ["draft", "preprod"] {
         assert_eq!(run(&with(s)).unwrap().scope, s, "accepted without settings");
     }
-    let mut d = with("merge");
+    let mut d = merge();
     d.objects = vec!["ci_run:acme/app/runs/9".into()];
     assert_eq!(why(&d), (SCOPE_INVALID, "scope".into()));
     d.objects = vec![];
@@ -368,6 +376,45 @@ fn seal_applies_copy_facts() {
     );
     d.revision = "new".into();
     assert!(run(&d).unwrap().seal(&present("new", true)).is_ok());
+}
+
+// CTDD: ST-208 N-a
+#[test]
+fn a_merge_carries_no_command() {
+    let g = run(&merge()).unwrap();
+    assert_eq!((g.scope.as_str(), g.command.as_str()), ("merge", ""));
+    for c in ["gh pr merge 36 --match-head-commit h1", " "] {
+        let mut d = merge();
+        d.command = c.into();
+        assert_eq!(why(&d), (MERGE_NOT_PINNED, "command".into()), "{c:?}");
+    }
+    for scope in ["", "draft", "preprod", "production"] {
+        let mut d = merge();
+        d.scope = scope.into();
+        assert_eq!(why(&d), (FORM_INVALID, "command".into()), "{scope:?}");
+    }
+}
+
+// CTDD: ST-208 N-a: with no command, only the object tells two merges apart
+#[test]
+fn a_merge_go_is_for_one_pull_request() {
+    let sealed = |object: &str| {
+        let mut d = merge();
+        d.objects = vec![object.into()];
+        run(&d).unwrap().seal(&present("h1", true)).unwrap()
+    };
+    assert_eq!(
+        sealed("code_review:acme/app#36@v1").fingerprint,
+        r#"["","merge","repo","app","/work/copy","h1",".","","","code_review:acme/app#36@v1"]"#
+    );
+    assert_ne!(
+        sealed(REVIEW).fingerprint,
+        sealed("code_review:acme/app#37").fingerprint
+    );
+    assert_ne!(
+        sealed(REVIEW).key(),
+        sealed("code_review:acme/app#37").key()
+    );
 }
 
 #[test]

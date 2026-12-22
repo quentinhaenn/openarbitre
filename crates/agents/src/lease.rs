@@ -65,22 +65,38 @@ pub fn take(path: &Path) -> Result<Taken, TakeError> {
     }
 }
 
-/// What to run: the authorized command, byte for byte (INV-ST37-2).
+/// What a run starts.
+#[derive(Debug, Clone, Copy)]
+pub enum Run<'a> {
+    /// The authorized command, byte for byte (INV-ST37-2), given to `sh -c`.
+    Shell(&'a str),
+    /// A program Anvil chose, with its own arguments and no shell (ST-208 N-a). `env` replaces
+    /// or, with `None`, removes a variable.
+    Fixed {
+        program: &'a str,
+        args: &'a [String],
+        env: &'a [(&'a str, Option<&'a str>)],
+    },
+}
+
 pub struct Launch<'a> {
-    pub command: &'a str,
+    pub run: Run<'a>,
     pub cwd: &'a Path,
     /// For the header line of the run.
     pub started: i64,
 }
 
 impl Taken {
-    /// Starts `sh -c <command>` in a new process group with stdin closed and output in the
+    /// Starts `l.run` in a new process group with stdin closed and output in the
     /// lease file; the environment is this process's minus `ANVIL_*`. The lock then lives
     /// in the command only: this process holds nothing, so the lease is the group's.
     pub fn launch(self, l: &Launch) -> std::io::Result<Running> {
         writeln!(&self.file, "--- run {} ---", l.started)?;
+        let Run::Shell(command) = l.run else {
+            todo!("ST-208 T-18: a fixed program")
+        };
         let mut cmd = Command::new("sh");
-        cmd.arg("-c").arg(l.command).current_dir(l.cwd);
+        cmd.arg("-c").arg(command).current_dir(l.cwd);
         for (k, _) in std::env::vars_os() {
             if k.to_string_lossy().starts_with("ANVIL_") {
                 cmd.env_remove(k);

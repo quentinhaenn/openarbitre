@@ -154,6 +154,9 @@ fn earlier_row_wins_a_tie() {
     marked.stale = stale("target_moved");
     let r = read(&item(Active, Pilot), &marked, true, CopyCheck::Skipped);
     assert_eq!(r.next, NEXT_RETARGETED);
+    marked.stale = stale("pr_head_moved");
+    let r = read(&item(Active, Pilot), &marked, true, CopyCheck::Skipped);
+    assert_eq!(r.next, NEXT_PUSHED);
 }
 
 #[test]

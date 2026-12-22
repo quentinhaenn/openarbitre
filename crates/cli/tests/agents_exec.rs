@@ -1502,7 +1502,7 @@ fn any_run_tried_after_a_move_clears_the_go() {
     // (caller, its flags, scope of the gesture, the refusal without a move)
     let cases = [
         (ext, x, "draft", "name_ambiguous"),
-        (S1, &[][..], "merge", "phase_not_validated"),
+        (S1, &[][..], "merge", "merge_not_pinned"),
     ];
     for (n, (vars, extra, scope, before)) in cases.into_iter().enumerate() {
         let c = ctx(&format!("tried-{n}"));
@@ -1543,4 +1543,267 @@ fn a_go_given_before_the_origin_was_sealed_runs_nothing_until_deposited_again() 
     c.grant(&id);
     assert_eq!(c.run(&id, S1).0, 0);
     assert_eq!(c.settled(&id)["result"], "success");
+}
+
+// ---- the merge of a pull request (ST-208 N-a) ----
+
+const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const MOVED: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+/// A `gh` that never reaches GitHub. It reads the pull request from `pull.json`, logs each merge
+/// with its token in `merges`, then answers `code`; `after.json` is the pull request from then on.
+const FAKE_GH: &str = r#"#!/bin/sh
+cd "$FAKE_GH_DIR" || exit 9
+case "$*" in
+  "auth token --user "*) echo "tok-$4" ;;
+  "api repos/acme/app/pulls/36") echo r >> reads; cat pull.json || { echo "gh: down (HTTP 502)" >&2; exit 1; } ;;
+  "api -X "*)
+    echo "$GH_TOKEN|$GITHUB_TOKEN|$*" >> merges
+    rm -f pull.json; [ -f after.json ] && mv after.json pull.json
+    exit "$(cat code)" ;;
+  *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
+"#;
+
+fn pull(state: &str, head: &str, base: &str) -> String {
+    let (word, merged) = match state {
+        "merged" => ("closed", true),
+        w => (w, false),
+    };
+    json!({"state": word, "merged": merged, "updated_at": "2026-12-05T10:00:00Z",
+        "head": {"sha": head}, "base": {"ref": base}})
+    .to_string()
+}
+
+/// A merge gesture of pull request 36, its repository in the employer environment of `alice`.
+struct Merge {
+    c: Ctx,
+    id: String,
+    gh: std::path::PathBuf,
+    path: String,
+}
+
+impl Merge {
+    fn new(tag: &str) -> Self {
+        let c = ctx(tag);
+        c.own_repo();
+        let gh = c.store.parent().unwrap().join("bin");
+        std::fs::create_dir_all(&gh).unwrap();
+        write_exec(&gh.join("gh"), FAKE_GH, &[]);
+        let path = std::env::var("PATH").unwrap_or_default();
+        let m = Merge {
+            path: format!("{}:{path}", gh.display()),
+            id: String::new(),
+            c,
+            gh,
+        };
+        m.put_prs("account", &[("login", "alice")]);
+        m.file("pull.json", &pull("open", HEAD, "main"));
+        m.file("code", "0");
+        let copy = m.c.copy();
+        let args = [
+            &["agents", "gesture", "authorize", "--tool", "claude"][..],
+            &["--repo", &copy, "--copy", &copy, "--scope", "merge"],
+            &["--title", "Merge PR 36 of app"],
+            &["--object", "code_review:acme/app#36"],
+        ]
+        .concat();
+        let (code, d) = m.c.with(&args, S1);
+        assert_eq!(code, 0, "{d}");
+        Merge { id: id_of(&d), ..m }
+    }
+
+    fn file(&self, name: &str, text: &str) {
+        std::fs::write(self.gh.join(name), text).unwrap();
+    }
+
+    /// Fields of the record `prs/<category>/employer`.
+    fn put_prs(&self, category: &str, fields: &[(&str, &str)]) {
+        for (k, v) in fields {
+            let lc = LocalChange {
+                record: RecordId {
+                    module: "prs".into(),
+                    category: category.into(),
+                    id: "employer".into(),
+                },
+                change: Change::field(k, v.as_bytes()),
+                author: Author::UiUser,
+            };
+            ready(self.c.store_handle().apply_local(NOW, &[lc])).expect("put");
+        }
+    }
+
+    /// The pilot's go on `HEAD` into `main`.
+    fn grant(&self) {
+        self.grant_head(HEAD);
+    }
+
+    fn grant_head(&self, head: &str) {
+        let fp = self.c.field(&self.id, "fingerprint");
+        let a = json!({"at": 1, "fingerprint": fp, "head": head, "target_branch": "main"});
+        self.c.put(&self.id, "authorized", &a.to_string());
+    }
+
+    /// The machine's own tokens are set: no call may use them.
+    fn run_with(&self, more: &[(&str, &str)]) -> Command {
+        let dir = self.gh.to_str().unwrap();
+        let own = [
+            ("PATH", self.path.as_str()),
+            ("FAKE_GH_DIR", dir),
+            ("GH_TOKEN", "ambient"),
+            ("GITHUB_TOKEN", "ambient"),
+        ];
+        self.c.run_cmd(&self.id, &[&own[..], more].concat(), &[])
+    }
+
+    fn run(&self) -> (i32, Json) {
+        let r = support::run(&mut self.run_with(&[]));
+        (r.code, doc(&r))
+    }
+
+    fn merges(&self) -> String {
+        std::fs::read_to_string(self.gh.join("merges")).unwrap_or_default()
+    }
+
+    fn show(&self) -> Json {
+        self.c.ok(&["agents", "gesture", "show", "--id", &self.id])
+    }
+}
+
+const PUT: &str = "api -X PUT repos/acme/app/pulls/36/merge -f merge_method=merge -f sha=";
+
+#[test]
+fn a_merge_go_runs_the_one_fixed_call_as_the_account_of_its_repository() {
+    let m = Merge::new("merge-ok");
+    m.file("after.json", &pull("merged", HEAD, "main"));
+    m.grant();
+    let (code, d) = m.run();
+    assert_eq!(code, 0, "{d}");
+    let o = m.c.settled(&m.id);
+    assert_eq!(
+        (o["result"].as_str(), o["cause"].as_str()),
+        (Some("success"), Some("exited"))
+    );
+    assert_eq!(m.merges(), format!("tok-alice||{PUT}{HEAD}\n"));
+    assert_eq!(m.c.status(&m.id), "done");
+    assert!(!m.c.log(&m.id).contains("tok-alice"), "no token in the log");
+}
+
+#[test]
+fn a_pull_request_that_moved_since_the_go_is_not_merged() {
+    for (tag, now, reason, word) in [
+        ("head", pull("open", MOVED, "main"), "pr_head_moved", MOVED),
+        (
+            "base",
+            pull("open", HEAD, "release"),
+            "target_moved",
+            "release",
+        ),
+    ] {
+        let m = Merge::new(&format!("merge-moved-{tag}"));
+        m.grant();
+        m.file("pull.json", &now);
+        let (code, d) = m.run();
+        assert_eq!(
+            (code, failure(&d).2.as_str()),
+            (1, "gesture_revision_stale")
+        );
+        assert!(d.to_string().contains(word), "{d}");
+        assert_eq!(m.merges(), "", "{tag}");
+        assert_eq!(m.c.field(&m.id, "authorized"), "", "{tag}");
+        assert_eq!(m.show()["stale_reason"], reason);
+    }
+}
+
+/// GitHub can merge and lose its answer: the pull request says what happened.
+#[test]
+fn a_merge_call_that_fails_is_judged_by_the_pull_request() {
+    let cases = [
+        ("done", Some(pull("merged", HEAD, "main")), "success"),
+        ("other", Some(pull("merged", MOVED, "main")), "failure"),
+        ("open", Some(pull("open", HEAD, "main")), "failure"),
+        ("down", None, "unknown"),
+    ];
+    for (tag, after, want) in cases {
+        let m = Merge::new(&format!("merge-fail-{tag}"));
+        m.file("code", "1");
+        if let Some(a) = &after {
+            m.file("after.json", a);
+        }
+        m.grant();
+        assert_eq!(m.run().0, 0, "{tag}");
+        let o = m.c.settled(&m.id);
+        assert_eq!(o["result"], want, "{tag}: {o}");
+        assert_eq!(m.merges().lines().count(), 1, "{tag}");
+    }
+}
+
+/// A go for another commit given while the first one is being checked.
+#[test]
+fn a_go_replaced_after_the_checks_does_not_merge() {
+    let m = Merge::new("merge-race");
+    m.grant();
+    let pause = m.c.store.parent().unwrap().join("pause");
+    std::fs::write(&pause, "").unwrap();
+    let vars = [("ANVIL_TEST_PAUSE_FILE", pause.to_str().unwrap())];
+    let mut k = m
+        .run_with(&vars)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // the take reads the go before the pull request
+    until("the pull request is read", || m.gh.join("reads").exists());
+    m.grant_head(MOVED);
+    std::fs::remove_file(&pause).unwrap();
+    assert_eq!(k.wait().unwrap().code(), Some(1));
+    assert_eq!(m.merges(), "");
+    assert_eq!(m.c.field(&m.id, "executing"), "");
+}
+
+#[test]
+fn a_sandbox_store_merges_nothing() {
+    let m = Merge::new("merge-sandbox");
+    m.grant();
+    let marker = m.c.store.with_file_name("sandbox");
+    std::fs::write(marker, "anvil-sandbox v1\n").unwrap();
+    let (code, d) = m.run();
+    assert_eq!(
+        (code, failure(&d).2.as_str()),
+        (1, "gesture_exec_unavailable")
+    );
+    assert_eq!(m.merges(), "");
+    assert_eq!(m.c.field(&m.id, "executing"), "");
+}
+
+/// T-f: the branch and the head come from the last refresh of the pull requests, no forge call.
+#[test]
+fn a_merge_gesture_shows_what_its_go_is_for() {
+    let m = Merge::new("merge-show");
+    std::fs::remove_file(m.gh.join("pull.json")).unwrap();
+    let read = |d: &Json| ["target_branch", "head", "command"].map(|k| d[k].clone());
+    assert_eq!(read(&m.show()), [Json::Null, Json::Null, Json::Null]);
+    let row = |n: u32, head: &str, base: &str| json!({"locator": format!("acme/app#{n}"), "head": head, "base": base, "state": "open"});
+    let rows = json!([row(35, HEAD, "main"), row(36, MOVED, "release")]);
+    let body = json!({"prs": rows, "truncated": false, "viewer": "alice"}).to_string();
+    let snap = |account: &str| {
+        m.put_prs(
+            "snapshot",
+            &[
+                ("body", body.as_str()),
+                ("account", account),
+                ("fetched_at", "1"),
+            ],
+        );
+    };
+    snap("bob");
+    assert_eq!(read(&m.show())[1], Json::Null, "another account's list");
+    snap("alice");
+    let shown =
+        |branch: &str, head: &str| [json!(branch), json!(head), json!(format!("gh {PUT}{head}"))];
+    assert_eq!(read(&m.show()), shown("release", MOVED));
+    // once given, the go is what is shown
+    m.grant();
+    assert_eq!(read(&m.show()), shown("main", HEAD));
 }

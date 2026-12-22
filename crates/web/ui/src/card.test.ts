@@ -8,7 +8,7 @@ const pilotCall = (...a: Parameters<typeof pilotCallOrNull>) => pilotCallOrNull(
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
-  fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [],
+  fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [], target_branch: 'main', head: 'abc1234def',
   objects: [{ kind: 'code_review', locator: 'o/r#7', seen_version: '7' }], options: [], steps: [], ...extra,
 })
 
@@ -89,7 +89,7 @@ test('the pilot call carries the fingerprint and the version as displayed', () =
   const c = toCard(show())!
   assert.deepEqual(pilotCall(c, { t: 'go' }), {
     name: 'agents.gesture.grant',
-    body: { input: { id: 'g1', fingerprint: 'fp1' }, seen: { fingerprint: 'fp1', version: '7' } },
+    body: { input: { id: 'g1', fingerprint: 'fp1', target_branch: 'main', head: 'abc1234def' }, seen: { fingerprint: 'fp1', version: '7' } },
   })
   assert.deepEqual(pilotCall(c, { t: 'sendBack' }, 'not now').body.input, { id: 'g1', note: 'not now' })
   assert.deepEqual(pilotCall(c, { t: 'sendBack' }).body.input, { id: 'g1' })
@@ -344,4 +344,44 @@ test('ST-214 RG-12 a field is emptied only when it still holds what was sent', (
 test('ST-214 RG-20 a live check whose second answer is not good says so', async () => {
   const lost: Result = { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
   assert.equal(await liveCheck(async (a) => (a === 'anvil.source.refresh' ? lost : { ok: true, data: {} }), () => true), lost)
+})
+
+// ---- the merge of a pull request (ST-208 N-a, T-d, T-f) ----
+
+test('a merge go sends back the branch and the head displayed; another go sends neither', () => {
+  const sent = (o: Obj) => pilotCall(toCard(show(o))!, { t: 'go' }).body.input
+  assert.deepEqual(sent({}), { id: 'g1', fingerprint: 'fp1', target_branch: 'main', head: 'abc1234def' })
+  assert.deepEqual(sent({ target_branch: 'release', head: 'ffff' }), { id: 'g1', fingerprint: 'fp1', target_branch: 'release', head: 'ffff' })
+  assert.deepEqual(sent({ scope: 'production' }), { id: 'g1', fingerprint: 'fp1' })
+})
+
+test('a merge whose branch or head is unknown cannot be authorized, and says why', () => {
+  const why = 'This pull request is not in the last refresh, so its commit and its target branch are unknown. Refresh the pull requests, then authorize.'
+  for (const o of [{ target_branch: undefined }, { head: undefined }, { head: '' }]) {
+    const c = toCard(show(o))!
+    assert.equal(c.goLocked, why)
+    assert.deepEqual(c.actions.map((a) => a.t), ['sendBack', 'done'])
+    assert.equal(pilotCallOrNull(c, { t: 'go' }), null)
+    assert.notEqual(pilotCallOrNull(c, { t: 'sendBack' }), null)
+  }
+  assert.equal(toCard(show())!.goLocked, undefined)
+  assert.equal(toCard(show({ scope: 'production', head: undefined }))!.goLocked, undefined)
+})
+
+test('a go cleared because the pull request moved can be given again from the card', () => {
+  for (const stale_reason of ['target_moved', 'pr_head_moved']) {
+    const o = { state: 'stale', stale_reason, stale_instruction: 'wait for the pilot' }
+    const c = toCard(show(o))!
+    assert.deepEqual(c.actions.map((a) => a.t), ['go', 'sendBack'])
+    assert.equal(c.status, 'The pull request moved after your go, so nothing was merged. Read what it is now, then authorize it again.')
+    assert.equal(rowVerb(c), 'Review')
+    assert.deepEqual(toCard(show({ ...o, head: undefined }))!.actions.map((a) => a.t), ['sendBack'])
+  }
+  const other = toCard(show({ state: 'stale', stale_reason: 'head_moved', stale_instruction: 'deposit again' }))!
+  assert.deepEqual(other.actions.map((a) => a.t), ['sendBack'], 'the working copy moved: only a new deposit helps')
+  assert.equal(rowVerb(other), 'Re-check')
+})
+
+test('the refusal of a merge that carries a command says what to do', () => {
+  assert.equal(sentence('merge_not_pinned', 'x'), 'Refused: this merge carries its own command, which Anvil no longer runs. Send it back: its agent asks again with the pull request only.')
 })

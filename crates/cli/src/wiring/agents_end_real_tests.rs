@@ -578,18 +578,15 @@ fn a_merge_from_the_interface_closes_by_the_change_it_brought() {
 }
 
 impl Real {
-    /// The go on a merge gesture deposited from `copy`, pinned to `head`, displayed as into
-    /// `branch`.
+    /// The go on a merge gesture deposited from `copy`, displayed as `head` into `branch`.
     fn go(&self, copy: &Path, head: &str, branch: &str) -> Result<Value, ActionError> {
         let s = |v: &str| Value::Str(v.into());
         let one = |v: &str| Value::List(vec![s(v)]);
-        let command = format!("gh pr merge 7 --match-head-commit {head} --merge");
         let args = object([
             ("title", s("Merge pull request 7")),
             ("tool", s("t")),
             ("repo", s(self.repo.to_str().unwrap())),
             ("copy", s(copy.to_str().unwrap())),
-            ("command", s(&command)),
             ("scope", s("merge")),
             ("unblocks", Value::List(vec![])),
             ("object", one(&format!("code_review:{REVIEW_AT}"))),
@@ -604,6 +601,7 @@ impl Real {
             ("id", &*id),
             ("fingerprint", &*fp),
             ("target_branch", branch),
+            ("head", head),
         ];
         self.run("agents.gesture.grant", &kv)
     }

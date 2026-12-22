@@ -62,6 +62,15 @@ pub(crate) fn forge_for(store: &SqliteStore, env: &str, timeout_ms: u64) -> Opti
     Some(AccountForge::new(timeout_ms, &token))
 }
 
+/// The fixed merge of a pull request, ready to start (ST-208 N-a).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MergeCall {
+    pub program: String,
+    pub args: Vec<String>,
+    /// The token it acts with, never written in `args`.
+    pub token: String,
+}
+
 /// The forge of a work item's repository: its account is the one of the repository's environment
 /// (ST-148). Any `Forge` is one that ignores the repository.
 pub(crate) trait RepoForge {
@@ -71,6 +80,9 @@ pub(crate) trait RepoForge {
         kind: ForgeKind,
         locator: &'a str,
     ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>>;
+
+    /// What merges the pull request `locator` at `head`, as the account of `repo`. Nothing runs.
+    fn merge_call(&self, repo: &str, locator: &str, head: &str) -> Result<MergeCall, PortError>;
 }
 
 impl<F: anvil_core::Forge> RepoForge for F {
@@ -81,6 +93,10 @@ impl<F: anvil_core::Forge> RepoForge for F {
         locator: &'a str,
     ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
         anvil_core::Forge::read(self, kind, locator)
+    }
+
+    fn merge_call(&self, _: &str, _: &str, _: &str) -> Result<MergeCall, PortError> {
+        Err(PortError::Failed("this forge only reads".into()))
     }
 }
 
@@ -128,6 +144,10 @@ impl RepoForge for EnvForge {
     ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
         let r = self.read_now(repo, kind, locator);
         Box::pin(async move { r })
+    }
+
+    fn merge_call(&self, _: &str, _: &str, _: &str) -> Result<MergeCall, PortError> {
+        todo!("ST-208 T-18")
     }
 }
 

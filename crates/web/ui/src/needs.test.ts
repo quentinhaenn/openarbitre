@@ -139,8 +139,12 @@ test('a lost session asks to be checked before it is declared ended', () => {
 const card = (o: object) => toCard({ id: 'g-1', title: 'T', form: 'authorize', state: 'waiting', playable: true, modified_at: 1, objects: [], ...o })!
 
 test('a request asks its own question and says what a yes changes', () => {
-  const merge = cardNeed(card({ scope: 'merge', objects: [{ kind: 'code_review', locator: 'acme/app#12' }] }))
-  assert.deepEqual([merge.question, merge.act, merge.wait], ['Merge pull request #12 into main of acme/app?', 'Changes the main branch.', 'Nothing runs.'])
+  const pr = { scope: 'merge', objects: [{ kind: 'code_review', locator: 'acme/app#12' }] }
+  const merge = cardNeed(card({ ...pr, target_branch: 'release', head: 'abc1234def' }))
+  assert.deepEqual([merge.question, merge.act, merge.wait], ['Merge pull request #12 into release of acme/app?', 'Changes the branch release.', 'Nothing runs.'])
+  assert.equal(cardNeed(card(pr)).question, 'Merge pull request #12 of acme/app?', 'no branch is guessed')
+  const moved = cardNeed(card({ ...pr, target_branch: 'release', head: 'abc1234def', state: 'stale', stale_reason: 'target_moved' }))
+  assert.equal(moved.question, 'Merge pull request #12 into release of acme/app?')
   assert.equal(cardNeed(card({ scope: 'preprod', command: 'make up' })).question, 'Allow “make up” on the test environment?')
   assert.equal(cardNeed(card({ command: 'make up', why: 'It is late' })).fact, 'T · It is late')
   const pick = cardNeed(card({ form: 'decision', question: 'Which name?', options: [{ key: 'a', label: 'Ann' }, { key: 'b', label: 'Bea' }] }))

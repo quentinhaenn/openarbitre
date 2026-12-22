@@ -49,12 +49,14 @@ pub(crate) fn int_of(o: &Obj, k: &str) -> Result<i64, Malformed> {
     }
 }
 
-/// `{"fingerprint","at"}`, and for a merge the branch it goes into (ST-208 T-e).
+/// `{"fingerprint","at"}`, and for a merge the branch it goes into and the commit it merges
+/// (ST-208 T-e, N-a).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authorized {
     pub fingerprint: String,
     pub at: i64,
     pub target_branch: String,
+    pub head: String,
 }
 
 impl Authorized {
@@ -76,6 +78,7 @@ impl Authorized {
                 true => str_of(&o, "target_branch")?,
                 false => String::new(),
             },
+            head: String::new(),
         }))
     }
 }
@@ -307,30 +310,21 @@ pub enum Go {
     CheckCopy,
 }
 
-/// The command merges the pull request `locator` at `head`, and nothing else (ST-208,
-/// arbitration 2).
-// ponytail: reads the text, not the shell: a command that merges some other way is for the pilot
-// to see on the card.
-pub fn pinned(command: &str, locator: &str, head: &str) -> Result<(), Refusal> {
-    let number = locator.rsplit_once('#').map_or("", |(_, n)| n);
-    let want = format!("gh pr merge {number} --match-head-commit {head}");
-    let line = command.replace("\\\n", " ");
-    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
-    let once = |t: &str| line.matches(t).count() == 1;
-    let whole = line
-        .split_once(&want)
-        .is_some_and(|(_, rest)| !rest.starts_with(|c: char| c.is_alphanumeric()));
-    let named = !number.is_empty() && !head.is_empty();
-    if named && whole && once("gh pr merge") && once("--match-head-commit") {
-        return Ok(());
-    }
-    let why = format!("deposit it again with `{want}`, once, and the other options after it");
-    refuse(MERGE_NOT_PINNED, "command", why)
+/// What the pilot was shown when giving the go; `branch` and `head` are empty unless it is a merge.
+#[derive(Debug, Clone, Copy)]
+pub struct Shown<'a> {
+    pub fingerprint: &'a str,
+    pub branch: &'a str,
+    pub head: &'a str,
 }
 
-/// RG-ST44-1.1 steps 1 to 6, the first failure wins. `fingerprint` and, for a merge, `branch` are
-/// the ones displayed.
-pub fn grant_checks(f: &Facts, fingerprint: &str, branch: &str) -> Result<Go, Refusal> {
+/// RG-ST44-1.1 steps 1 to 6, the first failure wins.
+pub fn grant_checks(f: &Facts, shown: &Shown) -> Result<Go, Refusal> {
+    let Shown {
+        fingerprint,
+        branch,
+        ..
+    } = *shown;
     if f.ext.form != "authorize" {
         return not_authorizable("not a gesture to authorize");
     }

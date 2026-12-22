@@ -14,7 +14,9 @@ use std::time::Duration;
 use anvil_agents::exec::*;
 use anvil_agents::gesture::{Origin, WorkItem};
 use anvil_agents::key::{self, rel_dir};
-use anvil_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
+use anvil_agents::lease::{
+    self, Launch, Run, Running, TakeError, Taken, log_path, probe, stop_group,
+};
 use anvil_agents::pilot::{CopyState, Extension, Stale, Unreadable};
 use anvil_agents::refusal::*;
 use anvil_agents::reply::CopyCheck;
@@ -343,6 +345,7 @@ impl<R: Repo> Agents<R> {
             copy: &g.l.ext.copy,
             revision: &g.l.ext.revision,
             rel_dir: &g.rel_dir,
+            object: "",
         };
         bound(&g.l.ext.fingerprint, &order)
             .then_some(())
@@ -416,7 +419,7 @@ impl<R: Repo> Agents<R> {
         let limit = d_exec_secs(settings.and_then(|s| s.text("d_exec_secs")).as_deref());
         let copy = std::path::Path::new(&g.l.ext.copy).join(&g.rel_dir);
         let launch = Launch {
-            command: &g.command,
+            run: Run::Shell(&g.command),
             cwd: &copy,
             started,
         };
@@ -928,7 +931,7 @@ mod tests {
             let log = log_path(&self.dir, id).expect("log path");
             let lease = lease::take(&log).expect("take");
             let l = Launch {
-                command: cmd,
+                run: Run::Shell(cmd),
                 cwd: &self.dir,
                 started: 500,
             };
@@ -992,6 +995,7 @@ mod tests {
             fingerprint: fp,
             at: 1,
             target_branch: String::new(),
+            head: String::new(),
         }
         .encode()
     }

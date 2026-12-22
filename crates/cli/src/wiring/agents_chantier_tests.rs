@@ -811,13 +811,21 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
 // ---- merge gate (rows 24, 28 to 35, 69, 70) ----
 
 impl Fx {
-    /// A merge gesture deposited from `copy`, optionally declaring `chantier`, pinned to `h1`.
+    /// A gesture on pull request 36 deposited from `copy`, optionally declaring `chantier`; a
+    /// merge carries no command.
     fn merge_gesture(&self, copy: &str, chantier: &str, scope: &str) -> String {
-        let pinned = "gh pr merge 36 --match-head-commit h1";
-        self.merge_with(pinned, copy, chantier, scope)
+        let command = if scope == "merge" { "" } else { "make ship" };
+        let r = self.deposit_with(command, copy, chantier, scope).unwrap();
+        txt(&r, "id")
     }
 
-    fn merge_with(&self, command: &str, copy: &str, chantier: &str, scope: &str) -> String {
+    fn deposit_with(
+        &self,
+        command: &str,
+        copy: &str,
+        chantier: &str,
+        scope: &str,
+    ) -> Result<Value, ActionError> {
         self.agents.repo.add(copy, "main", "h1");
         self.targets("main");
         let mut kv = vec![
@@ -825,33 +833,52 @@ impl Fx {
             ("tool", "t"),
             ("repo", "r"),
             ("copy", copy),
-            ("command", command),
             ("scope", scope),
         ];
-        if !chantier.is_empty() {
-            kv.push(("chantier", chantier));
+        for (k, v) in [("chantier", chantier), ("command", command)] {
+            if !v.is_empty() {
+                kv.push((k, v));
+            }
         }
         let objects: &[&str] = &["code_review:acme/app#36"];
         let lists = [("unblocks", &[][..]), ("object", objects)];
-        let r = self.run("agents.gesture.authorize", &kv, &lists).unwrap();
-        txt(&r, "id")
+        self.run("agents.gesture.authorize", &kv, &lists)
     }
 
-    /// Pull request 36 is open, into `branch`.
+    /// Pull request 36 is open at `h1`, into `branch`.
     fn targets(&self, branch: &str) {
         self.pull("acme/app#36", anvil_core::ForgeState::Open, Some(branch));
+    }
+
+    /// Pull request 36 is open at `head`, into `main`.
+    fn pushed(&self, head: Option<&str>) {
+        let o = anvil_core::ForgeObject {
+            state: anvil_core::ForgeState::Open,
+            version: 2,
+            head: head.map(Into::into),
+            base: Some("main".into()),
+            passed: false,
+        };
+        let kind = anvil_core::ForgeKind::Review;
+        self.forge.put(kind, "acme/app#36", o);
     }
 
     fn grant(&self, id: &str) -> Result<Value, ActionError> {
         self.grant_into(id, "main")
     }
 
-    /// The go on what is displayed: the fingerprint and the branch.
     fn grant_into(&self, id: &str, branch: &str) -> Result<Value, ActionError> {
+        self.grant_seen(id, branch, "h1")
+    }
+
+    /// The go on what is displayed: the fingerprint, the branch and the head.
+    fn grant_seen(&self, id: &str, branch: &str, head: &str) -> Result<Value, ActionError> {
         let fp = self.field("gesture", id, "fingerprint");
         let mut kv = vec![("id", id), ("fingerprint", fp.as_str())];
-        if !branch.is_empty() {
-            kv.push(("target_branch", branch));
+        for (k, v) in [("target_branch", branch), ("head", head)] {
+            if !v.is_empty() {
+                kv.push((k, v));
+            }
         }
         self.run("agents.gesture.grant", &kv, &[])
     }
@@ -865,10 +892,9 @@ impl Fx {
         r.map(drop)
     }
 
-    /// `merge_gesture` from `copy` with another command, its pull request into `release`.
+    /// `merge_gesture` from `copy`, its pull request into `release`.
     fn merge_gesture_into_release(&self, copy: &str) -> String {
-        let command = "gh pr merge 36 --match-head-commit h1 --merge";
-        let id = self.merge_with(command, copy, "", "merge");
+        let id = self.merge_gesture(copy, "", "merge");
         self.targets("release");
         id
     }
@@ -915,11 +941,77 @@ fn a_merge_go_holds_for_the_destination_it_was_given_for() {
         fingerprint: f.field("gesture", &id, "fingerprint"),
         at: 1,
         target_branch: String::new(),
+        head: "h1".into(),
     };
     f.put_field("gesture", &id, "authorized", &old.encode());
     let e = run(&id).unwrap_err();
     assert_eq!(e.id(), "gesture_revision_stale", "{}", e.message());
     assert_eq!(go(), "");
+}
+
+// CTDD: ST-208 N-a: the go is for the commit displayed, with or without a work item
+#[test]
+fn a_merge_go_holds_for_the_head_it_was_given_for() {
+    let f = fx("go-head");
+    let id = f.merge_gesture("/w-foreign", "", "merge");
+    let go = || f.field("gesture", &id, "authorized");
+    for seen in ["", "h0"] {
+        let e = f.grant_seen(&id, "main", seen).unwrap_err();
+        assert_eq!(e.id(), "gesture_changed", "{seen:?}");
+        assert!(e.message().contains("h1"), "{}", e.message());
+        assert_eq!(go(), "");
+    }
+    f.grant(&id).unwrap();
+    assert!(go().contains(r#""head":"h1""#), "{}", go());
+
+    f.pushed(Some("h2"));
+    let e = f.take(&id).unwrap_err();
+    assert_eq!(e.id(), "gesture_revision_stale");
+    assert!(e.message().contains("h2"), "{}", e.message());
+    assert_eq!(go(), "", "the go is cleared");
+    let stale = f.field("gesture", &id, "stale");
+    assert!(stale.contains(r#""reason":"pr_head_moved""#), "{stale}");
+    f.grant_seen(&id, "main", "h2").unwrap();
+    assert!(go().contains(r#""head":"h2""#), "{}", go());
+
+    // a go given before the head was recorded
+    let old = anvil_agents::pilot::Authorized {
+        fingerprint: f.field("gesture", &id, "fingerprint"),
+        at: 1,
+        target_branch: "main".into(),
+        head: String::new(),
+    };
+    f.put_field("gesture", &id, "authorized", &old.encode());
+    assert_eq!(refused(f.take(&id)), "gesture_revision_stale");
+    assert_eq!(go(), "");
+
+    for unread in [None, Some("")] {
+        f.pushed(unread);
+        assert_eq!(refused(f.grant_seen(&id, "main", "")), "patch_unreadable");
+    }
+}
+
+// CTDD: ST-208 N-a: no text decides what a merge does, whatever the scope was when deposited
+#[test]
+fn a_merge_with_a_command_is_never_deposited_granted_or_run() {
+    let f = fx("go-command");
+    let command = "gh pr merge 36 --match-head-commit h1";
+    let e = f.deposit_with(command, "/w-foreign", "", "merge");
+    let e = e.unwrap_err();
+    assert_eq!(e.id(), "merge_not_pinned", "{}", e.message());
+
+    // one deposited before merges stopped carrying a command
+    let id = f.merge_gesture("/w-foreign", "", "merge");
+    f.put_field("gesture", &id, "command", command);
+    assert_eq!(refused(f.grant(&id)), "merge_not_pinned");
+    let go = anvil_agents::pilot::Authorized {
+        fingerprint: f.field("gesture", &id, "fingerprint"),
+        at: 1,
+        target_branch: "main".into(),
+        head: "h1".into(),
+    };
+    f.put_field("gesture", &id, "authorized", &go.encode());
+    assert_eq!(refused(f.take(&id)), "merge_not_pinned");
 }
 
 // CTDD: ST-208 T-d
@@ -936,7 +1028,7 @@ fn no_merge_go_while_the_pull_request_cannot_be_read() {
 
 // CTDD: RG-208-40, RG-208-41, arbitration 2
 #[test]
-fn a_tied_merge_is_gated_by_the_change_and_pinned_to_the_head() {
+fn a_tied_merge_is_gated_by_the_change() {
     let f = fx("go-tied");
     f.up_to("c", 6);
     let copy = f.marked("c", "s-1");
@@ -952,17 +1044,12 @@ fn a_tied_merge_is_gated_by_the_change_and_pinned_to_the_head() {
     f.records_a_change("c");
     f.grant(&id).unwrap();
     f.targets("release");
-    let (moved, why) = refused(&f.merge_gesture_into_release(&copy), "release");
+    let (moved, why) = refused(
+        &f.merge_gesture_into_release(&f.marked("c", "s-2")),
+        "release",
+    );
     assert_eq!(moved, "pr_patch_changed");
     assert!(why.contains("another branch"), "{why}");
-
-    let loose = f.merge_with("gh pr merge 36 --merge", &copy, "", "merge");
-    let (id_, why) = refused(&loose, "main");
-    assert_eq!(id_, "merge_not_pinned");
-    assert!(why.contains("--match-head-commit h1"), "{why}");
-    let other = "gh pr merge 36 --match-head-commit h9";
-    let other = f.merge_with(other, &copy, "", "merge");
-    assert_eq!(refused(&other, "main").0, "merge_not_pinned");
 }
 
 #[test]
