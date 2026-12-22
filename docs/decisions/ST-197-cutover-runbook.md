@@ -8,7 +8,7 @@ Decision and conditions: `ST-197-work-state-in-store.md`. The window is not an a
 
 ## How to run it
 
-Every step is one call of `.ctdd/stories/ST-197/cutover.sh`, the script that was rehearsed. It checks its own proofs. A step is done only when its last line is `STEP <n> OK`. On `STOP: <reason>`, do nothing else and read the "If it stops" column.
+Every step is one call of `.ctdd/stories/ST-197/cutover.sh`, the script that was rehearsed. It checks its own proofs. The last line is `STEP <n> OK` or `STEP <n> STOPPED`, with the reason above it. After `STOPPED`, or with neither line, do nothing else and read the "If it stops" column.
 
 The values are in one file, given with "stack ready". Use the copies of the script and of the drill that are beside it, not those of a checkout: step 8 changes the checkout.
 
@@ -25,6 +25,7 @@ bash $G/cutover.sh $G/values 1
 | `OLD` | the deployed signed binary and its interface (`anvil`, `dist/`) |
 | `NEW` | the final signed binary and its interface, built from the same tree (`anvil`, `dist/`) |
 | `NEWSHA` | the sha256 of `NEW/anvil` |
+| `DISTSHA` | the sum of the files of `NEW/dist` |
 | `TREE` | the tree of the head of #510, which `main` must have after the merge |
 | `DRILL` | the restore drill |
 
@@ -34,8 +35,8 @@ From step 1 on, nobody runs `cargo build --release` in the main checkout: it wou
 
 | Step | What it does | If it stops |
 |---|---|---|
-| `1` | Keeps the launch file. Checks that `OLD` is exactly what is deployed (binary, signing requirement, interface) and that the main checkout is clean and on `main` | No window: the rollback copy, or the checkout, is not what we think |
-| `2` | Checks the new binary: tested sha256, same signing requirement as the old one (Touch ID and the keychain depend on it), 10 GB free | No window |
+| `1` | Keeps the launch file. Checks that `OLD` is exactly what is deployed (binary, signing requirement, interface) that the main checkout is clean and on `main`, and that the remote answers | No window: the rollback copy, or the checkout, is not what we think |
+| `2` | Checks the new binary and its interface: tested sums, same signing requirement as the old one (Touch ID and the keychain depend on it), 10 GB free | No window |
 
 ## Window, up to the go
 
@@ -52,7 +53,7 @@ From step 1 on, nobody runs `cargo build --release` in the main checkout: it wou
 
 | Step | What it does | If it stops |
 |---|---|---|
-| merge | Merge **#510 only**, with a merge commit. Its base is `main` and it contains #583 and #589, which GitHub then marks as merged | A conflict means that `main` moved: no deployment, `r4` |
+| merge | Merge **#510 only**, with a merge commit. Its base must be `main` before the window. It contains #583 and #589: GitHub marks #583 as merged, and #589, whose base is the branch of #583, is closed by hand after the window | A conflict means that `main` moved: no deployment, `r4` |
 | `8` | Updates the main checkout and checks that its tree is exactly `TREE` | No deployment, `r4` |
 | `9` | Checks that the store has not changed since step 5, then replaces the served binary | Store changed: steps 4 to 6 again. Do not rebuild |
 | `10` | **First opening of the real store by the new binary**: installs the interface and starts the server, with the same recorded PATH as today | Rollback |

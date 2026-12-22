@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # ST-197 cutover, one step per call: docs/decisions/ST-197-cutover-runbook.md
-# usage: bash cutover.sh <values file> <step>. A step is done only when its last line is "STEP <n> OK".
+# usage: bash cutover.sh <values file> <step>. The last line is "STEP <n> OK" or "STEP <n> STOPPED".
 set -euo pipefail
 # shellcheck source=/dev/null
 source "$1"
 step=$2
+trap '[ $? = 0 ] || echo "STEP $step STOPPED"' EXIT
 unset ANVIL_STORE ANVIL_SESSION
 label=dev.anvil.serve
 domain="gui/$(id -u)"
@@ -29,7 +30,9 @@ stamp() { # name, date and size of the store files that exist
 unchanged() { [ "$(stamp)" = "$(cat "$try/stamp")" ] || stop "the store changed since step 5: run steps 4 to 6 again"; }
 nobody() { # no Anvil process, no open store file
   if pgrep -fl 'anvil (serve|mcp)'; then stop "an Anvil process is left: its owner closes it, never kill it blindly"; fi
-  if lsof "$S" "$S-wal" "$S-shm" 2>/dev/null; then stop "the store is open"; fi
+  local held
+  held="$(lsof "$S" "$S-wal" "$S-shm" 2>/dev/null || true)" # its exit code is 1 as soon as one name is missing
+  [ -z "$held" ] || stop "the store is open: $held"
 }
 halt() {
   if launchctl print "$domain/$label" >/dev/null 2>&1; then launchctl bootout "$domain/$label"; fi
@@ -45,10 +48,13 @@ put() { # binary: replaces the served one in one move
   mv -f "$live.new" "$live"
   [ "$(sum "$live")" = "$(sum "$1")" ] || stop "the copy differs"
 }
-running() {
-  sleep 2
-  launchctl print "$domain/$label" | grep -q 'state = running' || stop "the server does not run"
-  curl -sf -o /dev/null "$api/" || stop "no answer from $api"
+running() { # a first start can be slow: 30 s
+  local i
+  for i in $(seq 30); do
+    if launchctl print "$domain/$label" 2>/dev/null | grep -q 'state = running' && curl -sf -o /dev/null "$api/"; then return; fi
+    sleep 1
+  done
+  stop "no running server, or no answer from $api, after $i s"
 }
 verdicts() { # with the old binary: none may wait
   "$OLD/anvil" agents story verdicts --store "$S" --json | python3 -c '
@@ -61,18 +67,20 @@ if [ -e "$K/current" ]; then try="$(cat "$K/current")"; fi
 
 case $step in
 1) # before the window: what is deployed is what we can put back
-  mkdir -m 700 "$K"
-  cp -p "$HOME/Library/LaunchAgents/$label.plist" "$K/"
+  [ ! -e "$K" ] || stop "$K exists"
   same "$OLD/anvil"
   [ "$(sum "$OLD/anvil")" = "$(sum "$live")" ] || stop "the rollback copy is not the deployed binary"
   diff -rq "$OLD/dist" "$(dirname "$S")/web" || stop "the rollback interface is not the deployed one"
   [ "$(git -C "$R" branch --show-current)" = main ] || stop "the main checkout is not on main"
   [ -z "$(git -C "$R" status --short --untracked-files=no)" ] || stop "the main checkout has changes"
+  git -C "$R" fetch -q || stop "cannot reach the remote"
+  mkdir -m 700 "$K"
+  cp -p "$HOME/Library/LaunchAgents/$label.plist" "$K/"
   ;;
 2) # before the window: the new binary is the tested one
   [ "$(sum "$NEW/anvil")" = "$NEWSHA" ] || stop "not the tested binary"
   same "$OLD/anvil" "$NEW/anvil"
-  [ -f "$NEW/dist/index.html" ] || stop "no interface"
+  [ "$(cd "$NEW/dist" && find . -type f -print0 | sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)" = "$DISTSHA" ] || stop "not the tested interface"
   [ "$(df -k /System/Volumes/Data | awk 'END {print int($4 / 1048576)}')" -ge 10 ] || stop "less than 10 GB free"
   ;;
 3) verdicts ;;
@@ -141,7 +149,12 @@ r4)
   install "$live" "$OLD/dist"
   running
   ;;
-r5) running; verdicts; curl -sf "$api/api/agents.progress.list" | head -c 200; echo ;;
+r5)
+  running
+  verdicts
+  body="$(curl -sf "$api/api/agents.progress.list")"
+  echo "${body:0:200}"
+  ;;
 *) stop "no step $step" ;;
 esac
 echo "STEP $step OK"
