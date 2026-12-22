@@ -25,9 +25,11 @@ const gesture = (id, more = {}) => ({ id, form: 'by_hand', state: 'waiting', pla
 const session = (id, role) => ({ id, role, state: 'active', tool: 'claude', branch: 'work', copy: '/w/x', other_actions: [{ action: 'stop', label: 'Stop session', enabled: true, expects: { action: 'agents.session.stop', input: { id } } }] })
 const friction = (id, text, more = {}) => ({ id, text, at: 1, status: 'new', kind: 'friction', ...more })
 
+/** Which reads get no answer. */
+const [NONE, ALL] = [() => false, () => true]
 /** What the stub serves; each step starts from `fresh()`. */
 const fresh = () => ({
-  sent: [], plan: {}, held: [], applyLost: true, mute: false, dropReads: false, muteAfterWrite: false, dropAfterWrite: false,
+  sent: [], plan: {}, held: [], applyLost: true, mute: NONE, dropReads: false, muteAfterWrite: null, dropAfterWrite: false,
   open: false, sandbox: true, minutes: 15, authenticators: [], diff: true,
   cards: {
     G1: gesture('G1'),
@@ -126,14 +128,14 @@ const serve = async () => {
     const body = JSON.parse(raw || url.searchParams.get('input') || '{}')
     S.sent.push({ action, body })
     const read = req.method === 'GET'
-    if (read && S.mute) return void muted.add(res)
+    if (read && S.mute(action)) return void muted.add(res)
     // cut after the headers: with no byte at all, Chrome itself sends the request again (RG-21)
     const cut = () => { res.writeHead(200, { 'Content-Length': 100 }); res.write('{', () => res.destroy()) }
     if (read && S.dropReads) return cut()
     const planned = S.plan[action]
     const mode = Array.isArray(planned) ? (planned.length > 1 ? planned.shift() : planned[0]) : planned ?? 'ok'
     if (!read && !action.startsWith('presence/')) {
-      if (S.muteAfterWrite) S.mute = true
+      if (S.muteAfterWrite) S.mute = S.muteAfterWrite
       if (S.dropAfterWrite) S.dropReads = true
     }
     const answer = () => {
@@ -238,6 +240,8 @@ const submit = async (selector) => {
 }
 /** Reads left without an answer by an earlier step: each holds one of Chrome's six connections to the stub. */
 const muted = new Set()
+/** The reads that follow an action, and no other: with six reads unanswered, Chrome could not send the next action. */
+const followUp = (own) => (action) => muted.size < 4 && (action === 'actions' || action === own)
 const dropMuted = () => { muted.forEach((res) => res.destroy()); muted.clear() }
 /** A fresh page on `hash`, once presence is read: a click before that takes the real Touch ID path. */
 const goto = async (hash) => {
@@ -544,9 +548,8 @@ const limitSteps = [
     await shorten(c.action)
     await c.trigger()
     await requested(c.action)
-    // from here the reads never answer and keep their real limit: only a page that does not wait for them is free
-    S.muteAfterWrite = true
-    S.mute = true
+    // from here the reads the page would wait for never answer, and keep their real limit: only a page that does not wait for them is free
+    S.muteAfterWrite = S.mute = followUp(c.read)
     await unknownOnce(c.action, c.body)
     await waited()
     await c.trigger()
@@ -597,7 +600,7 @@ const limitSteps = [
 /** On a page whose reads of the catalogue are shortened from the load. */
 const silentReadSteps = [
   ['a silent read shows the service as down (RG-23)', async () => {
-    S = { ...fresh(), mute: true }
+    S = { ...fresh(), mute: ALL }
     await p.goto('#/cockpit') // no chip here: presence is never answered
     await until(() => has('[data-offline]'), 'the "Offline" mark was expected')
     await waited()
@@ -658,7 +661,7 @@ const overlapSteps = [
   ['after a success whose re-read hangs, the next action is held at once and accepted within about 6 s (RG-24)', async () => {
     S = { ...fresh(), open: true }
     await goto('#/cockpit?g=G1')
-    S.muteAfterWrite = true
+    S.muteAfterWrite = ALL
     await MARK_DONE()
     await requested('pilot/agents.gesture.done')
     const sentAt = Date.now()

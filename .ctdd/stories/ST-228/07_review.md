@@ -29,6 +29,22 @@ After that pass, two defects of the runner's own tests were fixed (the runner di
 
 Ponytail: nothing to cut.
 
+## Browser journeys (PR 2)
+
+Same reviewer, own worktree, on `bfc5680a`: **go with amendments**.
+
+| Finding | Outcome |
+|---|---|
+| a folder name with special characters was read as a pattern: Chrome could stay | fixed: the name is escaped; the test uses such a name |
+| Chrome's own temp files went to the system folder | fixed: `MAC_CHROMIUM_TMPDIR`; its copy of itself (`MacAppCodeSignClone`) is turned off |
+| Chrome started before its watcher | fixed: the watcher starts first |
+| captures of an earlier run stayed beside the new ones | fixed: cleared at each run |
+| one failure of the "throws" case in 69 runs | explained after the review and fixed: Chrome, not dead yet, made its folder again 1 to 6 ms after the runner had removed it and ended. Chrome now holds the folder's lock too (`ANVIL_TEST_LOCK`), so the runner waits for its death. Before: 3 failures in 40 runs of the whole test, 3 in 60 of the two cases; after: 0 in 95 |
+
+These fixes were not read again by the reviewer. Wrong cases, all caught, tried before the lock was given to Chrome: no watcher (3 of 4 cases fail), name not escaped (3 of 4), Chrome's files elsewhere (4 of 4).
+
+**A step that depended on chance.** In `lost-answer.mjs`, "the page is free while the reads hang" failed 2 times in 40: when the page had six reads waiting, they held all of Chrome's connections, and the next action could not leave. The stub now leaves only the reads that follow an action without an answer, four at most. Wrong case tried, a page that waits for its reads: the old and the new step fail on the same five actions of six (`runInWindow` passes in both). Not read by a reviewer.
+
 ## Not checked
 
 Linux.
