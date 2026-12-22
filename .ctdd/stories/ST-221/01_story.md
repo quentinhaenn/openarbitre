@@ -17,7 +17,7 @@ When the process started but delivery is uncertain: no automatic retry; an expli
 - AC-3 The session is not `lost`, keeps its record, copy and tool reference; its state is the one before the reservation.
 - AC-4 A direct `session resume` with a prompt keeps the prompt as an `unconfirmed` push and answers `delivery_unconfirmed`.
 - AC-5 `push list` and `session list` show it, with the time.
-- AC-6 The pilot settles it with one action: `delivered`, or `resend` (back to `pending`, one more delivery).
+- AC-6 The pilot settles it with one action: `delivered`, or `resend` (back to `pending`: a new delivery cycle with the ordinary tries on a certain failure; a new uncertain outcome returns it to `unconfirmed` and needs the pilot).
 - AC-7 End to end with a fake `claude` that starts and then times out, or answers over 1 MiB: the tool is called exactly once across later ticks.
 
 ## Tasks

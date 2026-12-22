@@ -119,7 +119,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ))),
         pilot(mutating(action(
             PUSH_RESOLVE,
-            "Settles a push whose delivery is unconfirmed, after the pilot checked the session: delivered, or resend.",
+            "Settles a push whose delivery is unconfirmed, after the pilot checked the session: `delivered`, or `resend` (a new delivery cycle: ordinary tries on a certain failure, an uncertain outcome returns it to unconfirmed).",
             vec![
                 named("id", "Push id."),
                 word("outcome", "`delivered` or `resend`.", true),

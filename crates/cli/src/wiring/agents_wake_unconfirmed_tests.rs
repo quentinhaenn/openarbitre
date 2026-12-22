@@ -221,6 +221,34 @@ fn resolve_resend_delivers_once_more_and_resolve_delivered_does_not() {
 }
 
 #[test]
+fn after_a_resend_a_certain_failure_retries_and_a_new_uncertainty_needs_the_pilot() {
+    let u = u("resend-cycle", SLEEP);
+    u.queue("push-1");
+    u.ticks(1);
+    let resend = || {
+        u.call(
+            "agents.push.resolve",
+            &[("id", "push-1"), ("outcome", "resend")],
+        )
+        .expect("resolved");
+    };
+    resend();
+    u.script("echo boom >&2; exit 1");
+    u.ticks(2);
+    assert_eq!(u.push("push-1", "state"), "pending");
+    assert_eq!(u.push("push-1", "attempts"), "2");
+    assert_eq!(u.calls(), 3, "a certain failure is retried by the ordinary path");
+    u.script(SLEEP);
+    u.ticks(1);
+    assert_eq!(u.push("push-1", "state"), "unconfirmed");
+    let calls = u.calls();
+    u.ticks(3);
+    assert_eq!(u.calls(), calls, "no retry after a new uncertain outcome");
+    resend();
+    assert_eq!(u.push("push-1", "attempts"), "0");
+}
+
+#[test]
 fn resolve_refuses_an_unknown_a_settled_and_a_badly_worded_push() {
     let u = u("resolve-refused", OK);
     u.queue("push-1");
