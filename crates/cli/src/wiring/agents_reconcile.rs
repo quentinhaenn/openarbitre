@@ -34,7 +34,18 @@ fn rows(fields: &[&str]) -> Schema {
     Schema::Object(
         fields
             .iter()
-            .map(|n| word(n, "Report row field.", true))
+            .map(|&n| match n {
+                "attempt" => prop(
+                    n,
+                    "Attempt number.",
+                    true,
+                    Schema::Integer {
+                        minimum: Some(1),
+                        maximum: None,
+                    },
+                ),
+                _ => word(n, "Report row field.", true),
+            })
             .collect(),
     )
 }
