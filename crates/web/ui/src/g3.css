@@ -490,7 +490,8 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-shell=lintel] > nav[aria-label=Places] > a, [data-shell=lintel] > nav[aria-label=Places] button[aria-expanded] { padding: 0 8px }
   [data-shell-col] > header { gap: 4px }
   [data-shell] [aria-label="Filter"] button { padding: 0 6px }
-  [data-shell] [aria-label="Filter"] select { width: 88px }
+  [data-shell] [aria-label="Filter"] select { width: 84px }
+  [data-shell] [data-offline] { padding: 0 6px; margin-left: 2px }
 }
 [data-shell=lintel] [data-brand] img { background: currentColor; mask: url(/anvil-mark.svg) center / contain no-repeat; object-position: 40px 0 }
 [data-shell] > nav[aria-label="Places"] :is(a, button):focus-visible { z-index: 1; outline: 2px solid var(--action); outline-offset: -3px }

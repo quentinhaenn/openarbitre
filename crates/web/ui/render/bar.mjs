@@ -1,6 +1,6 @@
 // ST-230. Run after the UI build: nothing in the top bar covers anything else, in its busiest states, against a stubbed service.
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
@@ -11,6 +11,7 @@ const DIST = normalize(fileURLToPath(new URL('../../dist/', import.meta.url)))
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
 const WIDTHS = [768, 899, 900, 1024, 1180, 1260, 1261, 1280, 1366, 1440, 1512, 1599, 1600, 1728, 1920]
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'anvil-bar-'))
+mkdirSync(out, { recursive: true })
 
 let S = {}
 const gauge = (pct, hours) => ({ kind: 'value', pct: String(pct), resets_at: Date.now() + 3600_000 * hours, read_at: Date.now() })
@@ -92,7 +93,7 @@ try {
       await p.setViewport(w, 900)
       await new Promise((r) => setTimeout(r, 60))
       failed.push(...(await p.evaluate(clashes)).map((x) => `${name} ${w}: ${x}`))
-      if ([1024, 1440].includes(w)) p.save(`bar-${name}-${w}.png`, await p.screenshot())
+      if ([768, 1024, 1440].includes(w)) p.save(`bar-${name}-${w}.png`, await p.screenshot())
     }
     await p.close()
   }
