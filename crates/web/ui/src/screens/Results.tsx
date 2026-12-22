@@ -72,7 +72,7 @@ function Ready({ r, fixture }: { r: Awaited; fixture: boolean }) {
             <Badge className="bg-success/10 text-success ring-1 ring-success/40"><PackageCheck className="size-3.5" aria-hidden />Result ready</Badge>
             <span className="min-w-0 break-words">{r.project}{r.chantier && ` · ${r.chantier}`}</span>
           </p>
-          <h3 className="mt-1.5 text-[15px] font-medium break-words text-ink">{r.what}</h3>
+          <h3 className="mt-1.5 text-base font-medium break-words text-ink">{r.what}</h3>
           <p className="mt-0.5 text-sm break-words whitespace-pre-wrap text-soft">{r.result}</p>
           {r.decision && <p className="mt-1 text-sm break-words text-ink">Decision expected: {r.decision}</p>}
           <p className="mt-1 text-sm break-words text-soft">Delivered by {byWords(r.readyBy)} · {age((Date.now() - r.readyAt) / 1000)}</p>

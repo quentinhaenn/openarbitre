@@ -4,11 +4,31 @@
   "kind": "std",
   "cycle": "full",
   "current": "review",
-  "phases": { "story": "done", "specs": "done", "plan": "done", "da": "done", "skeleton": "done", "code": "in_progress", "review": "in_progress" },
+  "phases": {
+    "story": "done",
+    "specs": "done",
+    "plan": "done",
+    "da": "done",
+    "skeleton": "done",
+    "code": "done",
+    "review": "in_progress"
+  },
   "tasks": {
-    "T-1": { "status": "done", "note": "rules: 11 tests pass with rustc alone, cargo still to run" },
-    "T-2": { "status": "in_progress", "note": "written, never compiled: disk full" },
-    "T-3": { "status": "done", "note": "card, bell, fixture; 948 interface tests" },
-    "T-4": { "status": "blocked", "note": "waits for the pilot: may agents write results in the real store" }
+    "T-1": {
+      "status": "done",
+      "note": "rules, cargo tests pass"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "actions and store, targeted tests pass, main merged in"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "card, bell, fixture; interface tests pass with main merged in"
+    },
+    "T-4": {
+      "status": "blocked",
+      "note": "the AGENTS.md line needs the pilot's own confirmation"
+    }
   }
 }
