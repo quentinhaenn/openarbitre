@@ -51,10 +51,16 @@ Before that, tried on a made-up store: passes, and refuses a file that is not a 
 
 ## Restore runbook
 
-1. Stop `anvil serve`: `launchctl bootout gui/$(id -u)/dev.anvil.serve`. Check that no `anvil` process is left.
-2. Move `anvil.db`, `anvil.db-wal` and `anvil.db-shm` aside, together. A stale `-wal` or `-shm` beside a replaced file corrupts it.
-3. Copy the chosen `.bak` to `anvil.db`.
-4. Start it again (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.anvil.serve.plist`) and compare the work items with the drill's output.
-5. Keep the files moved aside until the pilot has checked the app.
+1. End the live agent sessions (`anvil agents session list`, then `anvil agents session stop --id <id>`). The status line of a live session opens the store and can create an empty one between two steps below.
+2. Stop `anvil serve`: `launchctl bootout gui/$(id -u)/dev.anvil.serve`. Check that no `anvil` process is left.
+3. In the store's folder, copy the chosen backup to a temporary name: `cp anvil.db.<YYYY-MM-DD>.bak anvil.db.restore`.
+4. Move the old store aside and rename, in one command. A stale `-wal` or `-shm` beside a replaced file corrupts it.
+   ```
+   mkdir aside && { mv anvil.db anvil.db-wal anvil.db-shm aside/ 2>/dev/null; mv -n anvil.db.restore anvil.db; }
+   ```
+   If `anvil.db.restore` is still there, something created a store in between: stop it and do this step again with another folder name.
+5. Start `serve` again (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.anvil.serve.plist`). If the page says the store is a copy, take it over.
+6. Before any agent restarts, revoke the unused approvals (Revoke on each approved card in the page): a restore brings back approvals used or revoked since the backup. A take-over has already cancelled them.
+7. Compare the work items with the drill's output, and keep the files moved aside until the pilot has checked the app.
 
 Leave `anvil.db.home` where it is (`.ctdd/stories/ST-243/step-0.md`): the store put back at the same path acts at once. Elsewhere, or with the folder copied, it only reads until taken over in the page. A backup from before the first key answers `presence_unreadable`: put a later one back.
