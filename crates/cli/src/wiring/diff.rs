@@ -164,10 +164,14 @@ pub(super) async fn clone_of<S: Store>(
         .and_then(|s| s.text("path"))
         .map(PathBuf::from)
         .ok_or_else(not_local)?;
-    let same = path.is_dir()
-        && checkout::origin_repo(&path).as_ref() == Some(&key)
-        && checkout::main_tree(&path).ok().as_deref() == Some(path.as_path());
-    same.then_some(path).ok_or_else(not_local)
+    clone_is(&path, &key).then_some(path).ok_or_else(not_local)
+}
+
+/// Whether `path` is the main tree of the clone of `key` (lowercased `(owner, repo)`).
+fn clone_is(path: &Path, key: &(String, String)) -> bool {
+    path.is_dir()
+        && checkout::origin_repo(path).as_ref() == Some(key)
+        && checkout::main_tree(path).ok().as_deref() == Some(path)
 }
 
 /// `git fetch origin <refspec>` in `root`, with a deadline. A refspec with no destination moves no
@@ -345,17 +349,35 @@ fn with_age(v: Value, because: &[&str], known: bool) -> Value {
     Value::Object(m)
 }
 
+/// The most the age of a stored summary may take to read, in all (ST-225).
+const AGE_LIMIT: Duration = Duration::from_secs(2);
+
 /// Whether the stored base is still the merge base of the head with the local default branch;
-/// `None` when the clone cannot tell.
+/// `None` when the clone cannot tell, or not within `AGE_LIMIT` (its git is then killed).
 async fn same_base<S: Store>(
     view: &ModuleStore<'_, S>,
     (owner, name): (&str, &str),
     s: &Summary,
 ) -> Option<bool> {
-    let root = clone_of(view, owner, name).await.ok()?;
-    comparison::guards(&root).ok()?;
-    let rev = checkout::default_base(&root)?;
-    Some(repo::merge_base_at(&root, &rev, &s.head).ok()? == s.base)
+    let until = Instant::now() + AGE_LIMIT;
+    let key = (owner.to_ascii_lowercase(), name.to_ascii_lowercase());
+    let id = format!("{}/{}", key.0, key.1);
+    let st = present(view.state(CLONE, &id).await.ok()?);
+    let path = PathBuf::from(st?.text("path")?);
+    let (head, base) = (s.head.clone(), s.base.clone());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let read = repo::within(until, || {
+            clone_is(&path, &key).then_some(())?;
+            comparison::guards(&path).ok()?;
+            let rev = checkout::default_base(&path)?;
+            Some(repo::merge_base_at(&path, &rev, &head).ok()? == base)
+        });
+        let _ = tx.send(read);
+    });
+    rx.recv_timeout(until.saturating_duration_since(Instant::now()))
+        .ok()
+        .flatten()
 }
 
 async fn summary<S: Store>(

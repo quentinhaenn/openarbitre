@@ -451,6 +451,7 @@ fn read_run_env(
     let mut child = cmd
         .spawn()
         .map_err(|e| ReadError::Git(format!("cannot run git ({e})")))?;
+    let _watch = crate::repo::Watch::of(&child);
     let mut out = Vec::new();
     let read = child
         .stdout

@@ -625,13 +625,17 @@ async fn store_work<S: Store>(
     Ok(work)
 }
 
-/// The text of the first markdown heading, else empty.
+/// The text of the first `# ` heading outside a fenced code block, else empty.
 fn heading(text: &str) -> String {
-    text.lines()
-        .filter(|l| l.starts_with('#'))
-        .find_map(|l| l.trim_start_matches('#').strip_prefix(' '))
-        .map(|h| h.trim().chars().take(NOTE_MAX).collect())
-        .unwrap_or_default()
+    let mut fence = false;
+    for line in text.lines() {
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fence = !fence;
+        } else if let (false, Some(h)) = (fence, line.strip_prefix("# ")) {
+            return h.trim().chars().take(NOTE_MAX).collect();
+        }
+    }
+    String::new()
 }
 
 /// A store phase is `validated` only when its history says the pilot did it (ST-233 R-7).

@@ -20,10 +20,9 @@ use anvil_core::{Author, Clock, ForgeKind, ForgeObject, ForgeState, PortError, P
 use anvil_diff::checkout;
 use anvil_sqlite::SqliteStore;
 
-use super::change::pr_at;
 use super::chantier::{
-    CAT, Stored, as_locator, change_root, close_item, load, pilot_apply, read_stored, rev_input,
-    rev_of, stale_error, write_stored,
+    CAT, Stored, as_locator, change_root, close_item, load, pilot_apply, pr_in, read_stored,
+    rev_input, rev_of, stale_error, write_stored,
 };
 use super::session::{Rec, lock, recs};
 use super::*;
@@ -512,7 +511,7 @@ impl<R: Repo> Agents<R> {
     }
 
     /// RG-240-2, 3: the merge of an ended work item, read again; `None` when merged or not ended.
-    async fn merge_read(&self, st: &Stored) -> Option<Reason> {
+    async fn end_unproven(&self, st: &Stored) -> Option<Reason> {
         if !matches!(st.rec.end, End::Ended | End::OutsideCycle) {
             return None;
         }
@@ -525,6 +524,19 @@ impl<R: Repo> Agents<R> {
             Ok(_) | Err(PortError::NotFound) => Some(Reason::NotProven),
             Err(_) => Some(Reason::Unreadable),
         }
+    }
+
+    /// `end_unproven` read before the launch lock is taken, with the rev it was read at.
+    async fn early_unproven<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        project: &str,
+    ) -> Result<Option<(u64, Option<Reason>)>, ActionError> {
+        let Some(st) = read_stored(ctx, name, project).await? else {
+            return Ok(None);
+        };
+        Ok(Some((st.rec.rev(), self.end_unproven(&st).await)))
     }
 
     /// The names of the work items of the same project that ended (the one being closed included).
@@ -571,6 +583,7 @@ impl<R: Repo> Agents<R> {
             Some(st) => Some((st.rec.rev(), self.ended_state(&ctx.store, &st).await)),
             None => None,
         };
+        let early = self.early_unproven(ctx, name, project).await?;
         let _lock = lock(&data)?;
         let st = write_stored(ctx, name, project)
             .await?
@@ -605,7 +618,7 @@ impl<R: Repo> Agents<R> {
             None
         };
         // read before the end is settled: the first `end` has already read it (RG-240-5)
-        let unproven = self.merge_read(&st).await;
+        let unproven = settled_unproven(early, &st)?;
         let st = match ev {
             Some(ev) => match pilot_apply(name, &st, &ev, rev, "", ctx.clock.now())? {
                 Applied::Step(step) => settle_end(ctx, st, because(step, bypassed)).await?,
@@ -621,7 +634,7 @@ impl<R: Repo> Agents<R> {
     }
 
     /// RG-ST39-2.3, RG-208-27: the end `st` is in, read from the forge and git, and why it is
-    /// outside the cycle (its only reader; see `merge_read`).
+    /// outside the cycle (its only reader; see `end_unproven`).
     async fn ended_state<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
@@ -733,6 +746,7 @@ impl<R: Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let data = self.data()?;
+        let early = self.early_unproven(ctx, name, project).await?;
         let _lock = lock(&data)?;
         let st = write_stored(ctx, name, project)
             .await?
@@ -751,7 +765,7 @@ impl<R: Repo> Agents<R> {
         }
         let mut out = Outcome::default();
         if answer == "release" {
-            let unproven = self.merge_read(&st).await;
+            let unproven = settled_unproven(early, &st)?;
             let env = self.env(ctx, name, &st, unproven).await?;
             out = self.pass(&env, true).await?;
         }
@@ -773,7 +787,7 @@ impl<R: Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let st = read_stored(ctx, name, project).await?.ok_or_else(unknown)?;
-        let unproven = self.merge_read(&st).await;
+        let unproven = self.end_unproven(&st).await;
         let env = self.env(ctx, name, &st, unproven).await?;
         let compose = Compose(&env);
         let kinds: [&dyn Kind; 3] = [&compose, &Copies(&env), &Sessions(&env)];
@@ -817,12 +831,12 @@ impl<R: Repo> Agents<R> {
 
 /// Writes the final state and closes the open decision item in one batch.
 /// Why the merge of `o` is not one the cycle validated, `None` when it is (RG-208-27).
-fn bypass(st: &Stored, root: &str, locator: &str, o: &ForgeObject) -> Option<&'static str> {
+fn bypass(st: &Stored, root: Option<&str>, locator: &str, o: &ForgeObject) -> Option<&'static str> {
     if st.rec.current().is_some() {
         return Some(PHASE_NOT_VALIDATED);
     }
     let old = validated_change(&st.rec);
-    let pr = pr_at(Path::new(root), locator, o, old);
+    let pr = pr_in(root, locator, o, old);
     patch_differs(&st.rec, pr.as_ref().ok()).map(|what| match what {
         "unreadable" => PATCH_UNREADABLE,
         _ => PR_PATCH_CHANGED,
@@ -837,6 +851,17 @@ fn because(mut step: Step, why: Option<&str>) -> Step {
         e.warnings = vec![why.into()];
     }
     step
+}
+
+/// The `early_unproven` read, kept when the item is still at the rev it was read at.
+fn settled_unproven(
+    early: Option<(u64, Option<Reason>)>,
+    st: &Stored,
+) -> Result<Option<Reason>, ActionError> {
+    match early {
+        Some((at, read)) if at == st.rec.rev() => Ok(read),
+        _ => Err(to_error(moved_since())),
+    }
 }
 
 fn moved_since() -> Refusal {

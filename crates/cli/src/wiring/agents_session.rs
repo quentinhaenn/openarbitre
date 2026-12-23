@@ -2119,17 +2119,19 @@ async fn returned_ids<S: Store>(
     for (_, st) in view.records("gesture").await.map_err(map_store)? {
         let session = st.text("session").unwrap_or_default();
         if st.text("form").as_deref() == Some("point") {
-            // the project of the reporting session; `None` when unknown: the name alone
+            // the project of the reporting session; a pilot's point (no session) names the item alone
             let by = sessions.iter().find(|(r, _)| r.id == session);
             let project = by.and_then(|(r, _)| scope::session_project(reg, r));
-            reported.insert((project, st.text("chantier").unwrap_or_default()));
+            if session.is_empty() || project.is_some() {
+                reported.insert((project, st.text("chantier").unwrap_or_default()));
+            }
         }
         if !session.is_empty() {
             out.insert(session);
         }
     }
     for (r, _) in sessions {
-        // ponytail: a point with no known session still matches every homonym (ST-194)
+        // ponytail: a pilot's point (no session) still matches every homonym (ST-194)
         let mine = (scope::session_project(reg, r), r.chantier.clone());
         if reported.contains(&(None, r.chantier.clone())) || reported.contains(&mine) {
             out.insert(r.id.clone());

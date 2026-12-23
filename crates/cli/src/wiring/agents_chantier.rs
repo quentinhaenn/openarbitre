@@ -970,17 +970,39 @@ pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored
     all.iter().filter(of).collect()
 }
 
-/// The clone the validated change was recorded from: the last submitter's, else the item's.
-pub(super) fn change_root<'a>(all: &'a [Rec], st: &'a Stored) -> &'a str {
-    let by = st.rec.last_submitter();
-    let rec = all.iter().find(|r| Some(r.id.as_str()) == by);
-    rec.map_or(&st.repo, |r| &r.repo)
+/// The clone the validated change was recorded from: that of the session that submitted the
+/// entry holding it (after a `rebind`, of the last submission with a change before it). `None`
+/// when that session has no record: unreadable, never the item's repository (RG-208-28).
+pub(super) fn change_root<'a>(all: &'a [Rec], st: &'a Stored) -> Option<&'a str> {
+    let h = &st.rec.history;
+    let Some(held) = validated_entry(&st.rec) else {
+        return Some(&st.repo);
+    };
+    let at = h.iter().rposition(|e| std::ptr::eq(e, held))?;
+    let by = if held.kind == "rebound" {
+        let mut before = h[..at].iter().rev();
+        before.find(|e| e.kind == "submitted" && e.change.is_some())
+    } else {
+        Some(held)
+    }?;
+    all.iter().find(|r| r.id == by.by).map(|r| r.repo.as_str())
+}
+
+/// `pr_at` in the clone `change_root` names.
+pub(super) fn pr_in(
+    root: Option<&str>,
+    locator: &str,
+    o: &anvil_core::ForgeObject,
+    old: Option<&anvil_agents::change::Change>,
+) -> Result<PrChange, String> {
+    let root = root.ok_or("the session that submitted the validated change has no record")?;
+    pr_at(Path::new(root), locator, o, old)
 }
 
 /// The `change` member of `show`: how the pull request differs from the validated change `what`
 /// names, and what `rebind` would accept (RG-208-43).
 fn change_value(
-    root: &Path,
+    root: Option<&str>,
     st: &Stored,
     what: &str,
     pr: Option<&PrChange>,
@@ -1008,7 +1030,11 @@ fn change_value(
             .collect();
         let read = validated_entry(&st.rec)
             .ok_or_else(|| "no change was recorded when it was validated".to_string())
-            .and_then(|old| moves(root, old, pr, &sessions));
+            .and_then(|old| {
+                let root =
+                    root.ok_or("the session that submitted the validated change has no record")?;
+                moves(Path::new(root), old, pr, &sessions)
+            });
         match read {
             Ok(m) => {
                 let line = |l: &LineMove| {
@@ -2376,7 +2402,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             if let Value::Object(o) = &mut out {
                 let mine = mine_of(&seen.all, &reg, st);
                 let why = now.as_ref().and_then(|(_, r)| r.as_ref().err().cloned());
-                let root = Path::new(change_root(&seen.all, st));
+                let root = change_root(&seen.all, st);
                 o.insert(
                     "change".into(),
                     change_value(root, st, what, read, why, &mine),
@@ -2580,8 +2606,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let o = o.ok()?;
         let old = validated_change(&st.rec);
         let all = recs(view).await.ok()?;
-        let root = Path::new(change_root(&all, st));
-        Some((o.state, pr_at(root, review, &o, old)))
+        let root = change_root(&all, st);
+        Some((o.state, pr_in(root, review, &o, old)))
     }
 
     /// The one write path of a pilot event (RG-ST39-1.11, RG-208-6): under the lock, read, one
@@ -3576,8 +3602,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let all = recs(view).await?;
         for (key, name, st) in &m.ties {
             let old = validated_change(&st.rec);
-            let root = Path::new(change_root(&all, st));
-            let pr = pr_at(root, &ext.review, &m.pull, old);
+            let root = change_root(&all, st);
+            let pr = pr_in(root, &ext.review, &m.pull, old);
             let pr = pr.map_err(|why| {
                 to_error(Refusal::new(
                     PR_PATCH_CHANGED,
