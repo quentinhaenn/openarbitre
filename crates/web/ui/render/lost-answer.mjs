@@ -562,7 +562,7 @@ const limitSteps = [
     S.muteAfterWrite = S.mute = followUp(c.read)
     await unknownOnce(c.action, c.body)
     await waited()
-    if (c.fn === 'decide') { S.mute = NONE; S.muteAfterWrite = null; dropMuted(); for (const end of S.held.splice(0)) end() } // an approval first reads its document again (ST-239 R-4)
+    // nothing is released for `decide`: the document read an approval makes again (ST-239 R-4) is never muted
     await c.trigger()
     await requested(c.action, 2)
   }]),

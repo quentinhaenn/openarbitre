@@ -77,7 +77,7 @@ test('the counts line separates what needs the pilot from a normal wait', () => 
 test('a story with a task still open is not waiting for a merge', () => {
   const half = { ...fx.stories[3], tasks: [fx.stories[3].tasks[0], { ...fx.stories[3].tasks[1], status: 'todo' }] }
   const r = buildRows([], [half], NOW, 0).find((x) => x.key === 'fx-4')!
-  assert.notEqual(r.wait.cause, 'Declared complete; its merge is not observed.')
+  assert.deepEqual([r.band, r.wait.cause], ['waits', 'No session is running on it.'])
 })
 
 test('a finished helper beside a working agent, or one with no work item, is not an intervention', () => {
@@ -351,4 +351,15 @@ test('a task pr is not said as a GitHub number; only the served one is', () => {
 test('a story with no title is named by its id alone', () => {
   const r = buildRows([], [{ ...fx.stories[0], title: '' }], NOW, 0)[0]
   assert.equal(r.title, 'FX-1')
+})
+
+test('two projects, one work item name: a served pull request number appears on its own only', () => {
+  const tasks = [{ ...fx.stories[3].tasks[0], pr: 2 }]
+  const stories = ['atlas', 'lib'].map((project) => ({ ...fx.stories[3], story: 'AT-10', title: 'AT-10', tasks, project }))
+  const views: View[] = [{ chantier: 'at-10', project: 'atlas', pr: 670 }, { chantier: 'at-10', project: 'lib' }]
+  const got = buildRows([], stories, NOW, 0, views).map((r) => [r.key, r.wait.cause, r.links.map((l) => l.label)])
+  assert.deepEqual(got, [
+    ['at-10@atlas', 'Declared complete with pull request #670; its merge is not observed.', ['Open the work item', 'Pull request #670 in Review']],
+    ['at-10@lib', 'Declared complete; its merge is not observed.', ['Open the work item', 'Open Review']],
+  ])
 })
