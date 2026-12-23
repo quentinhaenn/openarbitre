@@ -4,6 +4,8 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
+use anvil_sqlite::{Options, SqliteStore};
+
 use support::*;
 
 struct Rig {
@@ -231,6 +233,43 @@ fn uninstall_removes_the_agent_and_keeps_the_rest() {
         again.stdout
     );
     assert_eq!(r.calls().len(), calls, "nothing to unload");
+}
+
+/// ST-243 step 0 R-2: on a copy the page is put in place, and the service is never pointed at it.
+#[test]
+fn install_on_a_copy_only_puts_the_page_in_place() {
+    let r = rig("agent-copy");
+    let folder = r.home.join("copy");
+    std::fs::create_dir_all(&folder).unwrap();
+    let copy = folder.join("anvil.db");
+    let store = SqliteStore::open(&r.store, &Options::default()).unwrap();
+    store.backup_to(&copy).unwrap();
+    let before = snapshot(&copy);
+    let vars = [
+        (
+            "ANVIL_LAUNCHCTL".into(),
+            r.launchctl.clone().into_os_string(),
+        ),
+        ("ANVIL_TEST_OS".into(), "macos".into()),
+    ];
+    let dist = r.dist.to_str().unwrap();
+    let args = ["serve", "install", "--web", dist, "--json"];
+    let done = run(&mut on(&copy, &vars, &args));
+    assert_eq!(done.code, 1, "{}", done.stdout);
+    let d = doc(&done);
+    assert_eq!(failure(&d).2, "store_is_copy");
+    assert!(r.calls().is_empty(), "{:?}", r.calls());
+    // HOME is the copy's folder
+    assert!(!folder.join("Library").exists());
+    assert!(!r.agent().exists());
+    assert_eq!(snapshot(&copy), before);
+    let web = |f: &str| std::fs::read_to_string(folder.join("web").join(f)).ok();
+    assert_eq!(web("index.html").as_deref(), Some("<p>ui"));
+    assert_eq!(web("sub/app.js").as_deref(), Some("js"));
+    // the next step: start serve, then take the store over in the page
+    let message = d["error"]["message"].as_str().unwrap();
+    assert!(message.contains("anvil serve"), "{message}");
+    assert!(message.contains("take it over"), "{message}");
 }
 
 #[test]

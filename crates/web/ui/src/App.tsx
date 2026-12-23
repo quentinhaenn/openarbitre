@@ -87,7 +87,15 @@ function Shell() {
               {note}
             </p>
           )}
-          {s.presence?.authenticators.length === 0 && (
+          {s.presence?.copy && (
+            <div role="alert" className="mx-8 mt-4 flex flex-col items-start gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-attention">
+              <p className="font-medium">This is a copy: it only reads.</p>
+              <p className="[overflow-wrap:anywhere]">Taking it over makes <code>{s.presence.copy.path}</code> the store that acts. The other store must no longer be used.</p>
+              <p>Sessions that would be released: {s.presence.copy.sessions}. Approvals that would be cancelled: {s.presence.copy.approvals}.</p>
+              <Button v="primary" onClick={() => void s.takeOver()}><Fingerprint className="size-4" aria-hidden />Take this store over (Touch ID)</Button>
+            </div>
+          )}
+          {!s.presence?.copy && s.presence?.authenticators.length === 0 && (
             <p role="alert" className="mx-8 mt-4 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-attention">
               No authenticator is enrolled: enrol this device in <a className="underline" href={href({ page: 'settings' })}>Settings</a> to open a Touch ID window.
             </p>

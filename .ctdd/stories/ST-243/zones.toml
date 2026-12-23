@@ -1,0 +1,16 @@
+# ST-243 zones: format in CONTRIBUTING.md.
+Full = [
+  "crates/cli/src/store.rs",
+  "crates/cli/src/call.rs",
+  "crates/cli/src/sandbox.rs",
+  "crates/cli/src/serve/presence.rs",
+  "crates/cli/src/serve/terminal_route.rs",
+  "crates/cli/src/serve/refresh.rs",
+  "crates/cli/src/serve/mod.rs",
+  "crates/cli/src/wiring/agents_setup.rs",
+  "crates/sqlite/src/lib.rs",
+]
+Gen = [
+  "docs/decisions/authorization-model.md",
+  ".ctdd/stories/ST-243/**",
+]

@@ -1,0 +1,8 @@
+{
+  "feature": "ST-243 — One model of identity and authorisation (study and proposal)",
+  "cycle": "full",
+  "current_phase": "1_story",
+  "phases": {
+    "1_story": { "status": "to_validate", "file": ".ctdd/stories/ST-243/01_story.md" }
+  }
+}

@@ -19,7 +19,8 @@ use super::webauthn::{
     verify_assertion, verify_registration,
 };
 use crate::cli::Outcome;
-use crate::store::{block_on, map_apply, wait};
+use crate::modules::foundation::adopt;
+use crate::store::{PRESENCE_UNREADABLE, at_place, block_on, map_apply, map_store, wait};
 
 /// The lock is polled this often while a window is open (D-2).
 pub const WATCH_PERIOD: Duration = Duration::from_secs(2);
@@ -282,6 +283,19 @@ pub fn enrolled(store: &SqliteStore) -> Result<Vec<(String, Authenticator)>, Act
         .collect())
 }
 
+/// The readable keys, refused for an owned store that has none: a key that cannot be read is
+/// never "no key" (`.ctdd/stories/ST-243/step-0.md` R-5).
+fn keys(store: &SqliteStore) -> Result<Vec<(String, Authenticator)>, ActionError> {
+    let known = enrolled(store)?;
+    if known.is_empty() && store.owned().map_err(map_store)? {
+        return Err(refuse(
+            PRESENCE_UNREADABLE,
+            "a key was enrolled in this store and none can be read: restore a later backup",
+        ));
+    }
+    Ok(known)
+}
+
 /// `W` in minutes from `anvil.presence_minutes`; a stored value out of limits reads as 15.
 pub fn minutes(store: &SqliteStore) -> Result<u32, ActionError> {
     let rec = RecordId {
@@ -350,9 +364,11 @@ pub fn verify_proof(
     if new != auth.sign_count {
         let mut updated = auth.clone();
         updated.sign_count = new;
-        if let Some((id, _)) = known
-            .iter()
-            .find(|(_, k)| k.credential_id == updated.credential_id)
+        // not on a copy, which accepts no write: the window must open there (ST-243 step 0)
+        if store.at_place()
+            && let Some((id, _)) = known
+                .iter()
+                .find(|(_, k)| k.credential_id == updated.credential_id)
         {
             let record = authenticator_record(id);
             let c = change(
@@ -386,7 +402,12 @@ pub fn state(ctx: &Ctx, store: &SqliteStore) -> Outcome {
         ("minutes", int(minutes(store)?.into())),
         ("authenticators", Value::List(list)),
         ("sandbox", Value::Bool(ctx.sandbox)),
+        ("copy", Value::Bool(!store.at_place())),
     ];
+    // what taking the store over would do, for the page to show first (ST-243 step 0 R-4)
+    if !store.at_place() {
+        o.push(("adopt", adopt::preview(store)?));
+    }
     match left {
         Ok(s) => {
             o.push(("remaining_s", int(s)));
@@ -411,9 +432,14 @@ pub fn challenge(ctx: &Ctx, run: &Run, body: &Value) -> Outcome {
             .ok_or_else(|| refuse("presence_required", "open the presence window first"))
     };
     let (purpose, binding) = match text(body, "purpose") {
-        Some("open") => (Purpose::Open, None),
+        Some("open") => {
+            keys(run.store)?;
+            (Purpose::Open, None)
+        }
         Some("enrol") => {
-            if !enrolled(run.store)?.is_empty() {
+            // the place first, so a copy answers `store_is_copy` (ST-243 step 0 R-5)
+            at_place(run.store)?;
+            if !keys(run.store)?.is_empty() {
                 need_window()?;
             }
             (Purpose::Enrol, None)
@@ -449,7 +475,7 @@ pub fn challenge(ctx: &Ctx, run: &Run, body: &Value) -> Outcome {
 /// `POST /api/presence/open` `{proof}`.
 pub fn open(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
     let proof = get(body, "proof").ok_or_else(|| bad("proof is missing"))?;
-    if enrolled(store)?.is_empty() {
+    if keys(store)?.is_empty() {
         return Err(refuse("not_enrolled", "no authenticator is enrolled"));
     }
     if ctx.presence.lock_now() != Lock::Unlocked {
@@ -492,7 +518,8 @@ pub fn close(ctx: &Ctx, store: &SqliteStore) -> Outcome {
 
 /// `POST /api/presence/enrol` `{credential_id, client_data_json, authenticator_data, spki, alg, label?}`.
 pub fn enrol(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
-    let known = enrolled(store)?;
+    at_place(store)?;
+    let known = keys(store)?;
     if !known.is_empty() && !ctx.presence.is_open() {
         return Err(refuse(
             "presence_required",
@@ -549,6 +576,10 @@ pub fn enrol(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
         .map(|(k, v)| change(&record, Change::field(k, v.as_bytes())))
         .collect();
     write(ctx, store, &changes)?;
+    // a failure is repaired at the next opening: the key record counts as owned
+    if let Err(e) = store.set_owned() {
+        eprintln!("{}", map_store(e).message());
+    }
     Ok(obj([
         ("id", Value::Str(id)),
         ("changed", Value::Bool(true)),
@@ -557,6 +588,7 @@ pub fn enrol(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
 
 /// `POST /api/presence/remove` `{id}`.
 pub fn remove(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
+    at_place(store)?;
     if !ctx.presence.is_open() {
         return Err(refuse(
             "presence_required",

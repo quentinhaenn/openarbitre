@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use anvil_agents::session::P_SESSION_SECS;
 use anvil_core::{Author, Value};
+use anvil_sqlite::SqliteStore;
 
 use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
@@ -143,8 +144,15 @@ fn due(v: &Outcome) -> bool {
     matches!(v, Ok(Value::Object(o)) if o.get("due") == Some(&Value::Bool(true)))
 }
 
+/// The store, only while it is at its own place: a copy has no background work, and a take-over
+/// needs no restart (`.ctdd/stories/ST-243/step-0.md` R-2).
+fn here(path: &std::path::Path) -> Option<SqliteStore> {
+    let st = store::open_existing(path).ok().flatten()?;
+    st.at_place().then_some(st)
+}
+
 fn wake(path: &std::path::Path, modules: &Modules, start: Instant) {
-    let Ok(Some(st)) = store::open_existing(path) else {
+    let Some(st) = here(path) else {
         return;
     };
     let Ok(enabled) = foundation::enabled(&st, modules) else {
@@ -168,7 +176,7 @@ fn wake(path: &std::path::Path, modules: &Modules, start: Instant) {
 
 /// Closes the runs a restart cut (`agents.exec.recover`, ST-37); a no-op without the agents module.
 fn recover(path: &std::path::Path, modules: &Modules) {
-    let Ok(Some(st)) = store::open_existing(path) else {
+    let Some(st) = here(path) else {
         return;
     };
     let Ok(enabled) = foundation::enabled(&st, modules) else {
@@ -196,7 +204,7 @@ fn recover(path: &std::path::Path, modules: &Modules) {
 /// One poll of the sessions (`agents.session.refresh`): its error text; `None` when it went well
 /// or the agents module is off.
 fn poll_sessions(path: &std::path::Path, modules: &Modules) -> Option<String> {
-    let st = store::open_existing(path).ok().flatten()?;
+    let st = here(path)?;
     let enabled = foundation::enabled(&st, modules).ok()?;
     let catalog = modules::catalog(modules, |m| enabled.contains(m)).ok()?;
     let a = catalog
@@ -236,7 +244,7 @@ fn poll_line(
 /// `agents.reconcile` as the system; `Ok` and empty when the store or the agents module is absent.
 fn reconcile(path: &std::path::Path, modules: &Modules) -> Outcome {
     let none = || Ok(Value::Object(Default::default()));
-    let Ok(Some(st)) = store::open_existing(path) else {
+    let Some(st) = here(path) else {
         return none();
     };
     let Ok(enabled) = foundation::enabled(&st, modules) else {

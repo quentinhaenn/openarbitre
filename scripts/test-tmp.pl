@@ -2,12 +2,33 @@
 # Runs a command with a temp folder of its own, removed when it ends. Why and limits: docs/decisions/test-temp.md
 use strict;
 use warnings;
+use Cwd qw(abs_path);
 use Fcntl qw(:flock);
 use POSIX qw(:signal_h);
 
-if ($ARGV[0] eq '--cargo') { # cargo's runner: tests only, `cargo run` keeps everything
+if ($ARGV[0] eq '--cargo') { # cargo's runner: a temp folder for tests only, `cargo run` keeps everything
   shift;
-  if ($ARGV[0] !~ m{/deps/[^/]+$}) { exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n" }
+  my $test = $ARGV[0] =~ m{/deps/[^/]+$};
+  # Only what this worktree built runs, from a build folder under its limit: docs/decisions/build-dirs.md. A doctest sits in a temp folder: CARGO_TARGET_DIR is judged, if absolute.
+  if (my ($built) = $test ? $ARGV[0] : ($ENV{CARGO_TARGET_DIR} // '') =~ m{^(/.*)}) {
+    my ($from, $own) = map { my $d = abs_path($_) // ''; $d =~ s{/[^/]*$}{} until $d eq '' || -e "$d/.git"; $d } $built, $ENV{CARGO_MANIFEST_DIR} // '.';
+    $from eq $own or die "$built is outside $own: it may hold the code of another worktree. Unset CARGO_TARGET_DIR.\n";
+  }
+  if (($ENV{NEXTEST_TEST_PHASE} // '') eq 'list' && $ARGV[0] =~ m{^((.*)/debug)/deps/}) {
+    my ($debug, $checked) = ($1, "$2/.anvil-size-checked"); # measured once an hour
+    if ((!-e $checked || -M _ > 1 / 24) && open my $h, '>', $checked) {
+      print $h "\n";
+      close $h;
+      my $read = open my $du, '-|', 'du', '-sk', $debug;
+      my ($kb) = $read ? (<$du> // '') =~ /^(\d+)/ : ();
+      if (!defined $kb || $kb > 8 << 20) {
+        unlink $checked;
+        die "the size of $debug cannot be read with du\n" if !defined $kb;
+        die sprintf "$debug holds %.1f GB, over its limit of 8 GB. Empty it with `cargo clean --profile dev`, then start again.\n", $kb / (1 << 20);
+      }
+    }
+  }
+  if (!$test) { exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n" }
 }
 # macOS removes DYLD_* when it starts a system program such as perl; nextest keeps a copy
 for (keys %ENV) { $ENV{$1} = $ENV{$_} if /^NEXTEST_(DYLD_\w+)$/ && !defined $ENV{$1} }

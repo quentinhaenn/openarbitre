@@ -61,6 +61,8 @@ type Value = {
   enrolHere: () => Promise<void>
   removeKey: (id: string) => Promise<void>
   toggleWindow: () => Promise<void>
+  /** Takes the served copy over, Touch ID first (ST-243 step 0). */
+  takeOver: () => Promise<void>
   reload: () => void
 }
 
@@ -433,9 +435,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refreshed()
   }, [presence?.open, finish, ensureWindow, refresh])
 
+  // taking over may write nothing in the store, so the presence is read again here
+  const takeOver = useCallback(
+    () =>
+      alone(async () => {
+        if (!(await ensureWindow('Open the Touch ID window to take this store over.'))) return
+        await finish(await sent(pilot('anvil.store.adopt', { input: {} })))
+        await showWindow()
+      }),
+    [alone, ensureWindow, finish, showWindow],
+  )
+
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, takeOver, reload }),
+    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, takeOver, reload],
   )
   return (
     <Ctx.Provider value={value}>

@@ -371,6 +371,67 @@ fn a_real_store_is_not_affected() {
 
 // T-4: journeys ----------------------------------------------------------------------------
 
+/// ST-243 step 0: simulated presence on a copy opens no shell, enrols no key, takes no place.
+#[test]
+fn a_sandbox_made_from_a_store_cannot_act_with_its_window_open() {
+    let src = real("sb-copy-src");
+    let dir = tmp("sb-copy-acts").join("sb");
+    let r = init(&dir, &["--copy-from", src.store.to_str().unwrap()]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let e = Env {
+        store: dir.join("anvil.db"),
+        vars: vars(),
+    };
+    let s = Server::start(&e, &[]);
+    let secret = secret_of(&open_simulated(s.port));
+    let (host, origin) = (
+        format!("localhost:{}", s.port),
+        format!("http://localhost:{}", s.port),
+    );
+    let ask = |path: &str, body: &str| {
+        let headers = [
+            ("Host", host.as_str()),
+            ("Origin", origin.as_str()),
+            ("Sec-Fetch-Site", "same-origin"),
+            ("X-Anvil-Presence", secret.as_str()),
+        ];
+        send(s.port, "POST", path, &headers, body)
+    };
+    for (path, body) in [
+        ("/api/terminal/open", r#"{"dir":"/","cols":80,"rows":24}"#),
+        ("/api/presence/challenge", r#"{"purpose":"enrol"}"#),
+        ("/api/presence/enrol", "{}"),
+        ("/api/presence/remove", r#"{"id":"x"}"#),
+    ] {
+        let r = ask(path, body);
+        assert_eq!(error_id(&r), "store_is_copy", "{path}: {}", r.body);
+    }
+    let r = pilot(s.port, &secret, "anvil.store.adopt", "{}");
+    assert_eq!(error_id(&r), "sandbox_no_write", "{}", r.body);
+    assert!(!dir.join("anvil.db.home").exists());
+}
+
+/// ST-243 step 0: a marker beside the platform's default store gives nothing.
+#[test]
+fn the_default_store_is_never_a_sandbox() {
+    let home = tmp("sb-default");
+    let data = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support")
+    } else {
+        home.join(".local/share")
+    };
+    let store = data.join("anvil/anvil.db");
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    populate(&store);
+    std::fs::write(store.with_file_name("sandbox"), "anvil-sandbox v1\n").unwrap();
+    let mut vars = vars();
+    vars.push(("HOME".into(), home.into()));
+    let s = Server::start(&Env { store, vars }, &[]);
+    let r = open_simulated(s.port);
+    assert_eq!(error_id(&r), "sandbox_only", "{}", r.body);
+    assert!(!r.body.contains("secret"));
+}
+
 fn journeys() -> Vec<(String, String)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/journeys");
     let mut v: Vec<_> = std::fs::read_dir(&dir)

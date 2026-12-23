@@ -5,7 +5,11 @@ mod index;
 pub mod prepared;
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::fs::File;
+use std::io::Write as _;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use std::collections::BTreeSet;
@@ -157,7 +161,7 @@ impl SqliteStore {
         }
         let (device, top) = match inspect(&mut conn)? {
             Some(x) => x,
-            None => match create(&mut conn)? {
+            None => match create(&mut conn, path)? {
                 Some(d) => (d, 0),
                 None => inspect(&mut conn)?.ok_or(StoreError::Corrupted(Damage::Layout))?,
             },
@@ -173,13 +177,58 @@ impl SqliteStore {
         if rebuilt {
             index::ensure_nodes(&mut conn, device)?;
         }
-        Ok(Self {
+        let store = Self {
             conn: RefCell::new(conn),
             path: path.to_path_buf(),
             device,
             poisoned: RefCell::new(None),
             edge_work: std::cell::Cell::new(0),
-        })
+        };
+        // the first enrolment was cut short between the key and `owned` (R-3)
+        if read_home(path, device).is_some_and(|h| h.here && !h.owned) && store.owned()? {
+            // a failure leaves the key record, which counts as owned
+            let _ = store.take_place();
+        }
+        Ok(store)
+    }
+
+    /// Whether this store is at its own place; else it is a copy.
+    /// `.ctdd/stories/ST-243/step-0.md` R-1.
+    pub fn at_place(&self) -> bool {
+        read_home(&self.path, self.device).is_some_and(|h| h.here)
+    }
+
+    /// Records this file as the store's place and the store as owned (R-3).
+    pub fn take_place(&self) -> Result<(), StoreError> {
+        write_home(&self.path, self.device, true)
+    }
+
+    /// Records that a Touch ID key was enrolled in this store (R-3).
+    pub fn set_owned(&self) -> Result<(), StoreError> {
+        if self.at_place() {
+            self.take_place()?;
+        }
+        Ok(())
+    }
+
+    /// Whether a key was ever enrolled: `.home` says so, or a key record exists (R-5).
+    pub fn owned(&self) -> Result<bool, StoreError> {
+        if read_home(&self.path, self.device).is_some_and(|h| h.owned) {
+            return Ok(true);
+        }
+        let conn = self.conn.borrow();
+        conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM writes WHERE module = ?1 AND category = ?2)",
+            [&b"anvil"[..], &b"authenticator"[..]],
+            |r| r.get(0),
+        )
+        .map_err(map)
+    }
+
+    /// The second lock of a copy: `on`, every write of this handle fails (R-2).
+    pub fn set_query_only(&self, on: bool) -> Result<(), StoreError> {
+        let conn = self.conn.borrow();
+        conn.pragma_update(None, "query_only", on).map_err(map)
     }
 
     /// The file this handle was opened on.
@@ -382,8 +431,64 @@ fn wal(conn: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// `<store file><suffix>` beside the store file, links resolved: `(store file, that file)`.
+fn beside(path: &Path, suffix: &str) -> std::io::Result<(PathBuf, PathBuf)> {
+    let file = path.canonicalize()?;
+    let mut name = file.clone().into_os_string();
+    name.push(suffix);
+    Ok((file, name.into()))
+}
+
+/// What `<store file>.home` says (`.ctdd/stories/ST-243/step-0.md` R-1).
+struct Home {
+    /// Its path, its own file number and its store number are true now.
+    here: bool,
+    owned: bool,
+}
+
+fn hex(device: DeviceId) -> String {
+    device.0.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `None` when absent or unreadable.
+fn read_home(path: &Path, device: DeviceId) -> Option<Home> {
+    let (file, home) = beside(path, ".home").ok()?;
+    let ino = std::fs::symlink_metadata(&home).ok()?.ino();
+    let text = std::fs::read(&home).ok()?;
+    let mut lines = text.splitn(4, |b| *b == b'\n');
+    let (number, store, owned, at) = (lines.next()?, lines.next()?, lines.next()?, lines.next()?);
+    Some(Home {
+        here: at == file.as_os_str().as_bytes()
+            && number == ino.to_string().as_bytes()
+            && store == hex(device).as_bytes(),
+        owned: owned == b"1",
+    })
+}
+
+/// Temporary file then rename, both synced, so a cut leaves the old file or none (R-3).
+fn write_home(path: &Path, device: DeviceId, owned: bool) -> Result<(), StoreError> {
+    let write = || -> std::io::Result<()> {
+        let (file, home) = beside(path, ".home")?;
+        let (_, tmp) = beside(path, &format!(".home.tmp-{}", std::process::id()))?;
+        let done = (|| {
+            let mut out = File::create(&tmp)?;
+            let ino = out.metadata()?.ino();
+            write!(out, "{ino}\n{}\n{}\n", hex(device), u8::from(owned))?;
+            out.write_all(file.as_os_str().as_bytes())?;
+            out.sync_all()?;
+            std::fs::rename(&tmp, &home)?;
+            File::open(home.parent().unwrap_or(Path::new("/")))?.sync_all()
+        })();
+        if done.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        done
+    };
+    write().map_err(|e| io(format!("the place of the store cannot be written: {e}")))
+}
+
 /// Open sequence step 2. `None` = another process created the store first.
-fn create(conn: &mut Connection) -> Result<Option<DeviceId>, StoreError> {
+fn create(conn: &mut Connection, path: &Path) -> Result<Option<DeviceId>, StoreError> {
     let tx = Transaction::new(conn, TransactionBehavior::Immediate).map_err(map)?;
     let n: i64 = tx
         .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
@@ -403,6 +508,8 @@ fn create(conn: &mut Connection) -> Result<Option<DeviceId>, StoreError> {
         .map_err(map)?;
     tx.pragma_update(None, "user_version", VERSION)
         .map_err(map)?;
+    // before the commit: a cut creation is redone whole, never left without a place (R-3)
+    write_home(path, DeviceId(id), false)?;
     tx.commit().map_err(map)?;
     Ok(Some(DeviceId(id)))
 }

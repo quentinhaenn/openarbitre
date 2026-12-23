@@ -40,6 +40,12 @@ pub mod sources;
 #[path = "anvil_test.rs"]
 mod test;
 
+#[path = "anvil_adopt.rs"]
+pub mod adopt;
+
+/// Takes the open store over (`.ctdd/stories/ST-243/step-0.md` R-4).
+pub const ADOPT: &str = "anvil.store.adopt";
+
 /// What a foundation action runs with.
 pub struct Env<'a> {
     pub store: &'a SqliteStore,
@@ -249,6 +255,35 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
             ],
         )));
     }
+    all.push(ActionDescriptor {
+        pilot_only: true,
+        ..mutating(action(
+            ADOPT,
+            "Takes this store over: it acts from this place again.",
+            vec![],
+            vec![
+                text("path", "Store file."),
+                prop(
+                    "released",
+                    "Sessions released.",
+                    true,
+                    Schema::Integer {
+                        minimum: Some(0),
+                        maximum: None,
+                    },
+                ),
+                prop(
+                    "cancelled",
+                    "Approvals cancelled.",
+                    true,
+                    Schema::Integer {
+                        minimum: Some(0),
+                        maximum: None,
+                    },
+                ),
+            ],
+        ))
+    });
     all.extend(backup::descriptors());
     all.extend(dirs::descriptors());
     all.extend(environment::descriptors());
@@ -277,6 +312,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         }
         "anvil.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
+        ADOPT => adopt::execute(env),
         backup::NAME => backup::execute(input, env),
         dirs::NAME | dirs::SUGGEST => dirs::execute(name, &input, env),
         n if environment::NAMES.contains(&n) => environment::execute(n, input, env),

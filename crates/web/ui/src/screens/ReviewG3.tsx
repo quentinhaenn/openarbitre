@@ -13,7 +13,7 @@ import { buildModel, spelled, visible, type DecView, type EvView, type Model, ty
 import { gate, proofs, step, type Target } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
 import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, runWords, unexplainedWords } from '../reportWords.ts'
-import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
+import { blockRequests, excerptRef, live, loadReport, locatorIn, readWindow, selOf } from '../live.ts'
 import { countWords, groupPrs, readClosed, writeClosed, type RepoGroup } from '../prGroups.ts'
 import { NO_PROJECT } from '../projects.ts'
 import { COVERAGE_WORDS, ENVIRONMENTS, RISK_WORDS } from '../prs.ts'
@@ -1056,7 +1056,7 @@ function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: R
   if (ls.kind === 'loading') return block('reading', 'The report is being computed from the local clone. Nothing is fetched. You can use the rest of Anvil meanwhile.', <Elapsed since={ls.since} />)
   if (ls.kind === 'down') return block('no answer', 'No readable answer came back, so whether the report was built is unknown. The page does not ask again by itself: use Read again.', <p>{again}</p>)
   if (ls.kind === 'refused') return block('refused', ls.text, <>
-    {ls.id === 'head_unavailable' && <><p>Compute the decision summary to fetch this head into the clone, then the report is read again.</p><ComputeSummary pr={loc} head={row.head} onDone={() => { if (locatorOfSel(parseRoute(location.hash).sel) === loc) void loadReport(loc, row.head, row.title) }} /></>}
+    {ls.id === 'head_unavailable' && <><p>Compute the decision summary to fetch this head into the clone, then the report is read again.</p><ComputeSummary pr={loc} head={row.head} onDone={() => { if (locatorIn([{ locator: loc }], parseRoute(location.hash).sel) === loc) void loadReport(loc, row.head, row.title) }} /></>}
     <p>{again}</p>
   </>)
   return ls.head === row.head ? null : (
@@ -1085,7 +1085,7 @@ export function ReviewG3(): ReactNode {
   useEffect(() => opens.forEach((open) => void open?.()), opens) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = reviewRows(envs.flatMap((x) => x.state.list ?? []), scope, (p) => projects.data?.projects.find((q) => q.name === p)?.repos ?? [])
   useLive()
-  const loc = locatorOfSel(r.sel)
+  const loc = locatorIn(rows, r.sel)
   const row = loc ? rows.find((p) => p.locator === loc) : undefined
   const ls = loc ? live.get(loc) : undefined
   const env = row && envs.find((x) => x.environment === row.environment)

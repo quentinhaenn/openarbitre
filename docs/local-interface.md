@@ -14,6 +14,8 @@ bash scripts/build-ui.sh               # builds the interface and runs `anvil se
 
 Deploy in exactly this order. An unsigned (ad-hoc) binary makes the keychain ask again at every build. Keep the `anvil-local` identity between builds, and sign only trusted builds meant for deployment. If `scripts/sign.sh` would create the identity (it prints "creating"), ask the pilot first; never change keychain-wide permissions.
 
+**First update to a store with a place** (`.ctdd/stories/ST-243/step-0.md`), once, in the usual order above. The store only reads until it is taken over, so the `serve install` that `scripts/build-ui.sh` runs copies the page, then refuses with `store_is_copy` and exits non-zero, that once. Restart with `launchctl kickstart -k gui/$(id -u)/dev.anvil.serve` and take the store over at once in the page (Touch ID); this cancels the approvals not used yet. Agents already running are refused when they write until then.
+
 `serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.anvil.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page shows what waits for you and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/anvil-serve.log`. Status: `launchctl print gui/$(id -u)/dev.anvil.serve`. Remove it with `anvil serve uninstall` (the store, the interface copy and the log stay).
 
 ## Presence window

@@ -46,3 +46,10 @@ test('a browser refusal a new click can fix is told from a real failure', () => 
   assert.equal(needsFreshClick('Touch ID did not complete: NotAllowedError'), true)
   assert.equal(needsFreshClick('The server sent no challenge.'), false)
 })
+
+test('a copy carries what taking it over would do; a store at its place carries nothing', () => {
+  const adopt = { path: '/s/anvil.db', sessions: 2, approvals: 3 }
+  assert.deepEqual(toPresence({ authenticators: [], copy: true, adopt })?.copy, adopt)
+  assert.equal(toPresence({ authenticators: [], copy: false })?.copy, undefined)
+  assert.equal(toPresence({ authenticators: [] })?.copy, undefined)
+})

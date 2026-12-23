@@ -1,23 +1,29 @@
 //! ST-244: the pilot's questions reach the session of the change; the session's answer.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use anvil_agents::chantier::{Cite, CiteTarget};
-use anvil_agents::delivery::{self, Holder, Route, Sent, Step};
+use anvil_agents::delivery::{self, Branches, Holder, Owner, Route, Sent, Step};
 use anvil_agents::refusal::{CITE_INVALID, INPUT_INVALID};
 use anvil_agents::session::{Lifecycle, State};
 use anvil_agents::view::{Facts, Rejections, Since};
 use anvil_core::{
-    ActionDescriptor, ActionError, Context, LoggedAs, ModuleStore, Output, Schema, Store, Value,
+    ActionDescriptor, ActionError, Author, Context, ForgeKind, ForgeState, LoggedAs, ModuleStore,
+    Output, Schema, Store, Value,
 };
+use anvil_diff::checkout::origin_repo;
+use anvil_sqlite::SqliteStore;
 
-use super::chantier::{Stored, as_locator};
+use super::chantier::{CAT, Stored, as_locator};
 use super::session::{Rec, caller, lock, recs};
 use super::wake::{new_push, pushes};
 use super::{Agents, input_text, object, record, scope};
-use crate::modules::foundation::{prop, string};
+use crate::clock::SystemClock;
+use crate::modules::foundation::{prop, string, text};
 use crate::modules::review_port::{Answering, Body, OfPr, Reviews, StoreReviews};
-use crate::store::{map_apply, map_store};
+use crate::modules::{envforge, list_of, prs, snapshot};
+use crate::store::{map_apply, map_store, open_existing, wait};
 
 /// Delivery records, one per question.
 const DELIVERY: &str = "delivery";
@@ -95,6 +101,51 @@ fn holder(all: &[Rec], reg: &scope::Registry<'_>, st: &Stored) -> Option<Holder>
         session: r.id.clone(),
         attempt,
     })
+}
+
+/// The live work items of `items` with the branches of their sessions that count (ST-245 rule 1).
+pub(super) fn branches(reg: &scope::Registry<'_>, all: &[Rec], items: &[Stored]) -> Vec<Branches> {
+    let of = |st: &Stored| {
+        let attempt = st.rec.attempt();
+        let last = st.rec.last_submitter();
+        let counts = |r: &&Rec| {
+            !matches!(r.lifecycle(), Lifecycle::Released | Lifecycle::Lost)
+                && !r.branch.is_empty()
+                && (r.attempt == Some(attempt) || last == Some(r.id.as_str()))
+                && scope::works_for(reg, r, &st.key, &st.repo)
+        };
+        let branches: BTreeSet<_> = all
+            .iter()
+            .filter(counts)
+            .map(|r| r.branch.clone())
+            .collect();
+        let origin = (!branches.is_empty()).then(|| origin_repo(Path::new(&st.repo)));
+        Branches {
+            key: st.key.clone(),
+            origin: origin.flatten().map(|(o, n)| format!("{o}/{n}")),
+            branches,
+        }
+    };
+    let live = items.iter().filter(|st| st.rec.live().is_ok());
+    live.map(of).collect()
+}
+
+/// The pull requests `prs.refresh` last stored for `env`; `None` unless the whole list of the
+/// bound account.
+fn listed(store: &SqliteStore, env: &str) -> Option<Vec<Value>> {
+    let view = ModuleStore::new(store, "prs", Author::System, &SystemClock);
+    let login = wait(prs::login_of(&view, env)).ok()??;
+    let snap = snapshot::read(&view, env, &login).ok()??;
+    let (rows, truncated) = list_of(&snap.body)?;
+    (snap.status == "ok" && !truncated).then_some(rows)
+}
+
+/// A pull request that is certainly the one of the work item `key`, of repository `repo`.
+#[derive(PartialEq)]
+struct Found {
+    key: String,
+    repo: String,
+    locator: String,
 }
 
 /// The claims of the live work items of `items` that have a pull request.
@@ -211,6 +262,104 @@ impl<R: anvil_core::Repo> Agents<R> {
                 })
                 .collect(),
         )
+    }
+
+    /// The listed pull request of each work item without a review, when there is one alone
+    /// (ST-245 rules 1, 2).
+    async fn candidates<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Vec<Found>, ActionError> {
+        let mut items = Vec::new();
+        for (key, _) in ctx.store.records("chantier").await.map_err(map_store)? {
+            // an item that cannot be read could hold the pull request
+            let Ok(st) = super::chantier::load(&ctx.store, &key).await else {
+                return Ok(vec![]);
+            };
+            items.extend(st);
+        }
+        let reg = scope::Registry(ctx.projects);
+        let all = branches(&reg, &recs(&ctx.store).await?, &items);
+        let mut wanted = Vec::new();
+        for b in &all {
+            let unnamed = |st: &&Stored| st.key == b.key && st.rec.review.is_empty();
+            if let (Some(origin), Some(st)) = (&b.origin, items.iter().find(unnamed)) {
+                wanted.push((b, st, origin));
+            }
+        }
+        if wanted.is_empty() {
+            return Ok(vec![]);
+        }
+        let Some(store) = open_existing(&super::store_path()?)? else {
+            return Ok(vec![]);
+        };
+        let Ok(projects) = anvil_memory::ops::projects(&store).await else {
+            return Ok(vec![]);
+        };
+        let held = |locator: &str| {
+            let holds = |st: &Stored| as_locator(&st.rec.review).eq_ignore_ascii_case(locator);
+            items.iter().any(|st| st.rec.live().is_ok() && holds(st))
+        };
+        let mut out = Vec::new();
+        for (b, st, origin) in wanted {
+            let env = envforge::environment_of(&st.repo, &projects);
+            let Some(rows) = env.and_then(|env| listed(&store, env)) else {
+                continue;
+            };
+            let mine = |r: &Value| {
+                let locator = text(r, "locator")?;
+                let head = text(r, "head_ref")?;
+                let repo = locator.rsplit_once('#')?.0;
+                let own = matches!(r, Value::Object(o) if o.get("cross_repo") == Some(&Value::Bool(false)));
+                let taken = own
+                    && text(r, "state") == Some("open")
+                    && repo.eq_ignore_ascii_case(origin)
+                    && b.branches.contains(head);
+                taken.then(|| (locator.to_string(), head.to_string()))
+            };
+            let found: Vec<_> = rows.iter().filter_map(mine).collect();
+            let [(locator, head)] = found.as_slice() else {
+                continue;
+            };
+            if delivery::owner(&all, origin, head) == Owner::Item(b.key.clone()) && !held(locator) {
+                out.push(Found {
+                    key: b.key.clone(),
+                    repo: st.repo.clone(),
+                    locator: locator.clone(),
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Writes `review` on the work items whose pull request is certain and still open; no `rev`,
+    /// no history (ST-245 rules 1 to 4).
+    pub(super) async fn find_reviews<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+    ) -> Result<(), ActionError> {
+        // the forge is read outside the lock, then the match is made again under it
+        let mut open = Vec::new();
+        for f in self.candidates(ctx).await? {
+            let read = self
+                .forge
+                .read(&f.repo, ForgeKind::Review, &f.locator)
+                .await;
+            if read.is_ok_and(|o| o.state == ForgeState::Open) {
+                open.push(f);
+            }
+        }
+        if open.is_empty() {
+            return Ok(());
+        }
+        let _lock = lock(&self.data()?)?;
+        let still = self.candidates(ctx).await?;
+        let writes: Vec<_> = open
+            .into_iter()
+            .filter(|f| still.contains(f))
+            .flat_map(|f| record(CAT, &f.key, vec![("review", f.locator)]))
+            .collect();
+        if !writes.is_empty() {
+            ctx.store.apply(&writes).await.map_err(map_apply)?;
+        }
+        Ok(())
     }
 
     /// Queues the pushes of the questions and answers, withdraws the stale ones. What cannot be

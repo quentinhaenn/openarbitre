@@ -894,3 +894,135 @@ fn a_violated_invariant_refuses_the_merge() {
     );
     assert_eq!(fx.merges(), "");
 }
+
+// ---- ST-245: the merge finds the work item that was never told its pull request
+
+/// Work item `name` in `repo`, no review, no phase validated, its session on `branch`.
+fn unnamed_item(fx: &Fx, repo: &std::path::Path, name: &str, session: &str, branch: &str) {
+    use anvil_agents::chantier::{Chantier, builtin_full};
+    let rec = Chantier::create(&builtin_full(), "system", 1);
+    let agents = anvil_core::ModuleStore::new(&fx.store, "agents", Author::UiUser, &fx.clock);
+    let repo = repo.to_string_lossy().into_owned();
+    let field = |cat: &str, id: &str, k: &str, v: &str| {
+        let change = anvil_core::Change::field(k, v.as_bytes());
+        (cat.to_string(), id.to_string(), change)
+    };
+    let mut all: Vec<_> = rec
+        .fields()
+        .into_iter()
+        .map(|(k, v)| field("chantier", name, k, &v))
+        .collect();
+    all.push(field("chantier", name, "repo", &repo));
+    let attempt = rec.attempt().to_string();
+    for (k, v) in [
+        ("chantier", name),
+        ("repo", &repo),
+        ("branch", branch),
+        ("attempt", &attempt),
+        ("role", "story-writer"),
+        ("state", "active"),
+    ] {
+        all.push(field("session", session, k, v));
+    }
+    block_on(agents.apply(&all)).unwrap().unwrap();
+}
+
+/// A change that merges but for its cycle: reported, decided.
+fn reviewed(tag: &str) -> Fx {
+    let fx = scene(tag);
+    fx.told();
+    fx.judge("d-five", "accepted", None).unwrap();
+    fx
+}
+
+#[test]
+fn a_merge_is_refused_while_a_phase_is_open_before_any_round_named_the_pull_request() {
+    let fx = reviewed("merge-found");
+    unnamed_item(&fx, &fx.repo, "c", "s-1", "feat");
+    assert_eq!(
+        refused_rows(&fx.gate()),
+        ["cycle cycle_refused checks_absent"]
+    );
+    assert_eq!(refusing(fx.merge()), ["cycle"]);
+    assert_eq!(fx.merges(), "");
+}
+
+#[test]
+fn a_merge_that_two_work_items_could_own_is_refused() {
+    let fx = reviewed("merge-shared");
+    unnamed_item(&fx, &fx.repo, "st-alpha", "s-1", "feat");
+    unnamed_item(&fx, &fx.repo, "st-beta", "s-2", "feat");
+    assert_eq!(refusing(fx.merge()), ["cycle"]);
+    let why = cycle_texts(fx.merge());
+    for word in ["agents.chantier.review", "st-alpha", "st-beta"] {
+        assert!(why.contains(word), "{word}: {why}");
+    }
+    assert_eq!(fx.merges(), "");
+}
+
+#[test]
+fn a_merge_is_refused_when_the_origin_of_a_concerned_work_item_cannot_be_read() {
+    let fx = reviewed("merge-no-origin");
+    let bare = fx.dir.join("bare");
+    std::fs::create_dir_all(&bare).unwrap();
+    unnamed_item(&fx, &bare, "c", "s-1", "feat");
+    assert_eq!(refusing(fx.merge()), ["cycle"]);
+    assert_eq!(fx.merges(), "");
+}
+
+#[test]
+fn a_work_item_on_another_branch_does_not_stop_the_merge() {
+    let fx = reviewed("merge-other-branch");
+    unnamed_item(&fx, &fx.repo, "c", "s-1", "an/c/s-1");
+    assert_eq!(refused_rows(&fx.gate()), Vec::<String>::new());
+    fx.merge().unwrap();
+}
+
+#[test]
+fn a_pull_request_from_a_fork_is_no_work_items_by_its_branch() {
+    let fx = reviewed("merge-fork");
+    unnamed_item(&fx, &fx.repo, "c", "s-1", "feat");
+    let live = fx.live().graphql(7);
+    let fork = live.replace("\"isCrossRepository\":false", "\"isCrossRepository\":true");
+    std::fs::write(fx.gh().join("pr.json"), fork).unwrap();
+    fx.refresh();
+    assert_eq!(refused_rows(&fx.gate()), Vec::<String>::new());
+}
+
+/// What the refused cycle row of a merge says.
+fn cycle_texts(r: Result<Value, ActionError>) -> String {
+    let e = r.expect_err("not refused");
+    let rows = list(e.data().expect("rows"), "rows").iter();
+    let cycle = rows.filter(|r| txt(r, "dimension") == "cycle");
+    let texts = cycle.flat_map(|r| list(r, "reasons").iter().map(|x| txt(x, "text")));
+    texts.collect::<Vec<_>>().join(" | ")
+}
+
+#[test]
+fn a_merge_is_refused_when_the_work_item_of_the_branch_names_another_pull_request() {
+    let fx = reviewed("merge-renamed");
+    unnamed_item(&fx, &fx.repo, "st-old", "s-1", "feat");
+    let agents = anvil_core::ModuleStore::new(&fx.store, "agents", Author::UiUser, &fx.clock);
+    let named = anvil_core::Change::field("review", b"o/r#9");
+    block_on(agents.apply(&[("chantier".into(), "st-old".into(), named)]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(refusing(fx.merge()), ["cycle"]);
+    let why = cycle_texts(fx.merge());
+    for word in ["st-old", "o/r#9", "agents.chantier.review"] {
+        assert!(why.contains(word), "{word}: {why}");
+    }
+    assert_eq!(fx.merges(), "");
+}
+
+#[test]
+fn a_fork_merges_past_the_work_item_of_its_branch_name() {
+    let fx = reviewed("merge-fork-real");
+    unnamed_item(&fx, &fx.repo, "c", "s-1", "feat");
+    let live = fx.live().graphql(7);
+    let fork = live.replace("\"isCrossRepository\":false", "\"isCrossRepository\":true");
+    std::fs::write(fx.gh().join("pr.json"), fork).unwrap();
+    fx.refresh();
+    fx.merge().unwrap();
+    assert_ne!(fx.merges(), "");
+}
