@@ -28,13 +28,14 @@ Run on 2026-12-23 against the forced dates. "Red" failed there; the others guard
 | `a_vendored_dependency_is_built_again` | red: false PASS |
 | `a_source_written_while_the_tests_run_records_nothing` | red |
 | `an_unchanged_tree_is_not_built_again_and_keeps_its_dates` | red |
-| `a_busy_folder_is_left_and_the_config_moves_nothing` | written after the code: `serve_law` showed that a run must not wait for another |
+| `a_second_verify_at_once_takes_the_next_folder` | written after the code: `serve_law` showed that a run must not wait for another |
+| `a_build_dir_set_by_a_config_is_not_used` | the config moves nothing |
 | `a_source_replaced_by_an_older_file_is_built_again` | red on `main` (2026-12-22) |
 | `a_build_of_another_checkout_in_a_folder_outside_is_not_taken` | guard |
 | `a_build_folder_git_does_not_ignore_is_left_out` | guard |
 | `a_build_by_hand_between_two_verifies_is_not_taken` | guard |
 | `a_second_file_for_the_same_module_stops_the_verify` | guard |
 | `a_file_a_build_script_reads_without_saying_so_is_seen` | guard |
-| `a_file_older_than_any_artefact_and_a_failed_build_do_not_hide_a_change` | written after the code, for a bug of the prototype |
+| `a_failed_build_and_a_source_dated_1970_do_not_hide_a_change` | written after the code, for a bug of the prototype |
 
-WRONGCASES
+Wrong case tried (2026-12-23): with the forced dates and `cargo clean` disabled, the seven tests then green against them all failed.

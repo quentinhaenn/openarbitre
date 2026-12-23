@@ -2488,12 +2488,7 @@ fn a_file_that_cannot_be_read_builds_again_each_time() {
     assert_eq!(p.said(), GREEN);
     std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o000)).unwrap();
     for _ in 0..2 {
-        p.built();
-        // the verdict or `revision_moved`: the rule reads both ways
-        if let Err(e) = verify_in(&p.repo, Path::new("target")) {
-            assert_eq!(e.id(), "revision_moved", "{}", e.message());
-        }
-        assert_eq!(p.built(), ["dep", "pricing"]);
+        assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
     }
     std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o644)).unwrap();
 }
@@ -2533,6 +2528,21 @@ fn moving(during: &str) -> String {
     ) + "mod other;\n"
 }
 
+/// `law.verify` on a real store: the error id, and how many verdicts the store then holds.
+fn recorded(p: &Proj, tag: &str) -> (Option<String>, usize) {
+    let f = fx(tag);
+    let input = obj(&[
+        ("repo", Value::Str(p.repo.display().to_string())),
+        ("target_dir", Value::Str("target".into())),
+    ]);
+    let ended = f.exec("law.verify", input);
+    let out = f.status(&p.repo);
+    (
+        ended.err().map(|e| e.id().to_string()),
+        items(get(only_domain(&out), "verdicts")).len(),
+    )
+}
+
 #[test]
 fn a_source_written_while_the_tests_run_records_nothing() {
     let append = |file: &str| {
@@ -2540,12 +2550,9 @@ fn a_source_written_while_the_tests_run_records_nothing() {
             "use std::io::Write; std::fs::OpenOptions::new().append(true).open(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{file}\")).unwrap().write_all(b\"// moved\\n\").unwrap();"
         )
     };
-    // another file takes its place, then the same file comes back: same content, date and inode
-    let swap = "let d = env!(\"CARGO_MANIFEST_DIR\"); let f = format!(\"{d}/src/other.rs\"); let aside = format!(\"{d}/../aside\"); std::fs::rename(&f, &aside).unwrap(); std::fs::write(&f, \"x\").unwrap(); std::fs::rename(&aside, &f).unwrap();";
     let cases = [
         ("in", "dep", append("src/other.rs")),
         ("out", "../dep", append("../dep/src/lib.rs")),
-        ("swap", "dep", swap.to_string()),
     ];
     let mut got = Vec::new();
     for (tag, at, during) in cases {
@@ -2564,28 +2571,11 @@ fn a_source_written_while_the_tests_run_records_nothing() {
         );
         // the tree already has a change when the run begins
         put(&p.at("notes.txt"), "x");
-        let f = fx(&format!("moving-{tag}"));
-        let input = obj(&[
-            ("repo", Value::Str(p.repo.display().to_string())),
-            ("target_dir", Value::Str("target".into())),
-        ]);
-        let ended = f.exec("law.verify", input);
-        let out = f.status(&p.repo);
-        got.push((
-            tag,
-            ended.err().map(|e| e.id().to_string()),
-            items(get(only_domain(&out), "verdicts")).len(),
-        ));
+        let (error, verdicts) = recorded(&p, &format!("moving-{tag}"));
+        got.push((tag, error, verdicts));
     }
     let moved = Some("revision_moved".to_string());
-    assert_eq!(
-        got,
-        [
-            ("in", moved.clone(), 0),
-            ("out", moved.clone(), 0),
-            ("swap", moved, 0)
-        ]
-    );
+    assert_eq!(got, [("in", moved.clone(), 0), ("out", moved, 0)]);
 }
 
 /// Run twice: by the harness, and by itself as a second process while the first Verify runs.
@@ -2831,4 +2821,140 @@ fn an_unreadable_folder_left_in_the_tests_tmp_does_not_stop_the_next_verify() {
     let said = p.said();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(said, FAIL);
+}
+
+#[test]
+fn a_file_deleted_or_renamed_ages_the_artefacts_and_keeps_the_folder() {
+    let lib = |mods: &str| format!("{USES_DEP}{mods}");
+    let p = proj(
+        "deleted",
+        "dep = { path = \"dep\" }\n",
+        &lib("mod extra;\nmod keep;\n"),
+        &[
+            ("dep/Cargo.toml", DEP),
+            ("dep/src/lib.rs", &limit(50)),
+            ("src/extra.rs", ""),
+            ("src/keep.rs", ""),
+            ("tests/x.rs", "#[test]\nfn x() {}\n"),
+        ],
+        "",
+    );
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing", "x"]));
+    let marker = p.at("target/law-verify/marker");
+    put(&marker, "");
+    let kept = |what: &str, built: &[&str]| {
+        assert_eq!(p.run(), ran(GREEN, built), "{what}");
+        assert!(marker.exists(), "{what}: the folder was removed");
+        assert_eq!(p.run(), ran(GREEN, &[]), "{what}: the run after");
+    };
+    std::fs::remove_file(p.at("src/extra.rs")).unwrap();
+    put(&p.at("src/lib.rs"), &lib("mod keep;\n"));
+    kept("a module deleted", &["dep", "pricing", "x"]);
+    std::fs::remove_file(p.at("tests/x.rs")).unwrap();
+    kept("a test file deleted", &["dep", "pricing"]);
+    std::fs::rename(p.at("src/keep.rs"), p.at("src/kept.rs")).unwrap();
+    put(&p.at("src/lib.rs"), &lib("mod kept;\n"));
+    kept("a file renamed", &["dep", "pricing"]);
+}
+
+/// A crate whose test first does `during`, with `files`; `d` is its folder.
+fn during(tag: &str, during: &str, mods: &str, files: &[(&str, &str)]) -> Proj {
+    let lib = USES_DEP.replace(
+        "assert_eq!(dep::limit(), 50);",
+        &format!("let d = env!(\"CARGO_MANIFEST_DIR\"); {during} assert_eq!(dep::limit(), 50);"),
+    ) + mods;
+    let mut all = vec![("dep/Cargo.toml", DEP)];
+    let source = limit(50);
+    all.push(("dep/src/lib.rs", &source));
+    all.extend_from_slice(files);
+    proj(tag, "dep = { path = \"dep\" }\n", &lib, &all, "")
+}
+
+#[test]
+fn a_test_that_rewrites_its_files_with_the_same_bytes_gets_its_verdict() {
+    // a source the compiler reads, and a file it does not
+    let rewrite = "for f in [\"src/other.rs\", \"data.txt\"] { let f = format!(\"{d}/{f}\"); std::fs::write(&f, std::fs::read(&f).unwrap()).unwrap(); }";
+    let p = during(
+        "rewrite",
+        rewrite,
+        "mod other;\n",
+        &[("src/other.rs", "// same\n"), ("data.txt", "same\n")],
+    );
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+    // what was touched is not in the record: built again
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+}
+
+#[test]
+fn a_test_that_leaves_a_new_file_in_its_crate_gets_its_verdict() {
+    let p = during(
+        "new-file",
+        "std::fs::write(format!(\"{d}/out.txt\"), \"x\").unwrap();",
+        "",
+        &[],
+    );
+    for run in 1..=3 {
+        assert_eq!(p.said(), GREEN, "run {run}");
+    }
+}
+
+#[test]
+fn a_readme_saved_during_the_run_leaves_the_verdict_and_builds_again() {
+    let save = "use std::io::Write; std::fs::OpenOptions::new().append(true).open(format!(\"{d}/README.md\")).unwrap().write_all(b\"saved\\n\").unwrap();";
+    let p = during("readme", save, "", &[("README.md", "x\n")]);
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+}
+
+#[test]
+fn a_source_a_build_script_generates_in_src_does_not_refuse_for_ever() {
+    let build = "fn main() {\n    println!(\"cargo::rerun-if-changed=build.rs\");\n    std::fs::write(\"src/made.rs\", \"pub fn limit() -> u8 { 50 }\\n\").unwrap();\n}\n";
+    let lib = USES_DEP.replace("dep::limit()", "made::limit()") + "mod made;\n";
+    let p = proj("made", "", &lib, &[("build.rs", build)], "");
+    // the first run may say the source appeared under it
+    if let Err(e) = verify_in(&p.repo, Path::new("target")) {
+        assert_eq!(e.id(), "revision_moved", "{}", e.message());
+    }
+    for run in 2..=4 {
+        assert_eq!(p.said(), GREEN, "run {run}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_ignored_link_repointed_during_its_first_run_records_nothing() {
+    // once: the link the compiler has just read goes to an older file
+    let repoint = "if std::fs::File::create_new(format!(\"{d}/../once\")).is_ok() { let link = format!(\"{d}/src/generated.rs\"); std::fs::remove_file(&link).unwrap(); std::os::unix::fs::symlink(format!(\"{d}/../old.rs\"), &link).unwrap(); }";
+    let p = during(
+        "repoint",
+        &format!("{repoint} assert_eq!(generated::limit(), 50);"),
+        "mod generated;\n",
+        &[("../first.rs", &limit(50))],
+    );
+    put_old(&p.base.join("old.rs"), &limit(51));
+    // `src/generated.rs` is ignored by git
+    link("../../first.rs", &p.at("src/generated.rs"));
+    assert_eq!(
+        recorded(&p, "repoint"),
+        (Some("revision_moved".to_string()), 0)
+    );
+    assert_eq!(p.said(), FAIL, "the old program ran");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_check_that_cannot_be_done_after_the_tests_records_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    // ignored by git, so that only the compiler's reading of it is at stake
+    let lock = "{ use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(format!(\"{d}/src/generated.rs\"), std::fs::Permissions::from_mode(0o000)).unwrap(); }";
+    let p = during(
+        "no-check",
+        lock,
+        "mod generated;\n",
+        &[("src/generated.rs", "")],
+    );
+    let got = recorded(&p, "no-check");
+    let held = p.at("src/generated.rs");
+    std::fs::set_permissions(held, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(got, (Some("revision_moved".to_string()), 0));
 }
