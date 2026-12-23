@@ -32,7 +32,7 @@ export function unroutedEntries(d: Obj): UnroutedEntry[] | null {
     const pr = String(u.pr)
     return {
       key: `u:${pr}/${u.request}`,
-      need: { nature: 'pr_review', question: `No work item holds ${pr}: no agent will answer.`, fact: '', act: '', wait: '' },
+      need: { nature: 'pr_review', question: `No single work item holds ${pr}: no agent will answer.`, fact: '', act: '', wait: '' },
       link: { label: 'Open the question in Review', href: href({ page: 'review', sel: selOf(pr) }) },
     }
   })
