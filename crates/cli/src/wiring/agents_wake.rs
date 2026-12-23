@@ -1014,6 +1014,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<bool, ActionError> {
+        // first: a question is routed to the work item that just found its pull request
+        // a failed search stops nothing, the next round retries
+        if let Err(e) = self.find_reviews(ctx).await {
+            eprintln!("anvil: pull request search: {}", e.message());
+        }
         // queued whatever the tool can do: the push waits
         self.deliver_questions(ctx).await?;
         if !self.can_push() {

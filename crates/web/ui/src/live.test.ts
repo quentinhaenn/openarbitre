@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blockRequests, excerptInput, excerptRef, excerptTarget, live, loadReport, locatorOfSel, outcomeOf, refusalWords, reportInput, reposFor, selOf, toWindow } from './live.ts'
+import { blockRequests, excerptInput, excerptRef, excerptTarget, live, loadReport, locatorIn, locatorOfSel, outcomeOf, refusalWords, reportInput, reposFor, selOf, toWindow } from './live.ts'
 import { comparison } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
@@ -204,4 +204,13 @@ test('a report the server dropped before starting it is asked once more, then sh
 test('the repository named like the pull request is tried first, the others keep their order', () => {
   assert.deepEqual(reposFor('o/anvil#12', ['/r/a', '/r/not-anvil', '/r/anvil/', '/r/b']), ['/r/anvil/', '/r/a', '/r/not-anvil', '/r/b'])
   assert.deepEqual(reposFor('o/none#1', ['/r/a', '/r/b']), ['/r/a', '/r/b'])
+})
+
+// ST-245 rule 6: Review stores a question under a lowercased key; the link from it opens the listed row.
+test('a selection names the pull request as the list spells it, whatever its capitals', () => {
+  const rows = [{ locator: 'Acme/Other#7' }, { locator: 'Acme/App#7' }]
+  assert.equal(locatorIn(rows, 'pr:acme/app#7'), 'Acme/App#7')
+  assert.equal(locatorIn(rows, 'pr:Acme/App#7'), 'Acme/App#7')
+  assert.equal(locatorIn(rows, 'pr:acme/app#70'), 'acme/app#70')
+  assert.equal(locatorIn(rows, 'f476'), null)
 })

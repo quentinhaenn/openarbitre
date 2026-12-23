@@ -100,7 +100,7 @@ pub(super) fn snapshots(store: &SqliteStore) -> Vec<Option<(u64, String)>> {
 }
 
 /// The rows of a list body, and whether the list was cut short.
-pub(super) fn list_of(body: &str) -> Option<(Vec<Value>, bool)> {
+pub(crate) fn list_of(body: &str) -> Option<(Vec<Value>, bool)> {
     let Value::Object(mut body) = decode(body)? else {
         return None;
     };
@@ -131,6 +131,10 @@ fn row(body: &str, pr: &str) -> Option<Value> {
         ];
         let body = text(r, "body_hash").filter(|h| !h.is_empty());
         facts.extend(body.map(|h| ("body_hash", Value::Str(h.into()))));
+        // the head branch, only of a pull request known not to be a fork (ST-245 rule 5)
+        if matches!(r, Value::Object(o) if o.get("cross_repo") == Some(&Value::Bool(false))) {
+            facts.extend(fact("head_ref").map(|b| ("branch", b)));
+        }
         Some(object(facts))
     })
 }

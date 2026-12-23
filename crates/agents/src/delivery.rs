@@ -50,6 +50,45 @@ pub enum Route {
     Unrouted,
 }
 
+/// A live work item as the search of its pull request sees it (ST-245 rules 1, 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Branches {
+    pub key: String,
+    /// `owner/repo` of its repository; `None` when unreadable.
+    pub origin: Option<String>,
+    /// The branches of the sessions that count.
+    pub branches: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Owner {
+    Nobody,
+    Item(String),
+    Ambiguous,
+}
+
+/// The items a pull request from `branch` of `repo` may belong to; an unread repository counts.
+pub fn concerned<'a>(
+    items: &'a [Branches],
+    repo: &'a str,
+    branch: &'a str,
+) -> impl Iterator<Item = &'a Branches> {
+    items.iter().filter(move |i| {
+        let here = i.origin.as_deref();
+        i.branches.contains(branch) && here.is_none_or(|o| o.eq_ignore_ascii_case(repo))
+    })
+}
+
+/// Whose pull request from `branch` of `repo` is.
+pub fn owner(items: &[Branches], repo: &str, branch: &str) -> Owner {
+    let mut mine = concerned(items, repo, branch);
+    match (mine.next(), mine.next()) {
+        (None, _) => Owner::Nobody,
+        (Some(i), None) if i.origin.is_some() => Owner::Item(i.key.clone()),
+        _ => Owner::Ambiguous,
+    }
+}
+
 /// A push already stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sent {

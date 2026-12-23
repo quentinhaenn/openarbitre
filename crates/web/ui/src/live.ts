@@ -7,6 +7,11 @@ import type { Comparison, Report } from './renderDecision.ts'
 
 export const selOf = (locator: string) => `pr:${locator}`
 export const locatorOfSel = (sel?: string): string | null => (sel?.startsWith('pr:') && locatorParts(sel.slice(3)) ? sel.slice(3) : null)
+/** The locator `sel` names, as the list spells it (ST-245 rule 6). */
+export const locatorIn = (rows: { locator: string }[], sel?: string): string | null => {
+  const loc = locatorOfSel(sel)
+  return loc && (rows.find((r) => r.locator.toLowerCase() === loc.toLowerCase())?.locator ?? loc)
+}
 /** The list gives no base: the clone's default branch is used (signed `diff.report` behaviour). */
 export const reportInput = (pr: string, head: string): Obj => ({ pr, head })
 

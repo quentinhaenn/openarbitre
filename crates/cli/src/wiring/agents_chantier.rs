@@ -16,6 +16,7 @@ use anvil_agents::chantier::{
     encode_specs, validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
+use anvil_agents::delivery::concerned;
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
@@ -52,6 +53,7 @@ use anvil_diff::{Snapshot, checkout, zones};
 use sha2::{Digest, Sha256};
 
 use super::change::{NewCommit, moves, pr_at, submitted_change};
+use super::delivery;
 use super::docs::{Revision, docs_digest, latest, revisions};
 use super::orchestrator::of_project;
 use super::reconcile::warning_message;
@@ -728,24 +730,91 @@ pub(crate) async fn cycle_of<S: Store>(
         if !as_locator(&st.rec.review).eq_ignore_ascii_case(locator) {
             continue;
         }
-        let name = key::unscope(&key).1;
         let refusals = found.get_or_insert_with(Vec::new);
-        let Some(o) = pr.filter(|_| st.rec.gate(name).is_ok()) else {
-            refusals.extend(st.rec.gate(name).err().map(|r| r.reason));
-            continue;
-        };
-        let all = recs(view).await?;
-        let read = pr_in(
-            change_root(&all, &st),
-            locator,
-            o,
-            validated_change(&st.rec),
-        );
-        let gate = cycle_gate(&st.rec, name, read.as_ref().ok(), NOT_REQUIRED_YET);
-        refusals.extend(gate.err().into_iter().flatten().map(|r| r.reason));
-        refusals.extend(read.err());
+        refusals.extend(judged(view, &st, locator, pr).await?);
     }
     Ok(found)
+}
+
+/// `by_review` (`cycle_of`) plus what the head `branch` of the judged pull request, not a fork,
+/// says: each live work item of that branch must name it (ST-245 rules 5, R1, R5).
+pub(crate) async fn cycle_by_branch<S: Store>(
+    view: &ModuleStore<'_, S>,
+    projects: &[anvil_core::ProjectRef],
+    locator: &str,
+    branch: &str,
+    pr: Option<&anvil_core::ForgeObject>,
+    by_review: Option<Vec<String>>,
+) -> Result<Option<Vec<String>>, ActionError> {
+    let Some((repo, _)) = locator.rsplit_once('#') else {
+        return Ok(by_review);
+    };
+    let mut items = Vec::new();
+    for (key, _) in view.records(CAT).await.map_err(map_store)? {
+        items.extend(load(view, &key).await?);
+    }
+    let reg = scope::Registry(projects);
+    let all = delivery::branches(&reg, &recs(view).await?, &items);
+    let of_branch: Vec<_> = concerned(&all, repo, branch)
+        .filter_map(|b| Some((b, items.iter().find(|st| st.key == b.key)?)))
+        .collect();
+    let names = |st: &Stored| as_locator(&st.rec.review).eq_ignore_ascii_case(locator);
+    // the one item of the branch, without a review and with no holder elsewhere: it is the owner
+    if by_review.is_none()
+        && let [(b, st)] = of_branch[..]
+        && b.origin.is_some()
+        && st.rec.review.is_empty()
+    {
+        return Ok(Some(judged(view, st, locator, pr).await?));
+    }
+    let owed: Vec<String> = of_branch
+        .iter()
+        .filter(|(_, st)| !names(st))
+        .map(|(b, st)| {
+            let name = key::unscope(&st.key).1;
+            let named = match st.rec.review.as_str() {
+                "" => "no review".to_string(),
+                r => format!("review {r}"),
+            };
+            let unread = b.origin.as_ref().map_or(", repository unreadable", |_| "");
+            format!("{name} ({named}{unread})")
+        })
+        .collect();
+    if owed.is_empty() {
+        return Ok(by_review);
+    }
+    let mut refusals = by_review.unwrap_or_default();
+    refusals.push(format!(
+        "the branch of this pull request belongs to {}: name this pull request on each with \
+         agents.chantier.review (by the pilot), or end it",
+        owed.join(", ")
+    ));
+    Ok(Some(refusals))
+}
+
+/// The refusals of the work item `st` for `pr`; without `pr`, only those of its phases.
+async fn judged<S: Store>(
+    view: &ModuleStore<'_, S>,
+    st: &Stored,
+    locator: &str,
+    pr: Option<&anvil_core::ForgeObject>,
+) -> Result<Vec<String>, ActionError> {
+    let name = key::unscope(&st.key).1;
+    let Some(o) = pr.filter(|_| st.rec.gate(name).is_ok()) else {
+        return Ok(st
+            .rec
+            .gate(name)
+            .err()
+            .map(|r| r.reason)
+            .into_iter()
+            .collect());
+    };
+    let all = recs(view).await?;
+    let read = pr_in(change_root(&all, st), locator, o, validated_change(&st.rec));
+    let gate = cycle_gate(&st.rec, name, read.as_ref().ok(), NOT_REQUIRED_YET);
+    let mut refusals: Vec<_> = gate.err().into_iter().flatten().map(|r| r.reason).collect();
+    refusals.extend(read.err());
+    Ok(refusals)
 }
 
 /// The work item stored under `name` as `st` holds it; `None` when it is no work item.

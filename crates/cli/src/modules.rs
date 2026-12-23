@@ -32,7 +32,7 @@ mod law_build;
 
 #[path = "wiring/diff.rs"]
 mod diff;
-pub(crate) use diff::{merge_verdict, with_forge};
+pub(crate) use diff::{list_of, merge_verdict, with_forge};
 
 #[path = "wiring/review_port.rs"]
 pub(crate) mod review_port;

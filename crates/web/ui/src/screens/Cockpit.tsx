@@ -4,8 +4,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { list, post, sent, read, Unreachable, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { capacityText } from '../agenda.ts'
-import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
+import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, unroutedEntries, type NeedItem } from '../cockpit.ts'
 import { sessionsRunning } from '../counters.ts'
+import { CHANTIER_LIST } from '../progress.ts'
 import { hm, toSession, type Session } from '../model.ts'
 import { ACTION as PROGRESS, needsEntries, ofProject, progressInput, storiesNotRead } from '../progress.ts'
 import { ACTION as PROJECTS, NO_PROJECT, placement } from '../projects.ts'
@@ -137,6 +138,10 @@ export function Cockpit() {
   const left = useRead(LEFT, {}, canLeft)
   const dated = !work.fixture && left?.ok ? toLeft(left.data as Obj) : null
   const due = (w: WorkRow) => (dated ? deadlines(dated, w.story?.repo) : new Map())
+  // The pilot's questions no work item takes: they have no project, so every scope shows them (ST-245 rule 6).
+  const itemsReal = s.can([CHANTIER_LIST]).real
+  const items = useRead(CHANTIER_LIST, {}, itemsReal)
+  const unrouted = !work.fixture && items?.ok ? unroutedEntries(items.data as Obj) : null
   // Where each source of the page stands (ST-232 R-9); the fixture reads none.
   const stateFrom = (real: boolean, x: Result | null) => (!s.loaded ? 'reading' : !real ? 'read' : !x ? 'reading' : x.ok ? 'read' : 'failed')
   const projectsReal = s.can([PROJECTS]).real
@@ -155,6 +160,7 @@ export function Cockpit() {
     [unreadStories.length ? `the stories of ${unreadStories.join('; ')}` : 'the stories', unreadStories.length ? 'failed' : stateFrom(s.can([PROGRESS]).real, progress)],
     ['the knowledge questions', stateFrom(qNeed.real, qr)],
     ['the projects', projects],
+    ["the pilot's questions", items?.ok && !unrouted ? 'failed' : stateFrom(itemsReal, items)],
   ]
   if (hidden > 0) sources.push([`${hidden} request${hidden === 1 ? '' : 's'}`, 'failed'])
   const named = (state: string) => sources.filter((x) => x[1] === state).map((x) => x[0]).join(', ')
@@ -238,6 +244,9 @@ export function Cockpit() {
       const rank = rankAsk(n)
       return { key: n.key, rank, count: 1, render: () => askRow(n, rank) }
     }),
+    ...(unrouted ?? []).map((u): Entry => (
+      { key: u.key, rank: { ...plain, group: 'you', reasons: [] }, count: 1, render: () => <NeedEntry need={u.need} project="" link={u.link} /> }
+    )),
   ]))
   const total = entries.reduce((n, e) => n + e.count, 0)
   const records = diagnoses.reduce((n, d) => n + d.items.length, 0)
