@@ -360,6 +360,7 @@ try {
     await openSummary()
     await press('Merge')
     await wait(() => document.querySelector('[data-merge]').textContent.includes('The analysis is partial.'), 'the reason of the engine')
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('[data-merge] button')].find((b) => b.textContent === 'Record override')?.disabled), true, 'no override without a reason')
     await type('Reason to override', 'too large to analyse')
     await press('Record override')
     for (let i = 0; i < 20 && !S.sent.length; i++) await new Promise((r) => setTimeout(r, 100))
