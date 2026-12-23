@@ -46,8 +46,8 @@ function useKept<T>(key: string, initial: T): [T, (v: T | ((now: T) => T)) => vo
 /** The verdict recorded on one decision of the summary, and the gestures that change it. */
 export function VerdictWell({ item, locator, head, listed, open, total, unreadable, lock, name, again }: Target & { item: RDecision; open: number; total: number; unreadable: EvView[]; lock?: string | null; name: string }) {
   const st = useStore()
-  const [busy, setBusy] = useState(false)
   const at = `${locator} ${head} ${item.id}`
+  const [busy, setBusy] = useKept(`${at} busy`, false) // a call in flight too: never sent twice
   const [refusing, setRefusing] = useKept(`${at} refusing`, false)
   const [reason, setReason] = useKept(`${at} reason`, '')
   if (!kept.has(`${at} drafted`)) kept.set(`${at} drafted`, { current: '' })
