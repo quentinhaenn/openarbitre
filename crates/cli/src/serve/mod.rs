@@ -142,6 +142,10 @@ fn install(
     m: &clap::ArgMatches,
     store: &std::path::Path,
 ) -> crate::cli::Outcome {
+    // the service is never pointed at a copy (`.ctdd/stories/ST-243/step-0.md` R-2)
+    if let Some(s) = store::open_existing(store)? {
+        store::at_place(&s)?;
+    }
     let binary = std::env::current_exe()
         .and_then(|b| b.canonicalize())
         .map_err(|e| ActionError::tool_error("install_failed", format!("binary path: {e}")))?;
