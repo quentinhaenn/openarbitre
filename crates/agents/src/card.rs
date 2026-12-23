@@ -76,7 +76,7 @@ impl CardGate<'_> {
     }
 }
 
-const PLANNER: [CardAction; 22] = [
+const PLANNER: [CardAction; 23] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.chantier.show",
@@ -99,8 +99,9 @@ const PLANNER: [CardAction; 22] = [
     "agents.story.plan.set",
     "agents.story.doc.show",
     "agents.story.doc.submit",
+    "agents.request.answer",
 ];
-const ARCHITECTE: [CardAction; 20] = [
+const ARCHITECTE: [CardAction; 21] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.chantier.show",
@@ -121,8 +122,9 @@ const ARCHITECTE: [CardAction; 20] = [
     "agents.push.list",
     "agents.story.doc.show",
     "agents.story.doc.submit",
+    "agents.request.answer",
 ];
-const STORY_WRITER: [CardAction; 19] = [
+const STORY_WRITER: [CardAction; 20] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.gesture.decide",
@@ -142,8 +144,9 @@ const STORY_WRITER: [CardAction; 19] = [
     "agents.push.list",
     "agents.story.doc.show",
     "agents.story.doc.submit",
+    "agents.request.answer",
 ];
-const DEVIL_ADVOCATE: [CardAction; 18] = [
+const DEVIL_ADVOCATE: [CardAction; 19] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.chantier.show",
@@ -162,8 +165,9 @@ const DEVIL_ADVOCATE: [CardAction; 18] = [
     "agents.push.list",
     "agents.story.doc.show",
     "agents.story.doc.submit",
+    "agents.request.answer",
 ];
-const SKELETON: [CardAction; 22] = [
+const SKELETON: [CardAction; 23] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.chantier.show",
@@ -186,8 +190,9 @@ const SKELETON: [CardAction; 22] = [
     "agents.push.list",
     "agents.story.task.set",
     "agents.story.doc.show",
+    "agents.request.answer",
 ];
-const REVIEWER: [CardAction; 23] = [
+const REVIEWER: [CardAction; 24] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.chantier.show",
@@ -211,6 +216,7 @@ const REVIEWER: [CardAction; 23] = [
     "agents.push.list",
     "agents.story.doc.show",
     "agents.story.doc.submit",
+    "agents.request.answer",
 ];
 const ORCHESTRATOR: [CardAction; 19] = [
     "agents.orchestrator.say",

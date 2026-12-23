@@ -58,6 +58,8 @@ fn want_actions(role: &str) -> Vec<&'static str> {
         if !matches!(role, "skeleton" | "codeur") {
             v.push("agents.story.doc.submit");
         }
+        // ST-244: a cycle role answers the questions of its own change, last
+        v.push("agents.request.answer");
     }
     // D-13 (F-3): the seven cycle cards read their chantier and report, right after submit
     if matches!(
@@ -266,7 +268,7 @@ fn allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_
         ]
     );
     let p = allow_rules(card("planner"));
-    assert_eq!(p.len(), 22);
+    assert_eq!(p.len(), 23);
     assert_eq!(p[0], "mcp__anvil__agents_chantier_submit");
     assert_eq!(p[1], "mcp__anvil__agents_report");
     assert_eq!(p[6], "mcp__anvil__agents_gesture_by-hand");
