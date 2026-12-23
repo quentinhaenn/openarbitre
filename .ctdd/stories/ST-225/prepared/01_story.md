@@ -8,7 +8,7 @@ The signed key of a comparison holds the tip of `main`. Each merge into `main` m
 
 ## Acceptance criteria
 
-- AC-1 `main` moves and the merge base does not: no analysis. The comparison comes from the file, with the requested base and the key of today.
+- AC-1 `main` moves and the merge base does not: no analysis. The comparison comes from the file, with the requested base and the key of today. **Known limit (orchestrator, 2026-12-23):** a report first opened on a new head before the list shows that head is stored under its signed key only; the next move of `main` costs one analysis, then the file serves.
 - AC-2 It is byte for byte the comparison a fresh build gives. Permanent test; on the eight pull requests of the decision, one difference drops the step.
 - AC-3 Another merge base, head, analyzer version, segmentation or extractor version is a new analysis.
 - AC-4 Only a sound result is kept: every analyzer succeeded and no git read failed. The signal stays out of the comparison.
