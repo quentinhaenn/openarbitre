@@ -2266,13 +2266,27 @@ fn an_unchanged_tree_is_not_built_again_and_keeps_its_dates() {
 }
 
 #[test]
-fn an_ordinary_edit_builds_only_what_it_reaches() {
+fn any_difference_builds_every_crate_again() {
     let p = with_dep("edit", "dep");
     assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
     put(&p.at("src/lib.rs"), &format!("{USES_DEP}// edited\n"));
-    assert_eq!(p.run(), ran(GREEN, &["pricing"]));
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]), "an ordinary edit");
     put(&p.at("dep/src/lib.rs"), &limit(51));
     assert_eq!(p.run(), ran(FAIL, &["dep", "pricing"]));
+}
+
+#[test]
+fn the_same_bytes_with_an_older_date_are_a_change_and_with_a_newer_one_are_not() {
+    let p = with_dep("same-bytes", "dep");
+    assert_eq!(p.said(), GREEN);
+    put_old(&p.at("dep/src/lib.rs"), &limit(50));
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]), "older");
+    assert_eq!(p.run(), ran(GREEN, &[]));
+    // newer: cargo builds the crate it touches; Verify ages nothing, so `dep` is left
+    put(&p.at("src/lib.rs"), USES_DEP);
+    let (said, built) = p.run();
+    assert_eq!(said, GREEN);
+    assert!(!built.contains(&"dep".to_string()), "newer: {built:?}");
 }
 
 /// Another content with an older date, and back: each is built, and then left as it is.
@@ -2474,7 +2488,12 @@ fn a_file_that_cannot_be_read_builds_again_each_time() {
     assert_eq!(p.said(), GREEN);
     std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o000)).unwrap();
     for _ in 0..2 {
-        assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+        p.built();
+        // the verdict or `revision_moved`: the rule reads both ways
+        if let Err(e) = verify_in(&p.repo, Path::new("target")) {
+            assert_eq!(e.id(), "revision_moved", "{}", e.message());
+        }
+        assert_eq!(p.built(), ["dep", "pricing"]);
     }
     std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o644)).unwrap();
 }
@@ -2617,4 +2636,199 @@ fn a_second_verify_at_once_takes_the_next_folder() {
         assert_eq!(first.join().unwrap(), GREEN);
     });
     assert!(p.at("target/law-verify-2").is_dir(), "no second folder");
+}
+
+/// `ln -sfn to at`: `to` is read from the folder of `at`.
+#[cfg(unix)]
+fn link(to: &str, at: &Path) {
+    let mut ln = Command::new("ln");
+    assert!(ln.args(["-sfn", to]).arg(at).status().unwrap().success());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_pointed_at_another_file_or_folder_runs_the_new_program() {
+    let lib = USES_DEP.replace("dep::limit()", "m::limit()") + "mod m;\n";
+    for (tag, at, inside) in [
+        ("link-file", "src/m.rs", ""),
+        ("link-folder", "src/m", "/mod.rs"),
+    ] {
+        let p = proj(tag, "", &lib, &[], "");
+        // `v` is `variants/v.rs`, or the folder `variants/v` holding `mod.rs`
+        let name = |v: &str| {
+            if inside.is_empty() {
+                format!("{v}.rs")
+            } else {
+                v.to_string()
+            }
+        };
+        let source = |v: &str| p.at(&format!("variants/{}{inside}", name(v)));
+        let to = |v: &str| link(&format!("../variants/{}", name(v)), &p.at(at));
+        put(&source("v1"), &limit(50));
+        put(&source("old"), "");
+        put_old(&source("old"), &limit(51));
+        to("v1");
+        assert_eq!(p.said(), GREEN, "{tag}");
+        to("old");
+        assert_eq!(p.said(), FAIL, "{tag}: older than the last run");
+        to("v1");
+        assert_eq!(p.said(), GREEN, "{tag}: back");
+        put(&source("new"), &limit(51));
+        // written before the run below: its date alone would not show it
+        put(&source("twin"), &limit(51));
+        to("new");
+        assert_eq!(p.said(), FAIL, "{tag}: newer than the last run");
+        to("twin");
+        assert_eq!(
+            p.run(),
+            ran(FAIL, &["pricing"]),
+            "{tag}: same content elsewhere"
+        );
+        std::fs::remove_file(p.at(at)).unwrap();
+        let plain = p.at(&format!("{at}{inside}"));
+        std::fs::create_dir_all(plain.parent().unwrap()).unwrap();
+        put_old(&plain, &limit(50));
+        assert_eq!(p.said(), GREEN, "{tag}: the link replaced by a file");
+    }
+}
+
+#[test]
+fn two_checkouts_sharing_a_folder_each_get_the_verdict_of_their_data() {
+    let lib = USES_DEP.replace(
+        "dep::limit(), 50",
+        "std::fs::read_to_string(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/laws/limit.txt\")).unwrap(), \"50\"",
+    );
+    let p = proj("two-checkouts", "", &lib, &[("laws/limit.txt", "50")], "");
+    let (other, shared) = (p.base.join("other"), p.base.join("shared"));
+    // the same files with the same dates
+    let mut cp = Command::new("cp");
+    assert!(
+        cp.arg("-Rp")
+            .args([&p.repo, &other])
+            .status()
+            .unwrap()
+            .success()
+    );
+    put(&other.join("laws/limit.txt"), "51");
+    let said = |repo: &Path| {
+        let said = verdict_in(repo, &shared);
+        said.split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    for _ in 0..2 {
+        assert_eq!(said(&p.repo), GREEN);
+        assert_eq!(said(&other), FAIL, "the program of the other checkout ran");
+    }
+}
+
+#[test]
+fn an_edit_is_built_after_a_clock_set_back() {
+    let p = with_dep("clock", "dep");
+    assert_eq!(p.said(), GREEN);
+    // as built under a clock one hour ahead, since corrected
+    date_ahead(&p.at("target/law-verify"));
+    assert_eq!(p.said(), GREEN);
+    put(&p.at("dep/src/lib.rs"), &limit(51));
+    assert_eq!(p.said(), FAIL, "the old program ran");
+}
+
+#[test]
+fn a_test_that_writes_in_its_member_is_not_refused() {
+    let member = "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+    // a scratch file made and removed, and a file git ignores
+    let lib = USES_DEP.replace(
+        "assert_eq!(dep::limit(), 50);",
+        "let d = env!(\"CARGO_MANIFEST_DIR\"); std::fs::write(format!(\"{d}/scratch\"), \"x\").unwrap(); std::fs::remove_file(format!(\"{d}/scratch\")).unwrap(); std::fs::write(format!(\"{d}/out.txt\"), \"x\").unwrap();",
+    );
+    let p = proj(
+        "member",
+        "",
+        "",
+        &[
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"member\"]\nresolver = \"3\"\n",
+            ),
+            (".gitignore", "/target\n/member/out.txt\n"),
+            ("member/Cargo.toml", member),
+            ("member/src/lib.rs", &lib),
+        ],
+        "",
+    );
+    assert_eq!(p.run(), ran(GREEN, &["pricing"]));
+    assert_eq!(p.run(), ran(GREEN, &[]));
+    assert_eq!(p.run(), ran(GREEN, &[]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_law_verify_folder_that_is_not_ours_is_refused_and_left_as_it_is() {
+    // a folder of someone else; a link, to what even looks like a build folder
+    for (tag, linked) in [("foreign", false), ("foreign-link", true)] {
+        let p = with_dep(tag, "dep");
+        let folder = p.at("target/law-verify");
+        let theirs = if linked {
+            p.base.join("theirs")
+        } else {
+            folder.clone()
+        };
+        std::fs::create_dir_all(&theirs).unwrap();
+        put_old(&theirs.join("keep.txt"), "theirs");
+        if linked {
+            put_old(
+                &theirs.join("CACHEDIR.TAG"),
+                "Signature: 8a477f597d28d172789f06886806bc55\n",
+            );
+            std::fs::create_dir_all(p.at("target")).unwrap();
+            link(theirs.to_str().unwrap(), &folder);
+        }
+        let held = || {
+            let mut all: Vec<_> = std::fs::read_dir(&theirs)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .map(|f| (f.clone(), std::fs::read_to_string(&f).unwrap(), date(&f)))
+                .collect();
+            all.sort();
+            (all, date(&theirs))
+        };
+        let before = held();
+        p.built();
+        let e = verify_in(&p.repo, Path::new("target")).expect_err(tag);
+        assert_eq!(e.id(), "law_unwritable", "{tag}: {}", e.message());
+        assert_eq!(p.built(), [""; 0], "{tag}");
+        assert_eq!(held(), before, "{tag}: touched");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_folder_left_in_the_tests_tmp_does_not_stop_the_next_verify() {
+    use std::os::unix::fs::PermissionsExt;
+    // only an integration test is given CARGO_TARGET_TMPDIR
+    let leaves = "#[test]\nfn leaves_a_locked_folder() {\n    use std::os::unix::fs::PermissionsExt;\n    let d = std::path::Path::new(env!(\"CARGO_TARGET_TMPDIR\")).join(\"locked\");\n    if std::fs::create_dir(&d).is_ok() {\n        std::fs::write(d.join(\"f\"), \"x\").unwrap();\n        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o000)).unwrap();\n    }\n}\n";
+    let p = proj(
+        "locked",
+        "dep = { path = \"dep\" }\n",
+        USES_DEP,
+        &[
+            ("dep/Cargo.toml", DEP),
+            ("dep/src/lib.rs", &limit(50)),
+            ("tests/leaves.rs", leaves),
+        ],
+        "",
+    );
+    assert_eq!(p.said(), GREEN);
+    let locked = p.at("target/law-verify/tmp/locked");
+    assert!(
+        std::fs::read_dir(&locked).is_err(),
+        "no unreadable folder left"
+    );
+    assert_eq!(p.said(), GREEN, "unchanged");
+    // a change makes Verify go through its folder
+    put(&p.at("dep/src/lib.rs"), &limit(51));
+    let said = p.said();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(said, FAIL);
 }
