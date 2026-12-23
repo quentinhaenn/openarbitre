@@ -43,6 +43,16 @@ pub struct Review {
     pub digest: String,
     pub summary: String,
     pub at: i64,
+    /// Analysis of the summary it was given on (`Summary::analysis`); `None` in a record written before the key.
+    pub analysis: Option<String>,
+}
+
+/// A recorded review that does not decode: it may be a rejection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreadable {
+    pub decision: String,
+    /// Of the stored bytes: what taking it back names.
+    pub digest: String,
 }
 
 /// A decision of the head read, with the review that applies to it.
@@ -114,6 +124,9 @@ impl Review {
         if let Some(r) = &self.reason {
             m.insert("reason".into(), s(r));
         }
+        if let Some(a) = &self.analysis {
+            m.insert("analysis".into(), s(a));
+        }
         encode(&Value::Object(m)).into_bytes()
     }
 
@@ -128,7 +141,8 @@ impl Review {
             _ => None,
         };
         let reason = m.contains_key("reason").then(|| text("reason"));
-        if m.len() != 5 + usize::from(reason.is_some()) {
+        let analysis = m.contains_key("analysis").then(|| text("analysis"));
+        if m.len() != 5 + usize::from(reason.is_some()) + usize::from(analysis.is_some()) {
             return None;
         }
         let state = State::parse(&text("state")?)?;
@@ -155,7 +169,21 @@ impl Review {
             digest: text("digest")?,
             summary: text("summary")?,
             at: *at,
+            analysis: match analysis {
+                Some(a) => Some(a?),
+                None => None,
+            },
         })
+    }
+
+    /// Whether this review, which applies to no decision of the summary of `head`, still blocks the merge
+    /// (ST-225, `docs/contract/ST-118.md`). `listed`: the summary has a decision list; `analysis`: its own.
+    pub fn holds(&self, head: &str, listed: bool, analysis: Option<&str>) -> bool {
+        let pushed = listed
+            && head != self.head
+            && analysis.is_some()
+            && analysis == self.analysis.as_deref();
+        self.state == State::Rejected && !pushed
     }
 
     /// A review applies to the decision of the same id and the same digest (RG-ST27 glossary).

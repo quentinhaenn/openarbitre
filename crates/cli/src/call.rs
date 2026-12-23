@@ -117,6 +117,7 @@ pub(crate) fn execute(
         ));
     }
     let input = modules::repo::declared(&action.name, input, store, &principal, clock)?;
+    let input = modules::merge_verdict::guard(&action.name, input, store, clock)?;
     let first = action.name.split('.').next().unwrap_or_default();
     let r = match modules::get(modules, first) {
         None => {
@@ -133,7 +134,7 @@ pub(crate) fn execute(
             let input = modules::with_declared(&action.name, input, store);
             let input = modules::calendar_snapshot::with_max_age(&action.name, input, store);
             let input = modules::with_forge(&action.name, input, store);
-            let projects = projects_of(m.id(), store);
+            let projects = projects_of(m.id(), store)?;
             let ai = ai_for_in(&action.name, &AI_ACTIONS);
             let ctx = Context {
                 projects: &projects,
@@ -147,30 +148,36 @@ pub(crate) fn execute(
         }
     };
     let r = if action.name == "prs.merge" {
-        let projects = projects_of("agents", store);
-        modules::with_close(&action.name, r, store, author, clock, &projects)
+        // merged already: nothing may hide the result
+        let projects = projects_of("agents", store).unwrap_or_default();
+        let forge = modules::envforge::EnvForge::new(5_000);
+        modules::with_close(&action.name, r, store, author, clock, &projects, &forge)
     } else {
         r
     };
     let r = modules::prs_triage::with_triage(&action.name, r, store, author, clock);
+    let r = modules::prs_triage::with_merge(&action.name, r, store, author, clock);
     settle(action, r)
 }
 
-/// The registry's projects for module `agents`, which keys its records by project (ST-134).
-pub(crate) fn projects_of(module: &str, store: &SqliteStore) -> Vec<ProjectRef> {
+/// The registry's projects for module `agents`, which keys its records by project (ST-134). A
+/// registry that does not read is an error, never "no project".
+pub(crate) fn projects_of(
+    module: &str,
+    store: &SqliteStore,
+) -> Result<Vec<ProjectRef>, ActionError> {
     if module != "agents" {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let all = store::block_on(anvil_memory::ops::projects(store))
-        .ok()
-        .and_then(|r| r.ok());
-    all.unwrap_or_default()
+    let all = store::block_on(anvil_memory::ops::projects(store))?
+        .map_err(|e| ActionError::tool_error("store_error", format!("{e:?}")))?;
+    Ok(all
         .into_iter()
         .map(|p| ProjectRef {
             name: p.name,
             repos: p.repos,
         })
-        .collect()
+        .collect())
 }
 
 /// Output checked against its schema; `Usage` from an action is a contract breach (RG-ST03-3.4, 4.5).

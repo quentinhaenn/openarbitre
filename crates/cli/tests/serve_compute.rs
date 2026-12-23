@@ -24,7 +24,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().into()
 }
 
-/// Every git of the server waits while `hold` exists, and adds a line to `calls` when it starts.
+/// Every git of the server waits while `hold` exists, and adds its pid to `calls` when it starts.
 struct Held {
     env: Env,
     head: String,
@@ -65,7 +65,7 @@ impl Held {
         let shim = bin.join("git");
         // gives up after 30 s so a failed test leaves no process behind
         let script = format!(
-            "#!/bin/sh\necho x >> '{0}/calls'\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
+            "#!/bin/sh\necho $$ >> '{0}/calls'\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
             home.display(),
             real.trim()
         );
@@ -85,6 +85,11 @@ impl Held {
 
     fn calls(&self) -> usize {
         std::fs::read_to_string(self.home.join("calls")).map_or(0, |t| t.lines().count())
+    }
+
+    fn pids(&self) -> Vec<String> {
+        let calls = std::fs::read_to_string(self.home.join("calls")).unwrap_or_default();
+        calls.lines().map(String::from).collect()
     }
 
     fn release(&self) {
@@ -218,17 +223,19 @@ fn a_refused_request_never_enters_the_queue() {
 }
 
 #[test]
-fn a_stored_summary_is_read_while_two_reports_compute() {
+fn a_stored_summary_answers_while_git_is_stalled_for_good() {
     let h = Held::new("serve-compute-summary");
     let s = Server::start(&h.env, &[]);
-    let _two: Vec<_> = (1..=2).map(|n| h.report(s.port, n)).collect();
+    let two: Vec<_> = (1..=2).map(|n| h.report(s.port, n)).collect();
     until("two reports started", || h.calls() >= 2);
     let _third = h.report(s.port, 3);
     std::thread::sleep(Duration::from_millis(400));
+    // no git answers from here on: the summary cannot tell its age, and says so (ST-225)
     let input = format!(
         "%7B%22pr%22%3A%22o%2Fr%231%22%2C%22head%22%3A%22{}%22%7D",
         h.head
     );
+    let before = h.pids().len();
     let t = Instant::now();
     let r = page(
         s.port,
@@ -236,7 +243,16 @@ fn a_stored_summary_is_read_while_two_reports_compute() {
         &format!("/api/diff.summary?input={input}"),
         "",
     );
-    assert_eq!(r.json()["ok"], true, "{}", r.body);
-    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+    assert_eq!(r.json()["data"]["freshness"], "unknown", "{}", r.body);
+    assert!(two.iter().all(|r| r.try_recv().is_err()), "still computing");
+    // `hold` is still there: a git of the summary can only be gone because it was killed
+    assert!(h.pids().len() > before, "the summary ran no git");
+    until("a git of the summary is left behind", || {
+        h.pids()[before..].iter().all(|p| {
+            let alive = Command::new("kill").args(["-0", p]).output().unwrap();
+            !alive.status.success()
+        })
+    });
     h.release();
 }

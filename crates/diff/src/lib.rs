@@ -354,6 +354,7 @@ pub fn summarize_with(
     let mut summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
         .map_err(|u| unreadable(u.0))?;
     summary.base_refused = Some(found.base_refused);
+    summary.analysis = Some(analyzers::indexed_version().into());
     let (decisions, radius) = derive(
         &root,
         index,

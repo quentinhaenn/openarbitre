@@ -26,6 +26,7 @@ use anvil_diff::repo;
 
 use super::code::crates;
 use super::foundation::{action, list, mutating, object, prop, string, text};
+use super::law_build::Build;
 use crate::modules::agents::store_path;
 use crate::modules::foundation::memory::same_dir;
 use crate::store::{block_on, map_store, open_existing};
@@ -367,13 +368,15 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
     (index, reports)
 }
 
+/// A law, or what `law.compile` made of one.
+fn law_or_spec(p: &str) -> bool {
+    is_law_path(p) || (p.starts_with("laws/") && p.ends_with(".spec"))
+}
+
 /// The files of `root`; refused when a sparse checkout hides one that the law compiler reads.
 fn listed(root: &Path) -> Result<Vec<String>, ActionError> {
     repo::refuse_left_out(root, |p| {
-        is_law_path(p)
-            || (p.starts_with("laws/") && p.ends_with(".spec"))
-            || lang_of(p).is_some()
-            || anvil_diff::extract::paths::is_manifest(p)
+        law_or_spec(p) || lang_of(p).is_some() || anvil_diff::extract::paths::is_manifest(p)
     })?;
     repo::list(root)
 }
@@ -409,6 +412,17 @@ fn compile(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     }
     let mut written = Vec::new();
     if !check {
+        // no write through a link: it could leave the repository that was checked
+        let link = |p: &str| {
+            std::fs::symlink_metadata(root.join(p)).is_ok_and(|m| m.file_type().is_symlink())
+        };
+        let specs = f.laws.iter().map(|l| spec_path(&l.law.domain));
+        if let Some(p) = std::iter::once("laws".to_string())
+            .chain(specs)
+            .find(|p| link(p))
+        {
+            return Err(refusal("law_unwritable", format!("{p} is a symbolic link")));
+        }
         for (l, (sorts, exp)) in f.laws.iter().zip(&f.explored) {
             let path = spec_path(&l.law.domain);
             let text = print(&build(&l.law, sorts, &index, exp));
@@ -825,7 +839,12 @@ async fn status<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
-    let names = repo::list(&root)?;
+    // without a law, no code is read: hidden code changes nothing
+    repo::refuse_left_out(&root, law_or_spec)?;
+    let mut names = repo::list(&root)?;
+    if names.iter().any(|p| is_law_path(p)) {
+        names = listed(&root)?;
+    }
     let f = front(&root, &names)?;
     let (index, reports) = if f.laws.is_empty() {
         (None, Vec::new())
@@ -1076,7 +1095,7 @@ fn cargo_test(
     root: &Path,
     krate: &str,
     features: &[String],
-    target: &Path,
+    build: &Build,
     hits: &Path,
 ) -> Result<String, ActionError> {
     let fail = |m: String| refusal("law_test_run_failed", m);
@@ -1084,10 +1103,10 @@ fn cargo_test(
     let mut cmd = std::process::Command::new("cargo");
     cmd.args(["test", "-p", krate, "--no-fail-fast", "--color", "never"])
         .current_dir(root)
-        .env("CARGO_TARGET_DIR", target)
         .env("LAW_HITS_DIR", hits)
         .stdout(writer.try_clone().map_err(|e| fail(e.to_string()))?)
         .stderr(writer);
+    build.aim(&mut cmd).map_err(|e| fail(e.to_string()))?;
     if !features.is_empty() {
         cmd.args(["--features", &features.join(",")]);
     }
@@ -1266,7 +1285,7 @@ async fn verify<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
-    // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
+    // One run at a time: runs may share a target dir.
     let one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let names = listed(&root)?;
     // The revision is read before what it dates: specs here, laws and code in `precheck` (RG-209-9).
@@ -1332,29 +1351,30 @@ async fn verify<S: Store>(
             format!("cannot create {}", hits.display()),
         )
     })?;
+    let build = match Build::open(&root, &target, &crate_list) {
+        Ok(build) => build,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&hits);
+            return Err(e);
+        }
+    };
     let mut found = Vec::new();
     let mut skipped = Vec::new();
     let mut commands = Vec::new();
     for krate in &crates {
-        if !target.starts_with(&root) {
-            let _ = std::process::Command::new("cargo")
-                .args(["clean", "-p", krate])
-                .current_dir(&root)
-                .env("CARGO_TARGET_DIR", &target)
-                .output();
-        }
         let features = crate_list
             .iter()
             .find(|(n, _)| n == krate)
             .and_then(|(_, d)| repo::read_file(&root, &format!("{d}Cargo.toml")).ok())
             .map(|t| law_features(&t))
             .unwrap_or_default();
-        let text = cargo_test(&root, krate, &features, &target, &hits)?;
+        let text = cargo_test(&root, krate, &features, &build, &hits)?;
         let o = outcomes(krate, &text);
         skipped.extend(ignored(krate, &text));
         if o.is_empty() {
             let tail: Vec<&str> = text.lines().rev().take(20).collect();
             let _ = std::fs::remove_dir_all(&hits);
+            build.close()?;
             return Err(refusal(
                 "law_test_run_failed",
                 format!(
@@ -1382,6 +1402,7 @@ async fn verify<S: Store>(
         }
     }
     let _ = std::fs::remove_dir_all(&hits);
+    build.close()?;
     if revisions(&root, &names, &specs) != before {
         return Err(refusal(
             "revision_moved",

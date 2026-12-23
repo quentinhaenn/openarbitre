@@ -1,13 +1,14 @@
-//! ST-149 T-2, T-3: `diff.review` records the pilot's judgement of one decision; `diff.summary`
-//! resolves it. The stored summary stands in for the clone (`diff.summary` reads it first).
+//! ST-149, ST-223 RG-18: the records of the retired `diff.review` are still read by
+//! `diff.summary`. The writes are `diff.verdict` (`diff_verdict_tests.rs`). The stored summary
+//! stands in for the clone (`diff.summary` reads it first).
 
-use anvil_core::{ActionError, Author, Context, Module, ModuleStore, RecordId, SimClock, Store};
+use anvil_core::{Author, Context, Module, ModuleStore, SimClock};
 use anvil_diff::extract::{Category, Coverage, Risk};
 use anvil_diff::summary::{Summary, SummaryDecision};
 use anvil_diff::verdict::{Review, State, key};
 
 use super::*;
-use crate::store::{block_on, wait};
+use crate::store::block_on;
 
 const PR: &str = "acme/app#7";
 const HEAD: &str = "2222222222222222222222222222222222222222";
@@ -43,6 +44,7 @@ fn summary(head: &str, api_text: &str) -> Summary {
         decisions_error: None,
         impact: None,
         base_refused: Some(false),
+        analysis: Some(anvil_diff::analyzers::indexed_version().into()),
     }
 }
 
@@ -86,7 +88,24 @@ impl Fx {
         block_on(store(&self.view(), s)).unwrap().unwrap();
     }
 
-    fn call(&self, action: &str, input: Value) -> Result<Value, ActionError> {
+    /// A record `diff.review` wrote, on the summary of `HEAD`.
+    fn plant(&self, pr: &str, decision: &str, state: State, reason: Option<&str>) {
+        let r = Review {
+            decision: decision.into(),
+            state,
+            reason: reason.map(Into::into),
+            head: HEAD.into(),
+            digest: digest_of(&summary(HEAD, "New endpoint"), decision),
+            summary: "as read".into(),
+            at: NOW as i64,
+            analysis: Some("1+extractor-0".into()),
+        };
+        let change = anvil_core::Change::field("body", &r.to_body());
+        let write = ("review".to_string(), key(pr, decision), change);
+        block_on(self.view().apply(&[write])).unwrap().unwrap();
+    }
+
+    fn read(&self, pr: &str, head: &str) -> Value {
         let ctx = Context {
             projects: &[],
             author: Author::UiUser,
@@ -95,50 +114,15 @@ impl Fx {
             ai: None,
             principal: anvil_core::Principal::Pilot,
         };
+        let input = obj(&[("pr", pr), ("head", head)]);
         block_on(Module::<anvil_sqlite::SqliteStore>::execute(
-            &Diff, action, input, &ctx,
+            &Diff,
+            "diff.summary",
+            input,
+            &ctx,
         ))
         .expect("store")
-    }
-
-    fn review(
-        &self,
-        pr: &str,
-        head: &str,
-        decision: &str,
-        digest: &str,
-        state: &str,
-        reason: Option<&str>,
-    ) -> Result<Value, ActionError> {
-        let mut kv = vec![
-            ("pr", pr),
-            ("head", head),
-            ("decision", decision),
-            ("digest", digest),
-            ("state", state),
-        ];
-        kv.extend(reason.map(|r| ("reason", r)));
-        self.call("diff.review", obj(&kv))
-    }
-
-    fn read(&self, pr: &str, head: &str) -> Value {
-        self.call("diff.summary", obj(&[("pr", pr), ("head", head)]))
-            .expect("summary")
-    }
-
-    fn body(&self, pr: &str, decision: &str) -> Option<String> {
-        let rec = RecordId {
-            module: "diff".into(),
-            category: "review".into(),
-            id: key(pr, decision),
-        };
-        wait(self.store.state(&rec))
-            .unwrap()
-            .and_then(|s| s.text("body"))
-    }
-
-    fn records(&self) -> usize {
-        wait(self.store.records("diff", "review")).unwrap().len()
+        .expect("summary")
     }
 }
 
@@ -156,161 +140,29 @@ fn decision_row<'a>(v: &'a Value, id: &str) -> &'a Value {
     ds.iter().find(|d| s(d, "id") == Some(id)).expect(id)
 }
 
-fn d_api() -> String {
-    digest_of(&summary(HEAD, "New endpoint"), API)
-}
-
-#[test]
-fn review_is_stored_and_read_back() {
-    let f = fx("stored");
-    let out = f
-        .review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
-        .expect("review");
-    assert_eq!(
-        (s(&out, "decision"), s(&out, "state")),
-        (Some(API), Some("rejected"))
-    );
-    let body = f.body(PR, API).expect("a record");
-    let got = Review::from_body(&key(PR, API), body.as_bytes()).expect("decodes");
-    assert_eq!(
-        got,
-        Review {
-            decision: API.into(),
-            state: State::Rejected,
-            reason: Some("too wide".into()),
-            head: HEAD.into(),
-            digest: d_api(),
-            summary: "New endpoint".into(),
-            at: NOW as i64,
-        }
-    );
-}
-
-#[test]
-fn review_of_an_unknown_decision_is_stale() {
-    let f = fx("unknown");
-    let e = f
-        .review(
-            PR,
-            HEAD,
-            "public_api:src/zzz.rs",
-            &d_api(),
-            "accepted",
-            None,
-        )
-        .unwrap_err();
-    assert_eq!(e.id(), "review_stale");
-    assert_eq!(f.records(), 0);
-}
-
-#[test]
-fn review_with_old_digest_is_stale() {
-    // CASE-149-2: the decision changed since the pilot read it.
-    let f = fx("old-digest");
-    let e = f
-        .review(PR, HEAD, API, "0000000000000000", "rejected", Some("x"))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_stale");
-    assert_eq!(f.records(), 0);
-}
-
-#[test]
-fn review_of_a_head_without_a_stored_summary_is_stale() {
-    let f = fx("no-head");
-    let e = f
-        .review(PR, HEAD2, API, &d_api(), "accepted", None)
-        .unwrap_err();
-    assert_eq!(e.id(), "review_stale");
-}
-
-#[test]
-fn to_review_with_a_reason_is_refused() {
-    // CASE-149-3.
-    let f = fx("reset-reason");
-    let e = f
-        .review(PR, HEAD, API, &d_api(), "to_review", Some("why"))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_reason_invalid");
-    assert_eq!(f.records(), 0);
-}
-
-#[test]
-fn a_reason_of_201_characters_is_refused_and_200_is_kept() {
-    // CASE-149-4.
-    let f = fx("reason-len");
-    let long = "x".repeat(201);
-    let e = f
-        .review(PR, HEAD, API, &d_api(), "rejected", Some(&long))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_reason_invalid");
-    assert_eq!(f.records(), 0);
-    let edge = "x".repeat(200);
-    f.review(PR, HEAD, API, &d_api(), "rejected", Some(&edge))
-        .expect("200 characters");
-    assert_eq!(f.records(), 1);
-}
-
-#[test]
-fn a_reason_with_a_control_character_is_refused() {
-    let f = fx("reason-ctl");
-    let e = f
-        .review(PR, HEAD, API, &d_api(), "rejected", Some("two\nlines"))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_reason_invalid");
-}
-
-#[test]
-fn last_review_wins() {
-    let f = fx("last");
-    f.review(PR, HEAD, API, &d_api(), "accepted", None).unwrap();
-    f.review(
-        PR,
-        HEAD,
-        API,
-        &d_api(),
-        "rejected",
-        Some("on second thought"),
-    )
-    .unwrap();
-    assert_eq!(f.records(), 1);
-    let row = f.read(PR, HEAD);
-    let api = decision_row(&row, API);
-    assert_eq!(s(api, "review"), Some("rejected"));
-    assert_eq!(s(api, "reason"), Some("on second thought"));
-}
-
-#[test]
-fn diff_review_is_pilot_only_and_mutating() {
-    let all = <Diff as Module<anvil_sqlite::SqliteStore>>::actions(&Diff);
-    let d = all
-        .iter()
-        .find(|a| a.name == "diff.review")
-        .expect("diff.review");
-    assert_eq!((d.mutating, d.pilot_only), (true, true));
-    let read = all.iter().find(|a| a.name == "diff.summary").unwrap();
-    assert_eq!((read.mutating, read.pilot_only), (false, false));
-}
-
 #[test]
 fn summary_lists_the_review_of_each_decision() {
     let f = fx("lists");
-    f.review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
-        .unwrap();
+    f.plant(PR, API, State::Rejected, Some("too wide"));
     let row = f.read(PR, HEAD);
     let (api, dep) = (decision_row(&row, API), decision_row(&row, DEP));
     assert_eq!(s(api, "review"), Some("rejected"));
+    assert_eq!(s(api, "reason"), Some("too wide"));
     assert_eq!(s(api, "reviewed_head"), Some(HEAD));
-    assert_eq!(s(api, "digest"), Some(d_api().as_str()));
+    let digest = digest_of(&summary(HEAD, "New endpoint"), API);
+    assert_eq!(s(api, "digest"), Some(digest.as_str()));
     assert_eq!(s(dep, "review"), Some("to_review"));
     assert!(text(dep, "reviewed_head").is_none());
+    let read = <Diff as Module<anvil_sqlite::SqliteStore>>::actions(&Diff);
+    let read = read.iter().find(|a| a.name == "diff.summary").unwrap();
+    assert_eq!((read.mutating, read.pilot_only), (false, false));
 }
 
 #[test]
 fn stale_reviews_are_listed_apart() {
     // The head moved and the decision's text changed: its review no longer applies.
     let f = fx("stale");
-    f.review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
-        .unwrap();
+    f.plant(PR, API, State::Rejected, Some("too wide"));
     f.keep(&summary(HEAD2, "New route"));
     let row = f.read(PR, HEAD2);
     assert_eq!(s(decision_row(&row, API), "review"), Some("to_review"));
@@ -327,22 +179,258 @@ fn stale_reviews_are_listed_apart() {
 fn a_review_of_another_pr_does_not_apply() {
     // `#1` and `#12`: the prefix keeps them apart, in both directions.
     let f = fx("prs");
-    f.review("acme/app#12", HEAD, API, &d_api(), "rejected", Some("x"))
-        .unwrap();
+    f.plant("acme/app#12", API, State::Rejected, Some("x"));
     let row = f.read("acme/app#1", HEAD);
     assert_eq!(s(decision_row(&row, API), "review"), Some("to_review"));
     let Value::Object(m) = &row else { panic!() };
     assert!(m.get("stale_reviews").is_none());
-    f.review(
-        "acme/app#1",
-        HEAD,
-        DEP,
-        &digest_of(&summary(HEAD, "New endpoint"), DEP),
-        "accepted",
-        None,
-    )
-    .unwrap();
+    f.plant("acme/app#1", DEP, State::Accepted, None);
     let row = f.read("acme/app#12", HEAD);
     assert_eq!(s(decision_row(&row, DEP), "review"), Some("to_review"));
     assert_eq!(s(decision_row(&row, API), "review"), Some("rejected"));
+}
+
+// ---- freshness of a stored summary (ST-225, docs/contract/ST-118.md)
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let o = Command::new("git")
+        .current_dir(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "git {args:?}");
+    String::from_utf8_lossy(&o.stdout).trim().to_string()
+}
+
+/// `main` at `base`; the pull request adds `mid`, then `head`.
+struct Clone {
+    root: PathBuf,
+    base: String,
+    mid: String,
+    head: String,
+}
+
+fn cloned(f: &Fx, tag: &str) -> Clone {
+    let root = std::env::temp_dir().join(format!("anvil-fresh-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    let url = "https://github.com/acme/app";
+    git(&root, &["remote", "add", "origin", url]);
+    let commit = || {
+        git(&root, &["commit", "-q", "--allow-empty", "-m", "c"]);
+        git(&root, &["rev-parse", "HEAD"])
+    };
+    let base = commit();
+    git(&root, &["switch", "-q", "-c", "feat"]);
+    let (mid, head) = (commit(), commit());
+    let path = Change::field("path", root.to_str().unwrap().as_bytes());
+    block_on(f.view().apply(&[("clone".into(), "acme/app".into(), path)]))
+        .unwrap()
+        .unwrap();
+    Clone {
+        root,
+        base,
+        mid,
+        head,
+    }
+}
+
+impl Clone {
+    /// The summary of the head as it is stored, against `base`, made by `analysis`.
+    fn summary(&self, base: &str, analysis: Option<&str>) -> Summary {
+        Summary {
+            base: base.into(),
+            analysis: analysis.map(Into::into),
+            ..summary(&self.head, "New endpoint")
+        }
+    }
+
+    fn main_at(&self, commit: &str) {
+        git(&self.root, &["update-ref", "refs/heads/main", commit]);
+    }
+}
+
+/// `freshness`, then `stale_because`.
+fn age(v: &Value) -> (String, Vec<String>) {
+    let because = match v {
+        Value::Object(m) => match m.get("stale_because") {
+            Some(Value::List(l)) => l
+                .iter()
+                .map(|x| match x {
+                    Value::Str(s) => s.clone(),
+                    other => panic!("{other:?}"),
+                })
+                .collect(),
+            None => vec![],
+            other => panic!("{other:?}"),
+        },
+        _ => panic!("object"),
+    };
+    (s(v, "freshness").expect("freshness").into(), because)
+}
+
+fn aged(word: &str, because: &[&str]) -> (String, Vec<String>) {
+    (word.into(), because.iter().map(|b| b.to_string()).collect())
+}
+
+#[test]
+fn a_stored_summary_is_current_while_its_merge_base_and_its_analysis_are() {
+    let f = fx("fresh");
+    let c = cloned(&f, "fresh");
+    let now = anvil_diff::analyzers::indexed_version();
+    f.keep(&c.summary(&c.base, Some(now)));
+    let read = || age(&f.read(PR, &c.head));
+    assert_eq!(read(), aged("current", &[]));
+    // `main` moves on its own side: the merge base is the same
+    git(&c.root, &["switch", "-q", "main"]);
+    git(&c.root, &["commit", "-q", "--allow-empty", "-m", "side"]);
+    assert_ne!(git(&c.root, &["rev-parse", "main"]), c.base);
+    assert_eq!(read(), aged("current", &[]));
+    // `main` takes part of the pull request: the merge base moves
+    git(&c.root, &["switch", "-q", "--detach"]);
+    c.main_at(&c.mid);
+    assert_eq!(read(), aged("stale", &["base"]));
+    f.keep(&c.summary(&c.base, Some("1+extractor-0")));
+    assert_eq!(read(), aged("stale", &["base", "analysis"]));
+    c.main_at(&c.base);
+    assert_eq!(read(), aged("stale", &["analysis"]));
+}
+
+#[test]
+fn a_summary_that_does_not_name_its_analysis_is_unknown_never_current() {
+    let f = fx("fresh-old");
+    let c = cloned(&f, "fresh-old");
+    f.keep(&c.summary(&c.base, None));
+    assert_eq!(age(&f.read(PR, &c.head)), aged("unknown", &[]));
+    // what is known to differ is said all the same
+    c.main_at(&c.mid);
+    assert_eq!(age(&f.read(PR, &c.head)), aged("stale", &["base"]));
+}
+
+#[test]
+fn a_merge_base_that_cannot_be_found_leaves_the_age_unknown() {
+    let now = anvil_diff::analyzers::indexed_version();
+    // no local clone
+    let f = fx("fresh-none");
+    assert_eq!(age(&f.read(PR, HEAD)), aged("unknown", &[]));
+    f.keep(&Summary {
+        analysis: Some("1+extractor-0".into()),
+        ..summary(HEAD, "New endpoint")
+    });
+    assert_eq!(age(&f.read(PR, HEAD)), aged("stale", &["analysis"]));
+    // the head is not in the clone
+    let c = cloned(&f, "fresh-none");
+    f.keep(&Summary {
+        base: c.base.clone(),
+        analysis: Some(now.into()),
+        ..summary(HEAD2, "New endpoint")
+    });
+    assert_eq!(age(&f.read(PR, HEAD2)), aged("unknown", &[]));
+    // no default branch
+    f.keep(&c.summary(&c.base, Some(now)));
+    assert_eq!(age(&f.read(PR, &c.head)), aged("current", &[]));
+    git(&c.root, &["update-ref", "-d", "refs/heads/main"]);
+    assert_eq!(age(&f.read(PR, &c.head)), aged("unknown", &[]));
+}
+
+#[test]
+fn the_age_of_a_summary_is_computed_at_each_read_and_never_stored() {
+    let f = fx("fresh-kept");
+    let c = cloned(&f, "fresh-kept");
+    f.keep(&c.summary(&c.base, Some("1+extractor-0")));
+    let stored = || {
+        let rec = RecordId {
+            module: "diff".into(),
+            category: "summary".into(),
+            id: c.head.clone(),
+        };
+        block_on(f.store.state(&rec))
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .text("body")
+            .unwrap()
+    };
+    let before = stored();
+    f.read(PR, &c.head);
+    assert_eq!(stored(), before);
+    assert!(!before.contains("freshness") && !before.contains("stale_because"));
+}
+
+#[test]
+fn a_summary_computed_for_the_read_is_current() {
+    let f = fx("fresh-now");
+    let c = cloned(&f, "fresh-now");
+    assert_eq!(age(&f.read(PR, &c.head)), aged("current", &[]));
+}
+
+// ---- a rejection the new analysis no longer matches (ST-225, docs/contract/ST-118.md)
+
+/// The rows of `stale_reviews` that block: `(decision, state, summary, reason)`.
+fn held(v: &Value) -> Vec<(String, String, String, String)> {
+    let Value::Object(m) = v else {
+        panic!("object")
+    };
+    let Some(Value::List(l)) = m.get("stale_reviews") else {
+        return vec![];
+    };
+    let of = |r: &Value, k: &str| s(r, k).unwrap_or_default().to_string();
+    l.iter()
+        .filter(|r| matches!(r, Value::Object(o) if o.get("blocks") == Some(&Value::Bool(true))))
+        .map(|r| {
+            (
+                of(r, "decision"),
+                of(r, "state"),
+                of(r, "summary"),
+                of(r, "reason"),
+            )
+        })
+        .collect()
+}
+
+fn row(id: &str, state: &str, text: &str, reason: &str) -> (String, String, String, String) {
+    (id.into(), state.into(), text.into(), reason.into())
+}
+
+#[test]
+fn a_rejection_of_another_analysis_blocks_reworded_or_gone() {
+    let f = fx("held");
+    f.plant(PR, API, State::Rejected, Some("too wide"));
+    let blocking = vec![row(API, "rejected", "as read", "too wide")];
+    f.keep(&summary(HEAD2, "New route"));
+    assert_eq!(held(&f.read(PR, HEAD2)), blocking);
+    let mut bare = summary(HEAD2, "New route");
+    bare.decisions = Some(vec![]);
+    f.keep(&bare);
+    assert_eq!(held(&f.read(PR, HEAD2)), blocking);
+}
+
+#[test]
+fn a_recorded_review_that_cannot_be_read_blocks() {
+    let f = fx("held-bad");
+    let plant = |fields: Change| {
+        block_on(f.view().apply(&[("review".into(), key(PR, DEP), fields)]))
+            .unwrap()
+            .unwrap();
+    };
+    plant(Change::field("body", b"{\"state\":\"rejected\"}"));
+    let read = f.read(PR, HEAD);
+    assert_eq!(held(&read), vec![row(DEP, "unreadable", "", "")]);
+    assert_eq!(s(decision_row(&read, DEP), "review"), Some("to_review"));
+    // the review of another pull request is not this one's
+    assert_eq!(held(&f.read("acme/app#1", HEAD)), vec![]);
+    // a record without a body is no better read
+    let f = fx("held-empty");
+    let other = Change::field("note", b"x");
+    block_on(f.view().apply(&[("review".into(), key(PR, DEP), other)]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        held(&f.read(PR, HEAD)),
+        vec![row(DEP, "unreadable", "", "")]
+    );
 }

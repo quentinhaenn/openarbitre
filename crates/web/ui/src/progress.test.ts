@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, windowMessage, type Story, storiesNotRead, cellWords, finished, CELL_MARK, openTasks, openTasksLine, notDone } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, stateOf, stateWord, summary, taskCounts, taskPrWords, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, type Story, storiesNotRead, cellWords, finished, CELL_MARK, openTasks, openTasksLine, notDone } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -79,50 +79,20 @@ test('Needs you gets one plan review entry per waiting story', () => {
   assert.deepEqual(needsEntries([story({ story: 'c', waiting: 'plan' })]).map((e) => e.title), ['Review the plan: c'])
 })
 
-test('the buttons exist for a store story with an open decision only, and need the window', () => {
-  const ok = story({ story: 'a', source: 'store', waiting: 'plan', decision: 'ph-1' })
+test('a store story with a waiting phase and an open decision is reviewable', () => {
+  const ok = story({ story: 'a', source: 'store', steps: [{ name: 'code', state: 'to_validate', reason: '' }], decision: 'ph-1' })
   assert.equal(canReview(ok), true)
   assert.equal(canReview({ ...ok, source: 'repo' }), false)
   assert.equal(canReview({ ...ok, decision: '' }), false)
-  assert.equal(canReview({ ...ok, waiting: '' }), false)
+  assert.equal(canReview({ ...ok, steps: [{ name: 'code', state: 'in_progress', reason: '' }] }), false)
   assert.equal(canReview({ ...ok, end: 'abandoned' }), false)
-  assert.equal(windowMessage(true), null)
-  assert.match(windowMessage(false)!, /Touch ID window/)
-  assert.match(windowMessage(undefined)!, /Touch ID window/)
-})
-
-test('approve sends validate and request changes sends resume', () => {
-  assert.deepEqual({ ...OPTION }, { approve: 'validate', changes: 'resume' })
-})
-
-test('allowing one more round sends resume with extend_cap, on a resume only', () => {
-  assert.deepEqual(decideInput('c', OPTION.changes, '', '', true),  { chantier: 'c', cites: [], option: 'resume', extend_cap: 'true' })
-  assert.deepEqual(decideInput('c', OPTION.approve, '', '', true),  { chantier: 'c', cites: [], option: 'validate' })
-  assert.deepEqual(decideInput('c', OPTION.changes),  { chantier: 'c', cites: [], option: 'resume' })
-})
-
-test('only changes requested carry a note and its project, trimmed, and a blank one is not sent (case 44)', () => {
-  assert.deepEqual(decideInput('c', OPTION.changes, '  tighten T-2 \n', 'p1'),  { chantier: 'c', cites: [], option: 'resume', note: 'tighten T-2', project: 'p1' })
-  assert.deepEqual(decideInput('c', OPTION.changes, 'x'),  { chantier: 'c', cites: [], option: 'resume', note: 'x' })
-  assert.deepEqual(decideInput('c', OPTION.changes, ' \n ', 'p1'),  { chantier: 'c', cites: [], option: 'resume' })
-  assert.deepEqual(decideInput('c', OPTION.changes),  { chantier: 'c', cites: [], option: 'resume' })
-  assert.deepEqual(decideInput('c', OPTION.approve, 'left over text', 'p1'),  { chantier: 'c', cites: [], option: 'validate' })
   assert.equal(NOTE_MAX, 500)
 })
 
 test('the panel says where the note goes before it is sent (case 45)', () => {
   assert.equal(noteTarget('p1', true), 'Your note goes to the orchestrator of p1.')
-  assert.equal(noteTarget('p1', false), 'p1 has no orchestrator: your note goes to the session that wrote the plan.')
+  assert.equal(noteTarget('p1', false), 'p1 has no orchestrator: your note goes to the session that handed this over.')
   assert.match(noteTarget('', true), /No project holds this repository/)
-})
-
-test('the line after an answer says who got the note (case 44)', () => {
-  assert.equal(noteLine('', { sent_to: 'orchestrator' }), null)
-  assert.equal(noteLine('  ', {}), null)
-  assert.equal(noteLine('fix', { sent_to: 'orchestrator' }), "Plan sent back. Your note went to the project's orchestrator.")
-  assert.equal(noteLine('fix', { sent_to: 'submitter' }), 'Plan sent back. Your note went to the session that wrote the plan, because the project has no orchestrator.')
-  assert.match(noteLine('fix', { sent_to: '' })!, /kept in the history; no session could receive it/)
-  assert.match(noteLine('fix', {})!, /no session could receive it/)
 })
 
 // CTDD: RG-197-30
@@ -208,7 +178,6 @@ test('stale_validate_is_refused_and_current_state_shown', () => {
   assert.match(line, /revision 7/)
   assert.match(line, /code/)
   assert.match(line, /read it again/i)
-  assert.deepEqual(decideInput('c', OPTION.approve, '', '', false, 6, 'd1'),  { chantier: 'c', cites: [], option: 'validate', rev: 6, digest: 'd1' })
 })
 
 test('the abandon line lists released and kept, and never promises a remote deletion', () => {
@@ -299,4 +268,10 @@ test('a story whose steps are all over with tasks still open says so and is not 
   for (const state of ['deferred', 'unknown', 'closed', 'in_progress', 'to_validate']) assert.equal(openTasks(of(['done', state], 'todo')), 0, state)
   assert.equal(openTasks(of([], 'todo')), 0)
   assert.deepEqual([notDone(of(['done'], 'blocked')), finished(of(['done'], 'blocked')), notDone(of(['done'], 'done')), notDone({ ...of(['closed'], 'done'), current: 'plan' })], [true, true, false, true])
+})
+
+test('a task shows its number only while it can only be the planned index', () => {
+  assert.equal(taskPrWords({ pr: 2, status: 'todo' }), 'Planned PR 2')
+  assert.equal(taskPrWords({ pr: 607, status: 'done' }), 'PR planned')
+  assert.equal(taskPrWords({ pr: 0, status: 'todo' }), 'PR not said')
 })

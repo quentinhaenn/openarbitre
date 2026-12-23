@@ -3,11 +3,11 @@
 
 use anvil_agents::exec::D_EXEC_MAX_SECS;
 use anvil_agents::pilot::{
-    Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Unreadable, conform, defer,
-    done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
+    Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Shown, Unreadable, conform,
+    defer, done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
 };
-use anvil_agents::refusal::{EXECUTING, Refusal, UNKNOWN};
-use anvil_agents::reply::{Carrier, allowed};
+use anvil_agents::refusal::{CHANGED, EXECUTING, Refusal, UNKNOWN};
+use anvil_agents::reply::{Carrier, CopyCheck, allowed};
 use anvil_core::{
     ActionDescriptor, ActionError, Context, Item, ItemOp, Output, Recipient, Repo, Store,
     StoredStatus, Value, playable,
@@ -61,7 +61,16 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             GRANT,
             "Authorizes a gesture (the go) on the fingerprint displayed.",
-            vec![gesture_id(), named("fingerprint", "Fingerprint displayed.")],
+            vec![
+                gesture_id(),
+                named("fingerprint", "Fingerprint displayed."),
+                word(
+                    "target_branch",
+                    "Branch displayed, required for a merge.",
+                    false,
+                ),
+                word("head", "Commit displayed, required for a merge.", false),
+            ],
             changed_out(),
         )),
         pilot(action(
@@ -293,8 +302,14 @@ impl<R: Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             GRANT => {
-                self.grant(&s(input, "id"), &s(input, "fingerprint"), ctx)
-                    .await
+                let [fingerprint, branch, head] =
+                    ["fingerprint", "target_branch", "head"].map(|k| s(input, k));
+                let shown = Shown {
+                    fingerprint: &fingerprint,
+                    branch: &branch,
+                    head: &head,
+                };
+                self.grant(&s(input, "id"), shown, ctx).await
             }
             REVOKE => revoke_gesture(&s(input, "id"), ctx).await,
             SEND_BACK => send_back_gesture(&s(input, "id"), &s(input, "note"), ctx).await,
@@ -306,20 +321,53 @@ impl<R: Repo> Agents<R> {
         }
     }
 
-    /// RG-ST44-1.1: checks 1 to 6 from the store, the copy outside any write, one apply.
+    /// RG-ST44-1.1: checks 1 to 6 from the store, the pull request of a merge (ST-208 T-d) and
+    /// the copy outside any write, one apply. `seen`: what the pilot was shown.
     async fn grant<S: Store>(
         &self,
         id: &str,
-        fingerprint: &str,
+        seen: Shown<'_>,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let l = pilot_load(&ctx.store, id).await?;
-        if grant_checks(&l.facts(), fingerprint).map_err(refused)? == Go::Unchanged {
-            return Ok(changed_obj(id, false));
+        let merging = l.ext.scope == "merge";
+        let shown = Shown {
+            branch: if merging { seen.branch } else { "" },
+            head: if merging { seen.head } else { "" },
+            ..seen
+        };
+        let Shown {
+            fingerprint,
+            branch,
+            head,
+        } = shown;
+        if grant_checks(&l.facts(), &shown).map_err(refused)? == Go::Unchanged {
+            let CopyCheck::Read(gone) = self.origin_check(ctx, &l.ext).await else {
+                return Ok(changed_obj(id, false));
+            };
+            let stale = grant_copy(&gone, ctx.clock.now() as i64).expect("a stale state");
+            let own = vec![("stale", stale.encode()), ("authorized", String::new())];
+            let w = fields(id, own);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+            return Err(refused(stale.refusal(&l.ext.revision)));
         }
-        self.merge_gate_in(&ctx.store, ctx.projects, &l.ext).await?;
+        let merge = self.merge_read(&ctx.store, ctx.projects, &l.ext).await?;
+        if let Some(m) = &merge {
+            if m.branch != branch {
+                let why = format!(
+                    "the pull request merges into {}: display it again",
+                    m.branch
+                );
+                return Err(refused(Refusal::new(CHANGED, "target_branch", why)));
+            }
+            if m.head != head {
+                let why = format!("the pull request is at {}: display it again", m.head);
+                return Err(refused(Refusal::new(CHANGED, "head", why)));
+            }
+            self.merge_holds(&ctx.store, &l.ext, m).await?;
+        }
         let state = self
-            .copy_state(&l.ext)
+            .go_state(ctx, &l.ext)
             .await
             .map_err(|Unreadable(why)| tool_error(why))?;
         let now = ctx.clock.now();
@@ -329,8 +377,10 @@ impl<R: Repo> Agents<R> {
             return Err(refused(stale.refusal(&l.ext.revision)));
         }
         let a = Authorized {
-            fingerprint: fingerprint.into(),
+            fingerprint: fingerprint.to_string(),
             at: now as i64,
+            target_branch: branch.into(),
+            head: head.into(),
         };
         let w = fields(
             id,
@@ -401,12 +451,12 @@ impl<R: Repo> Agents<R> {
         ]))
     }
 
-    /// RG-ST44-3.6: a deposit of an authorize gesture whose head moved since the stored
-    /// revision is sealed again; `None` means ST-33's replay applies.
+    /// RG-ST44-3.6: a deposit of an authorize gesture marked stale, or whose head or origin
+    /// moved since the stored ones, is sealed again; `None` means ST-33's replay applies.
     pub(super) async fn redeposit<S: Store>(
         &self,
         ctx: &Context<'_, S>,
-        d: &Deposit,
+        (d, verified): (&Deposit, bool),
         g: &Gesture,
         item: &Item,
         unblocks: &[String],
@@ -421,7 +471,11 @@ impl<R: Repo> Agents<R> {
         };
         let ext = Extension::read(|k| st.text(k));
         match self.repo.head(&g.copy).await {
-            Ok(h) if h == ext.revision => return Ok(None),
+            Ok(h)
+                if h == ext.revision && ext.stale.is_none() && g.origin.holds(&ext.fingerprint) =>
+            {
+                return Ok(None);
+            }
             Err(e @ (PortError::Unreachable | PortError::Failed(_))) => {
                 return Err(tool_error(format!("{e:?}")));
             }
@@ -454,6 +508,14 @@ impl<R: Repo> Agents<R> {
         let mut own_fields = vec![
             ("revision", sealed.revision.clone()),
             ("fingerprint", sealed.fingerprint.clone()),
+            ("repo", sealed.repo.clone()),
+            ("copy", sealed.copy.clone()),
+            // the copy, tool and session are one identity (ST-44): it passes to this depositor
+            (
+                "session",
+                ctx.principal.session().unwrap_or_default().into(),
+            ),
+            ("verified", if verified { "1" } else { "0" }.into()),
             ("authorized", String::new()),
             ("stale", String::new()),
         ];
@@ -724,7 +786,8 @@ mod tests {
                     None => anvil_core::Principal::Pilot,
                 },
             };
-            let agents = Agents::new(repo, SimForge::default());
+            let data = self.path.parent().unwrap().into();
+            let agents = Agents::new(repo, SimForge::default()).with_data(data);
             let run: LocalBoxFuture<'_, _> = agents.execute(name, args, &ctx);
             block_on(run).expect("ready")
         }
@@ -1000,7 +1063,8 @@ mod tests {
                     principal: anvil_core::Principal::Pilot,
                 };
                 let args = input(&[("id", &id), ("fingerprint", &fp)], &[]);
-                let agents = Agents::new(sim("h1", true), SimForge::default());
+                let agents = Agents::new(sim("h1", true), SimForge::default())
+                    .with_data(path.parent().unwrap().into());
                 block_on(agents.execute(GRANT, args, &ctx)).unwrap().is_ok()
             })
         };
@@ -1462,6 +1526,8 @@ mod tests {
             &Authorized {
                 fingerprint: fp,
                 at: 9,
+                target_branch: String::new(),
+                head: String::new(),
             }
             .encode(),
         );

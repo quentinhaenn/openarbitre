@@ -14,7 +14,7 @@ import type { Window } from '../excerpt.ts'
 import type { Comparison, Report } from '../renderDecision.ts'
 import excerpts from './excerpts-f476.json'
 
-export type Fixture = { id: string; file: string; label: string; report: Report; comparison?: Comparison; windows: Window[]; /** Set when read live through diff.report (ST-220 wiring). */ live?: { locator: string } }
+export type Fixture = { id: string; file: string; label: string; report: Report; comparison?: Comparison; windows: Window[]; /** Set when read live through diff.report (ST-220 wiring). */ live?: { locator: string; /** The target branch the list gave when it was read. */ base?: string; /** The id `diff.report` gave. */ report?: string } }
 const w476 = excerpts.windows as unknown as Window[]
 const fx = (id: string, file: string, label: string, report: unknown, comparison?: unknown, windows: Window[] = []): Fixture => ({ id, file, label, report: report as Report, comparison: comparison as Comparison | undefined, windows })
 

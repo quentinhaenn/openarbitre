@@ -9,6 +9,8 @@ pub enum Refusal {
         merged: bool,
     },
     HeadMoved,
+    /// The branch it now merges into.
+    TargetMoved(String),
     Draft,
     Conflict,
     MergeabilityUnknown,
@@ -30,6 +32,7 @@ impl Refusal {
         match self {
             Refusal::NotOpen { .. } => "pr_not_open",
             Refusal::HeadMoved => "pr_head_moved",
+            Refusal::TargetMoved(_) => "pr_target_moved",
             Refusal::Draft => "pr_draft",
             Refusal::Conflict => "pr_conflict",
             Refusal::MergeabilityUnknown => "pr_mergeability_unknown",
@@ -49,9 +52,16 @@ impl Refusal {
             Refusal::NotOpen { merged: true } => "the pull request is already merged",
             Refusal::NotOpen { merged: false } => "the pull request is closed",
             Refusal::HeadMoved => "the pull request changed since it was shown",
+            Refusal::TargetMoved(branch) => {
+                return format!(
+                    "the pull request now merges into {branch}, not into the branch it was shown with"
+                );
+            }
             Refusal::Draft => "the pull request is a draft",
             Refusal::Conflict => "the pull request has a merge conflict",
-            Refusal::MergeabilityUnknown => "GitHub has not computed mergeability yet; ask again",
+            Refusal::MergeabilityUnknown => {
+                "GitHub has not computed mergeability yet; try again in a moment"
+            }
             Refusal::ChecksFailed => "checks are failing",
             Refusal::ChecksPending => "checks are still running",
             Refusal::ChecksMissing => "the pull request has no checks",
@@ -89,20 +99,50 @@ pub enum Checked {
 /// Why an open pull request cannot be merged now, `None` when it can: the first of draft,
 /// conflict, mergeability unknown, checks failing, running, none, behind, blocked.
 pub fn blocker(pr: &Pr) -> Option<Refusal> {
+    state_blocker(pr)
+        .or_else(|| checks_blocker(pr))
+        .or_else(|| rules_blocker(pr))
+}
+
+/// `blocker` for an authorized merge: open first, no checks rows, "unstable" passes (ST-208 N-a).
+pub fn held_back(pr: &Pr) -> Option<Refusal> {
+    not_open(pr)
+        .or_else(|| state_blocker(pr))
+        .or_else(|| match pr.merge_state.as_str() {
+            "unstable" => None,
+            _ => rules_blocker(pr),
+        })
+}
+
+fn not_open(pr: &Pr) -> Option<Refusal> {
+    match pr.state {
+        PrState::Merged => Some(Refusal::NotOpen { merged: true }),
+        PrState::Closed => Some(Refusal::NotOpen { merged: false }),
+        PrState::Open => None,
+    }
+}
+
+fn state_blocker(pr: &Pr) -> Option<Refusal> {
     if pr.draft {
         return Some(Refusal::Draft);
     }
     match pr.mergeable {
-        Mergeable::Conflicting => return Some(Refusal::Conflict),
-        Mergeable::Unknown => return Some(Refusal::MergeabilityUnknown),
-        Mergeable::Mergeable => {}
+        Mergeable::Conflicting => Some(Refusal::Conflict),
+        Mergeable::Unknown => Some(Refusal::MergeabilityUnknown),
+        Mergeable::Mergeable => None,
     }
+}
+
+fn checks_blocker(pr: &Pr) -> Option<Refusal> {
     match pr.checks {
-        CheckState::Failure => return Some(Refusal::ChecksFailed),
-        CheckState::Pending => return Some(Refusal::ChecksPending),
-        CheckState::None => return Some(Refusal::ChecksMissing),
-        CheckState::Success => {}
+        CheckState::Failure => Some(Refusal::ChecksFailed),
+        CheckState::Pending => Some(Refusal::ChecksPending),
+        CheckState::None => Some(Refusal::ChecksMissing),
+        CheckState::Success => None,
     }
+}
+
+fn rules_blocker(pr: &Pr) -> Option<Refusal> {
     match pr.merge_state.as_str() {
         "clean" => None,
         "behind" => Some(Refusal::Behind),
@@ -110,12 +150,13 @@ pub fn blocker(pr: &Pr) -> Option<Refusal> {
     }
 }
 
-/// `Ok` iff `pr` is open, still at `head`, has no blocker, and the decision `verdict` is not a
-/// fail (`None` = no summary exists yet: allowed, reported as `NotAvailable`). A fail or an
+/// `Ok` iff `pr` is open, still at `head` and into `base`, has no blocker, and the decision
+/// `verdict` is not a fail (`None` = no summary exists yet: allowed, reported as `NotAvailable`). A fail or an
 /// unreadable summary passes only with a valid `override_reason`; nothing else is derogable.
 pub fn decide(
     pr: &Pr,
     head: &str,
+    base: &str,
     verdict: Option<&Verdict>,
     override_reason: Option<&str>,
 ) -> Result<Checked, Refusal> {
@@ -123,13 +164,14 @@ pub fn decide(
     if reason.is_some_and(|r| !reason_ok(r)) {
         return Err(Refusal::OverrideReasonInvalid);
     }
-    match pr.state {
-        PrState::Open => {}
-        PrState::Merged => return Err(Refusal::NotOpen { merged: true }),
-        PrState::Closed => return Err(Refusal::NotOpen { merged: false }),
+    if let Some(r) = not_open(pr) {
+        return Err(r);
     }
     if pr.head != head {
         return Err(Refusal::HeadMoved);
+    }
+    if pr.base != base {
+        return Err(Refusal::TargetMoved(pr.base.clone()));
     }
     if let Some(r) = blocker(pr) {
         return Err(r);
@@ -189,11 +231,14 @@ fn segment_ok(s: &str) -> bool {
 }
 
 /// `owner/repo#n` as `(owner, repo, n)`: segments of `[A-Za-z0-9._-]` (not `.`/`..`), `n` digits
-/// without a leading zero.
+/// without a leading zero, within `u64` (as `anvil_sources::forge::pr_locator`).
 pub fn parse_locator(s: &str) -> Option<(&str, &str, &str)> {
     let (repo, n) = s.split_once('#')?;
     let (o, r) = repo.split_once('/')?;
-    let n_ok = !n.is_empty() && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit());
+    let n_ok = !n.is_empty()
+        && !n.starts_with('0')
+        && n.bytes().all(|b| b.is_ascii_digit())
+        && n.parse::<u64>().is_ok();
     (segment_ok(o) && segment_ok(r) && n_ok).then_some((o, r, n))
 }
 

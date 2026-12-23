@@ -110,7 +110,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let row = vec![
         word("story", "Story name.", true),
         word("kind", "Kind of code: full, std, gen or empty.", true),
-        word("title", "`feature` of a hand-run story, else empty.", true),
+        word(
+            "title",
+            "`feature` of a hand-run story; first heading of the latest sheet of a store one.",
+            true,
+        ),
         word("repo", "Repository path of the story.", true),
         prop("plan", "Plan summary.", true, Schema::Object(plan)),
         word("source", "store or repo.", true),
@@ -598,7 +602,40 @@ async fn store_work<S: Store>(
                 .map_or("", |(_, k)| k);
         }
     }
+    // RG-197-8: the title is the first heading of the latest `sheet` revision
+    let mut sheets = HashMap::new();
+    for rec in scope::rows(view, projects, who, super::docs::DOC_CAT).await? {
+        let text = |k| rec.state.text(k).unwrap_or_default();
+        if text("kind") != "sheet" {
+            continue;
+        }
+        let n = text("n").parse::<u32>().unwrap_or(0);
+        let latest = sheets
+            .entry((rec.project.clone(), text("story")))
+            .or_insert((n, String::new()));
+        if n >= latest.0 {
+            *latest = (n, heading(&text("text")));
+        }
+    }
+    for (key, (_, title)) in sheets {
+        if let Some(p) = work.entry(key).or_insert_with(|| Some(Parsed::default())) {
+            p.title = title;
+        }
+    }
     Ok(work)
+}
+
+/// The text of the first `# ` heading outside a fenced code block, else empty.
+fn heading(text: &str) -> String {
+    let mut fence = false;
+    for line in text.lines() {
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fence = !fence;
+        } else if let (false, Some(h)) = (fence, line.strip_prefix("# ")) {
+            return h.trim().chars().take(NOTE_MAX).collect();
+        }
+    }
+    String::new()
 }
 
 /// A store phase is `validated` only when its history says the pilot did it (ST-233 R-7).

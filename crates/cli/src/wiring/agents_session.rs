@@ -89,6 +89,11 @@ fn list_rows() -> Vec<Property> {
         "base",
     ];
     let mut rows: Vec<Property> = info.map(|n| word(n, "Session fact.", true)).into();
+    rows.push(word(
+        "project",
+        "Project the session was started for, empty when it has none.",
+        true,
+    ));
     rows.push(prop(
         "watched",
         "Rules that can only be reported, with the reason.",
@@ -448,7 +453,7 @@ impl Rec {
     }
 }
 
-/// Records of `chantier` in `repo`'s scope that count toward the cap: `counts_toward_cap`
+/// Records of the work item `chantier` of `repo` that count toward the cap: `counts_toward_cap`
 /// of `Rec::lifecycle`, released ones apart (RG-216-1). `reserve` counts through it.
 pub(super) fn cap_count(
     all: &[Rec],
@@ -456,8 +461,9 @@ pub(super) fn cap_count(
     chantier: &str,
     repo: &str,
 ) -> usize {
+    let key = super::chantier::key_of(reg, repo, chantier);
     all.iter()
-        .filter(|r| r.chantier == chantier && scope::same_scope(reg, &r.repo, repo))
+        .filter(|r| scope::works_for(reg, r, &key, repo))
         .filter(|r| r.lifecycle().counts_toward_cap())
         .count()
 }
@@ -824,12 +830,17 @@ pub(super) fn write_read_at(data: &Path, ms: u64) -> std::io::Result<()> {
 /// Exclusive lock from the live count to the insert (RG-ST38a-1.1 step 3); ST-39 also holds it
 /// around every write of a work item record (RG-ST39-1.11). Not re-entrant: take it once.
 pub(super) fn lock(data: &Path) -> Result<File, ActionError> {
+    lock_named(data, "sessions.lock")
+}
+
+/// An exclusive lock on `<data>/<name>`, held until the file is dropped.
+pub(super) fn lock_named(data: &Path, name: &str) -> Result<File, ActionError> {
     let io = |e: std::io::Error| ActionError::tool_error("session_lock_failed", e.to_string());
     std::fs::create_dir_all(data).map_err(io)?;
     let f = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(data.join("sessions.lock"))
+        .open(data.join(name))
         .map_err(io)?;
     f.lock().map_err(io)?;
     Ok(f)
@@ -952,8 +963,13 @@ fn tool_ref_error(e: LaunchError) -> ActionError {
     }
 }
 
-/// Ids of the epic stories `chantier` comes after, in epic order (ids outside the epic are ignored).
-fn deps_of(listed: &Value, chantier: &str) -> Vec<String> {
+/// The stories `chantier` comes after in the epics `mine` holds (`project`, `repo`), in epic
+/// order, each with the `(project, repo)` that declares it: `mine` first, else another project.
+fn deps_of(
+    listed: &Value,
+    chantier: &str,
+    mine: impl Fn(&str, &str) -> bool,
+) -> Vec<(String, String, String)> {
     let field = |v: &Value, k: &str| match v {
         Value::Object(o) => o.get(k).cloned(),
         _ => None,
@@ -962,27 +978,35 @@ fn deps_of(listed: &Value, chantier: &str) -> Vec<String> {
         Some(Value::List(l)) => l,
         _ => Vec::new(),
     };
-    let id = |s: &Value| match field(s, "id") {
-        Some(Value::Str(i)) => i,
+    let text = |v: &Value, k: &str| match field(v, k) {
+        Some(Value::Str(t)) => t,
         _ => String::new(),
     };
-    let stories: Vec<Value> = list(field(listed, "epics"))
-        .iter()
-        .flat_map(|e| list(field(e, "stories")))
-        .collect();
+    // (own epic, story, project, repo)
+    let mut stories: Vec<(bool, Value, String, String)> = Vec::new();
+    for e in list(field(listed, "epics")) {
+        let (project, repo) = (text(&e, "project"), text(&e, "repo"));
+        let own = mine(&project, &repo);
+        let of = |s| (own, s, project.clone(), repo.clone());
+        stories.extend(list(field(&e, "stories")).into_iter().map(of));
+    }
     let after: Vec<String> = stories
         .iter()
-        .filter(|s| id(s).eq_ignore_ascii_case(chantier))
-        .flat_map(|s| list(field(s, "after")))
+        .filter(|(own, s, ..)| *own && text(s, "id").eq_ignore_ascii_case(chantier))
+        .flat_map(|(_, s, ..)| list(field(s, "after")))
         .filter_map(|d| match d {
-            Value::Str(d) => Some(d),
+            Value::Str(d) => Some(d.to_lowercase()),
             _ => None,
         })
         .collect();
-    let mut deps: Vec<String> = Vec::new();
-    for d in stories.iter().map(id) {
-        if after.iter().any(|a| a.eq_ignore_ascii_case(&d)) && !deps.contains(&d) {
-            deps.push(d);
+    let named = |s: &Value| text(s, "id").to_lowercase();
+    let owned = |id: &str| stories.iter().any(|(own, s, ..)| *own && named(s) == id);
+    let mut deps = Vec::new();
+    for (own, s, project, repo) in &stories {
+        let id = named(s);
+        let dep = (id.clone(), project.clone(), repo.clone());
+        if after.contains(&id) && (*own || !owned(&id)) && !deps.contains(&dep) {
+            deps.push(dep);
         }
     }
     deps
@@ -1027,11 +1051,26 @@ impl<R: anvil_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
         ask: &Start,
     ) -> Result<(), ActionError> {
-        let listed = super::epic::epic_list("", "", ctx).await?;
         let reg = scope::Registry(ctx.projects);
-        for dep in deps_of(&listed, &ask.chantier) {
-            let name = dep.to_lowercase();
-            let st = super::chantier::load_of(&ctx.store, &reg, &ask.repo, &name).await?;
+        let home = scope::ProjectOf::of_repo(&reg, &ask.repo);
+        // whoever asks: the waits of the project the launch lands in, on any project's stories
+        let who = scope::Scope::Pilot;
+        let listed = super::epic::epics_in(who, "", "", ctx).await?;
+        let mine = |project: &str, repo: &str| match project {
+            "" => scope::same_scope(&reg, repo, &ask.repo),
+            p => home.as_deref() == Some(p),
+        };
+        for (name, project, repo) in deps_of(&listed, &ask.chantier, mine) {
+            let st = match project.as_str() {
+                "" => super::chantier::load_of(&ctx.store, &reg, &repo, &name).await?,
+                p if home.as_deref() == Some(p) => {
+                    super::chantier::load_of(&ctx.store, &reg, &ask.repo, &name).await?
+                }
+                p => {
+                    let key = anvil_agents::key::scoped(p, &name);
+                    super::chantier::load(&ctx.store, &key).await?
+                }
+            };
             let cause = match anvil_agents::reconcile::prerequisite(st.as_ref().map(|s| &s.rec)) {
                 Prereq::Finished => continue,
                 Prereq::Open => ("prerequisite_open", "open"),
@@ -1211,6 +1250,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             let sheet = sheet.as_deref();
             ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store);
         }
+        ask.prompt += &self
+            .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id)
+            .await?;
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
         let spec = match self
@@ -1605,14 +1647,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         let now = ctx.clock.now();
         let ask_of = asks(&super::waiting(&ctx.store).await?);
         let listed = recs_now(&ctx.store, &data, now).await?;
-        let returned = returned_ids(&ctx.store, &listed).await?;
         let all: Vec<&Rec> = listed.iter().map(|(r, _)| r).collect();
         let (reg, observed) = (scope::Registry(ctx.projects), read_at(&data));
+        let returned = returned_ids(&ctx.store, &reg, &listed).await?;
         let since = observed_since(all.iter().copied(), observed, now);
         // the work item of each row, read once per (item, project)
         let mut items = BTreeMap::new();
         for r in &all {
-            let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
+            let project = scope::session_project(&reg, r).unwrap_or_default();
             let key = (r.chantier.clone(), project);
             if let std::collections::btree_map::Entry::Vacant(v) = items.entry(key) {
                 // a read: legacy, unresolved or no project is no work item, nothing is adopted
@@ -1655,9 +1697,11 @@ impl<R: anvil_core::Repo> Agents<R> {
                 alert_word(state)
             };
             let text = |v: &str| Value::Str(v.into());
+            let project = scope::session_project(&reg, r).unwrap_or_default();
             let mut row = vec![
                 ("id", text(&r.id)),
                 ("chantier", text(&r.chantier)),
+                ("project", text(&project)),
                 ("role", text(&r.role)),
                 ("model_assigned", text(&assigned_text(r))),
                 ("model_effective", text(effective_text(r))),
@@ -1698,13 +1742,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             let life = r.lifecycle();
             let unavailable = life == Lifecycle::Running && since.is_some();
-            let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
             let item = items[&(r.chantier.clone(), project)].as_ref();
             let held = super::chantier::held_recs(
                 &all.iter()
                     .copied()
-                    .filter(|x| x.chantier == r.chantier && !x.released)
-                    .filter(|x| scope::same_scope(&reg, &x.repo, &r.repo))
+                    .filter(|x| !x.released && scope::same_item(&reg, x, r))
                     .collect::<Vec<_>>(),
             );
             let resume = anvil_agents::reconcile::resume_guard(item, &held);
@@ -1812,9 +1854,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let not_live = || refuse("session_not_live", format!("{id} is not a live session"));
         let rec = all.iter().find(|r| r.id == id).ok_or_else(not_live)?;
         let reg = scope::Registry(ctx.projects);
-        let other =
-            |b: &Rec| b.chantier != rec.chantier || !scope::same_scope(&reg, &b.repo, &rec.repo);
-        if by.as_ref().is_some_and(other) {
+        if by.as_ref().is_some_and(|b| !scope::same_item(&reg, b, rec)) {
             return Err(refuse(
                 "stop_not_allowed",
                 "a session stops only its own chantier's sessions",
@@ -2074,26 +2114,33 @@ struct Reserved {
 /// a gesture they deposited, a report (ST-194 T-2).
 async fn returned_ids<S: Store>(
     view: &ModuleStore<'_, S>,
+    reg: &scope::Registry<'_>,
     sessions: &[(Rec, State)],
 ) -> Result<std::collections::BTreeSet<String>, ActionError> {
     let mut out = std::collections::BTreeSet::new();
     let mut reported = std::collections::BTreeSet::new();
     for (_, st) in view.records("gesture").await.map_err(map_store)? {
         let session = st.text("session").unwrap_or_default();
+        if st.text("form").as_deref() == Some("point") {
+            // the project of the reporting session; a pilot's point (no session) names the item alone
+            let by = sessions.iter().find(|(r, _)| r.id == session);
+            let project = by.and_then(|(r, _)| scope::session_project(reg, r));
+            if session.is_empty() || project.is_some() {
+                reported.insert((project, st.text("chantier").unwrap_or_default()));
+            }
+        }
         if !session.is_empty() {
             out.insert(session);
         }
-        if st.text("form").as_deref() == Some("point") {
-            reported.insert(st.text("chantier").unwrap_or_default());
-        }
     }
     for (r, _) in sessions {
-        // ponytail: report points carry no session; per-session attribution needs a field (ST-194)
-        if reported.contains(&r.chantier) {
+        // ponytail: a pilot's point (no session) still matches every homonym (ST-194)
+        let mine = (scope::session_project(reg, r), r.chantier.clone());
+        if reported.contains(&(None, r.chantier.clone())) || reported.contains(&mine) {
             out.insert(r.id.clone());
             continue;
         }
-        let Some(work) = super::chantier::load(view, &r.chantier).await? else {
+        let Some(work) = scope::session_item(view, reg, r).await? else {
             continue;
         };
         if work

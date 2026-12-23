@@ -70,7 +70,7 @@ fn log_of(p: &std::path::Path) -> String {
 #[test]
 fn the_merge_call_is_a_merge_commit_bound_to_the_head_with_an_explicit_message() {
     // INV-ST53-8, row 24
-    let a = merge_argv("acme/app#7", HEAD, "Fix login", "").unwrap();
+    let a = merge_argv("acme/app#7", HEAD, Some(("Fix login", ""))).unwrap();
     assert_eq!(
         a,
         [
@@ -90,10 +90,34 @@ fn the_merge_call_is_a_merge_commit_bound_to_the_head_with_an_explicit_message()
     );
 }
 
+// CTDD: ST-208 N-a: the merge of a gesture says its method and its head, nothing else
+#[test]
+fn a_merge_without_words_leaves_the_message_to_github() {
+    let a = merge_argv("acme/app#7", HEAD, None).unwrap();
+    let sha = format!("sha={HEAD}");
+    let want = [
+        "api",
+        "-X",
+        "PUT",
+        "repos/acme/app/pulls/7/merge",
+        "-f",
+        "merge_method=merge",
+        "-f",
+        &sha,
+    ];
+    assert_eq!(a, want);
+    assert!(merge_argv("acme/app#7", "", None).is_err());
+}
+
 #[test]
 fn free_text_is_only_ever_a_raw_field_never_a_file_reference() {
     // INV-ST53-5, row 23: `-F` would read `@/etc/hosts` into the commit message.
-    let a = merge_argv("acme/app#7", HEAD, "@/etc/hosts", "@/etc/hosts\n-F x=@y").unwrap();
+    let a = merge_argv(
+        "acme/app#7",
+        HEAD,
+        Some(("@/etc/hosts", "@/etc/hosts\n-F x=@y")),
+    )
+    .unwrap();
     assert!(!a.iter().any(|x| x == "-F" || x.starts_with("-F")), "{a:?}");
     let at = a
         .iter()
@@ -114,11 +138,11 @@ fn free_text_is_only_ever_a_raw_field_never_a_file_reference() {
 fn a_bad_locator_head_or_login_never_reaches_a_process() {
     // row 26
     for bad in ["../x#1", "a/b#01", "a/b#1\"){x}", "a b/c#1", "a/b"] {
-        assert!(merge_argv(bad, HEAD, "t", "").is_err(), "{bad}");
+        assert!(merge_argv(bad, HEAD, Some(("t", ""))).is_err(), "{bad}");
         assert!(get_argv(bad).is_err(), "{bad}");
     }
-    assert!(merge_argv("a/b#1", "abc", "t", "").is_err());
-    assert!(merge_argv("a/b#1", &HEAD.to_uppercase(), "t", "").is_err());
+    assert!(merge_argv("a/b#1", "abc", Some(("t", ""))).is_err());
+    assert!(merge_argv("a/b#1", &HEAD.to_uppercase(), Some(("t", ""))).is_err());
     assert!(token_argv("--user").is_err());
     assert!(token_argv("-x").is_err());
     assert_eq!(

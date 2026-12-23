@@ -3,6 +3,7 @@
 
 use anvil_core::{Recipient, StoredStatus, Value, decode};
 
+use crate::gesture::WorkItem;
 use crate::key::{canonical, strip_control, text};
 use crate::pilot::{
     CopyState, Extension, Facts, Malformed, Stale, Unreadable, grant_copy, int_of, object,
@@ -171,34 +172,72 @@ pub fn settle(res: Res, critical: bool) -> Settlement {
     }
 }
 
-/// Who asks for a run.
-#[derive(Debug, Clone, Copy)]
+/// Who asks for a run. `item`: the key of the work item it proves or designates, empty when none.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Caller<'a> {
     pub pilot: bool,
     pub session: &'a str,
-    pub chantier: &'a str,
+    pub item: &'a str,
 }
 
-/// RG-ST37-1.2: the pilot, the depositing session, or the declared chantier; a gesture with no
-/// chantier (unverified depositor) answers any caller citing it.
-pub fn allowed(c: &Caller, g_session: &str, g_chantier: &str) -> bool {
-    let (gs, gc) = (strip_control(g_session), strip_control(g_chantier));
-    let (cs, cc) = (strip_control(c.session), strip_control(c.chantier));
-    c.pilot || gc.is_empty() || (!cs.is_empty() && cs == gs) || (!cc.is_empty() && cc == gc)
+/// RG-ST37-1.2: the pilot, the depositing session, or a caller of the gesture's work item, by
+/// key; a gesture of no work item answers any caller that designates none, one whose work item
+/// is unresolved answers the pilot alone. Names are never compared. It only says who may ask:
+/// the go is `taker_rule`, `bound` and `Origin::holds`.
+pub fn allowed(c: &Caller, g_session: &str, g_item: &WorkItem) -> Result<(), Refusal> {
+    let (cs, gs) = (strip_control(c.session), strip_control(g_session));
+    let depositor = !cs.is_empty() && cs == gs;
+    match g_item {
+        _ if c.pilot => Ok(()),
+        WorkItem::Unresolved => denied(
+            IDENTITY_UNRESOLVED,
+            "chantier",
+            "no project can be found for the gesture's work item: only the pilot may run it",
+        ),
+        _ if depositor => Ok(()),
+        WorkItem::None if c.item.is_empty() => Ok(()),
+        WorkItem::Key(k) if k == c.item => Ok(()),
+        _ => denied(NOT_YOURS, "gesture", "not your gesture"),
+    }
 }
 
 fn denied<T>(id: &'static str, field: &str, why: &str) -> Result<T, Refusal> {
     Err(Refusal::new(id, field, why))
 }
 
-/// The authorized fingerprint names this command and directory (INV-ST37-2): its first and
-/// seventh elements, as ST-33 seals them.
-pub fn bound(fingerprint: &str, command: &str, rel_dir: &str) -> bool {
+/// What a run executes, as the gesture stores it.
+#[derive(Debug, Clone, Copy)]
+pub struct Order<'a> {
+    pub command: &'a str,
+    pub scope: &'a str,
+    pub target: &'a str,
+    pub repo: &'a str,
+    pub copy: &'a str,
+    pub revision: &'a str,
+    pub rel_dir: &'a str,
+    /// The first object of a merge, as stored: the pull request. Not looked at otherwise.
+    pub object: &'a str,
+}
+
+/// The authorized fingerprint seals this very order (INV-ST37-2), in the order of
+/// `Gesture::seal`.
+pub fn bound(fingerprint: &str, o: &Order) -> bool {
     let Some(Value::List(l)) = decode(fingerprint) else {
         return false;
     };
-    let is = |i: usize, want: &str| matches!(l.get(i), Some(Value::Str(s)) if s == want);
-    is(0, command) && is(6, rel_dir)
+    let is = |(i, want): (usize, &str)| matches!(l.get(i), Some(Value::Str(s)) if s == want);
+    [
+        (0, o.command),
+        (1, o.scope),
+        (2, o.target),
+        (3, o.repo),
+        (4, o.copy),
+        (5, o.revision),
+        (6, o.rel_dir),
+    ]
+    .into_iter()
+    .all(is)
+        && (o.scope != "merge" || is((9, o.object)))
 }
 
 /// The taker rule of ST-44, with the reason named; also the recheck of step 7.
@@ -251,10 +290,8 @@ pub fn outcome_guard(ext: &Extension) -> Result<(), Refusal> {
 
 /// Steps 3 to 5 of RG-ST37-1.1 plus ST-72's 4b, the first refusal wins (`who` is `allowed(..)` already
 /// evaluated by the wiring).
-pub fn take_checks(f: &Facts, who: bool) -> Result<(), Refusal> {
-    if !who {
-        return denied(NOT_YOURS, "gesture", "not your gesture");
-    }
+pub fn take_checks(f: &Facts, who: Result<(), Refusal>) -> Result<(), Refusal> {
+    who?;
     taker_rule(f)?;
     outcome_guard(f.ext)?;
     if !f.playable {

@@ -1,9 +1,8 @@
 // ST-214 [J]. Run after the UI build: a lost, unreadable or missing answer, against a stubbed service. No engine, no network.
 // Rules: .ctdd/stories/ST-214/02_specs.md.
-import { cleanup, connect, findChrome, launchChrome, openPage, pollUntil } from './check.mjs'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { cleanup, connect, findChrome, launchChrome, openPage, pollUntil, shots } from './check.mjs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -26,9 +25,11 @@ const gesture = (id, more = {}) => ({ id, form: 'by_hand', state: 'waiting', pla
 const session = (id, role) => ({ id, role, state: 'active', tool: 'claude', branch: 'work', copy: '/w/x', other_actions: [{ action: 'stop', label: 'Stop session', enabled: true, expects: { action: 'agents.session.stop', input: { id } } }] })
 const friction = (id, text, more = {}) => ({ id, text, at: 1, status: 'new', kind: 'friction', ...more })
 
+/** Which reads get no answer. */
+const [NONE, ALL] = [() => false, () => true]
 /** What the stub serves; each step starts from `fresh()`. */
 const fresh = () => ({
-  sent: [], plan: {}, held: [], applyLost: true, mute: false, dropReads: false, muteAfterWrite: false, dropAfterWrite: false,
+  sent: [], plan: {}, held: [], applyLost: true, mute: NONE, dropReads: false, muteAfterWrite: null, dropAfterWrite: false,
   open: false, sandbox: true, minutes: 15, authenticators: [], diff: true,
   cards: {
     G1: gesture('G1'),
@@ -52,7 +53,7 @@ let S = fresh()
 const ACTIONS = [
   'agents.gesture.list', 'agents.gesture.show', 'agents.gesture.grant', 'agents.gesture.done', 'agents.gesture.send-back', 'agents.gesture.defer', 'agents.gesture.tick', 'agents.gesture.sub-add',
   'agents.session.list', 'agents.session.stop', 'agents.session.launch', 'agents.session.send', 'agents.exec.recover', 'anvil.source.refresh',
-  'agents.orchestrator.list', 'agents.orchestrator.thread', 'agents.progress.list', 'agents.chantier.list', 'agents.chantier.decide', 'agents.chantier.reopen',
+  'agents.orchestrator.list', 'agents.orchestrator.thread', 'agents.progress.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents', 'agents.chantier.decide', 'agents.chantier.reopen',
   'agents.setup.show', 'agents.setup.start', 'agents.setup.mark', 'agents.trust.set', 'agents.story.draft', 'anvil.kg.question.list', 'anvil.kg.question.show', 'anvil.kg.question.answer', 'agents.roadmap.left', 'agents.roadmap.dates.set',
   'anvil.module.list', 'anvil.module.switch', 'anvil.settings.set', 'anvil.project.list', 'anvil.memory.project.list', 'anvil.kg.search', 'anvil.kg.read', 'anvil.kg.node.add',
   'inbox.list', 'inbox.add', 'inbox.triage', 'inbox.edit', 'inbox.propose', 'inbox.accept', 'inbox.dismiss',
@@ -60,12 +61,11 @@ const ACTIONS = [
   'prs.list', 'prs.account.list', 'prs.version', 'prs.merge', 'diff.summary', 'diff.summarize',
 ]
 
-/** The `pilot_only` ones, as the server declares them. Like the server, the stub refuses an action sent by the other route. */
-const RESERVED = new Set([
-  'agents.gesture.grant', 'agents.gesture.done', 'agents.gesture.send-back', 'agents.gesture.defer', 'agents.gesture.tick', 'agents.gesture.sub-add',
-  'agents.session.send', 'agents.orchestrator.thread', 'agents.chantier.decide', 'agents.chantier.reopen', 'agents.setup.start', 'agents.setup.mark', 'agents.trust.set', 'agents.story.draft',
-  'agents.roadmap.dates.set', 'anvil.kg.question.answer', 'anvil.module.switch', 'anvil.settings.set', 'inbox.triage', 'inbox.edit', 'inbox.accept', 'inbox.dismiss', 'prs.merge',
-])
+/** The digest of the hand-over that waits. */
+const HANDED = 'ab'.repeat(32)
+/** The `pilot_only` ones, as `crates/cli/tests/pilot.rs` checks them on the server. Like the server, the stub refuses an action sent by the other route. */
+const DECLARED = new URL('../../../cli/tests/pilot_only/', import.meta.url)
+const RESERVED = new Set(readdirSync(DECLARED).flatMap((f) => readFileSync(new URL(f, DECLARED), 'utf8').split('\n')))
 
 const READS = {
   actions: () => ({ actions: ACTIONS.map((name) => ({ name, pilot_only: RESERVED.has(name), inputs: name === 'plan.add' ? ['project'] : [] })) }),
@@ -78,6 +78,8 @@ const READS = {
   'agents.orchestrator.thread': () => ({ messages: [] }),
   'agents.progress.list': () => ({ stories: [{ story: 'ST-900', title: 'A story', source: 'store', repo: '/r/p', waiting: S.waiting, decision: 'd1', kind: 'Normal', steps: [], tasks: [] }] }),
   'agents.chantier.list': () => ({ chantiers: [{ chantier: 'st-900', project: 'p', rev: 3, digest: 'dg', actions: [{ action: 'resume', name: 'agents.chantier.reopen', label: 'Send back', enabled: true, takes_note: true, expects: { chantier: 'st-900', rev: 3 } }] }] }),
+  'agents.chantier.show': () => ({ chantier: 'st-900', project: 'p', current: S.waiting && 'da', end: '', rev: 3, digest: HANDED, phases: S.waiting ? [{ name: 'da', state: 'to_validate' }] : [], history: [], actions: [{ action: 'validate', name: 'agents.chantier.decide', option: 'validate', label: 'Validate', enabled: true, takes_note: false, confirm: false, expects: { chantier: 'st-900', rev: 3, digest: HANDED } }] }),
+  'agents.story.documents': () => ({ found: true, digest: 'd', docs: [{ name: 'da', text: 'An objection', n: 1, at: '' }], phases: [] }),
   'agents.setup.show': () => ({ repos: S.setup }),
   'agents.roadmap.left': () => ({ blocks: [{ repo: '/r/p', stories_left: 1, milestones: [{ milestone: 'M1', stories_left: 1, epics: [] }] }], totals: { stories_left: 1 } }),
   'anvil.project.list': () => ({ projects: [{ name: 'p', environment: 'personal', repos: ['/r/p'] }] }),
@@ -134,7 +136,7 @@ const serve = async () => {
     const body = JSON.parse(raw || url.searchParams.get('input') || '{}')
     S.sent.push({ action, body })
     const read = req.method === 'GET'
-    if (read && S.mute) return void muted.add(res)
+    if (read && S.mute(action)) return void muted.add(res)
     // cut after the headers: with no byte at all, Chrome itself sends the request again (RG-21)
     const cut = () => { res.writeHead(200, { 'Content-Length': 100 }); res.write('{', () => res.destroy()) }
     if (read && S.dropReads) return cut()
@@ -143,7 +145,7 @@ const serve = async () => {
     const planned = S.plan[action]
     const mode = Array.isArray(planned) ? (planned.length > 1 ? planned.shift() : planned[0]) : planned ?? 'ok'
     if (!read && !action.startsWith('presence/')) {
-      if (S.muteAfterWrite) S.mute = true
+      if (S.muteAfterWrite) S.mute = S.muteAfterWrite
       if (S.dropAfterWrite) S.dropReads = true
     }
     const answer = () => {
@@ -248,6 +250,8 @@ const submit = async (selector) => {
 }
 /** Reads left without an answer by an earlier step: each holds one of Chrome's six connections to the stub. */
 const muted = new Set()
+/** The reads that follow an action, and no other: with six reads unanswered, Chrome could not send the next action. */
+const followUp = (own) => (action) => muted.size < 4 && (action === 'actions' || action === 'presence' || action === own)
 const dropMuted = () => { muted.forEach((res) => res.destroy()); muted.clear() }
 /** A fresh page on `hash`, once presence is read: a click before that takes the real Touch ID path. */
 const goto = async (hash) => {
@@ -271,9 +275,9 @@ const CASES = [
     next: async (lost) => { if (lost) await move('#/cockpit?g=G2'); await MARK_DONE() }, held: '#/cockpit?g=G2' },
   { fn: 'setting', hash: '#/settings', action: 'pilot/anvil.settings.set', body: { input: { key: 'anvil.presence_minutes', value: '30' } }, read: 'presence', refused: `Refused: ${NO}`,
     prepare: () => fill(MINUTES, '30'), trigger: saveMinutes, done: () => p.evaluate((s) => document.querySelector(s)?.placeholder === '30', MINUTES) },
-  { fn: 'decide', hash: '#/roadmap?g=ST-900', open: true, action: 'pilot/agents.chantier.decide', body: { input: { chantier: 'ST-900', option: 'validate', cites: [], rev: 3, digest: 'dg' } }, read: 'agents.progress.list', refused: `Refused: ${NO}`,
-    trigger: () => click('Approve: next step'), done: async () => !(await shown()).includes('Plan waiting for your review'),
-    next: async (lost) => (lost ? onInbox() : click('Approve: next step')), nextAction: (lost) => (lost ? 'pilot/inbox.triage' : 'pilot/agents.chantier.decide') },
+  { fn: 'decide', hash: '#/roadmap/p?g=ST-900', open: true, action: 'pilot/agents.chantier.decide', body: { input: { chantier: 'st-900', rev: 3, digest: HANDED, option: 'validate', cites: [], project: 'p' } }, read: 'agents.progress.list', refused: NO,
+    prepare: () => click("Open the devil's advocate"), trigger: () => click('Approve'), done: async () => !(await button('Approve')),
+    next: async (lost) => (lost ? onInbox() : click('Approve')), nextAction: (lost) => (lost ? 'pilot/inbox.triage' : 'pilot/agents.chantier.decide') },
   { fn: 'switchModule', hash: '#/settings?m=diff', action: 'pilot/anvil.module.switch', body: { input: { module: 'diff', enabled: false } }, read: 'anvil.module.list', refused: NO,
     trigger: () => click('Diff module'), done: () => has('[aria-label="Diff module"][aria-checked="false"]') },
   { fn: 'run', hash: '#/inbox', open: true, action: 'pilot/inbox.triage', body: { input: { id: 'f1', to: 'story' } }, read: 'inbox.list', refused: `Refused: ${NO}`,
@@ -549,16 +553,16 @@ const notSentSteps = [
 const waited = async (ms = 120000) => assert.ok((await p.evaluate(() => window.__waits)).includes(ms), `a limit of ${ms} ms was expected to be asked (RG-23)`)
 const shorten = (part) => p.evaluate((part) => { window.__short = { [part]: 600 } }, part)
 const limitSteps = [
-  ...CASES.map((c) => [`${c.fn}: a silent write is unknown after 120 s, and the page is free while the reads hang`, async () => {
+  ...CASES.map((c) => [`${c.fn}: a silent write is unknown after 120 s, and the page is free while the reads that follow hang`, async () => {
     await start(c, 'silent')
     await shorten(c.action)
     await c.trigger()
     await requested(c.action)
-    // from here the reads never answer and keep their real limit: only a page that does not wait for them is free
-    S.muteAfterWrite = true
-    S.mute = true
+    // from here the reads the page would wait for never answer, and keep their real limit: only a page that does not wait for them is free
+    S.muteAfterWrite = S.mute = followUp(c.read)
     await unknownOnce(c.action, c.body)
     await waited()
+    // nothing is released for `decide`: the document read an approval makes again (ST-239 R-4) is never muted
     await c.trigger()
     await requested(c.action, 2)
   }]),
@@ -607,7 +611,7 @@ const limitSteps = [
 /** On a page whose reads of the catalogue are shortened from the load. */
 const silentReadSteps = [
   ['a silent read shows the service as down (RG-23)', async () => {
-    S = { ...fresh(), mute: true }
+    S = { ...fresh(), mute: ALL }
     await p.goto('#/cockpit') // no chip here: presence is never answered
     await until(() => has('[data-offline]'), 'the "Offline" mark was expected')
     await waited()
@@ -668,7 +672,7 @@ const overlapSteps = [
   ['after a success whose re-read hangs, the next action is held at once and accepted within about 6 s (RG-24)', async () => {
     S = { ...fresh(), open: true }
     await goto('#/cockpit?g=G1')
-    S.muteAfterWrite = true
+    S.muteAfterWrite = ALL
     await MARK_DONE()
     await requested('pilot/agents.gesture.done')
     const sentAt = Date.now()
@@ -1011,7 +1015,7 @@ const STEPS = [...functionSteps, ...windowSteps, ...lineSteps, ...notSentSteps, 
 const ONLY = process.env.ANVIL_STEP
 
 const started = {}
-const dir = mkdtempSync(join(tmpdir(), 'anvil-lost-answer-'))
+const dir = shots('lost-answer')
 let failed = 0
 let ran = 0
 try {

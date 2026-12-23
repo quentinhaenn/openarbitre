@@ -25,6 +25,8 @@ pub struct Entry {
     pub review_revision: String,
     /// Same clock as `Lineage::at`.
     pub at: i64,
+    /// Contents of the blocks it was given on (ST-223 RG-26).
+    pub contents: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

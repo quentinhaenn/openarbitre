@@ -1,5 +1,5 @@
 // What a Needs you entry asks: its nature, the question, what acting and waiting do (ST-226). Pure, from served data only. Tested by needs.test.ts.
-import { effectWords, prOf as prOfCard, whereWords, type Card } from './card.ts'
+import { effectWords, goAgain, prOf as prOfCard, whereWords, type Card } from './card.ts'
 import { groupVerbs, wayOf } from './pilotWrites.ts'
 import { stateOf, stepWord, waitingStep } from './progress.ts'
 import { shownOf, type Session } from './model.ts'
@@ -127,14 +127,15 @@ export function cardNeed(c: Card): Need {
   const nature: Nature = c.kind === 'decision' ? 'arbitration' : c.kind === 'by_hand' ? 'by_hand' : c.scope === 'merge' ? 'pr_review' : 'authorization'
   const why = c.status ?? c.why ?? ''
   const fact = c.kind === 'authorize' && c.state === 'waiting' ? [c.title, why].filter(Boolean).join(' · ') : why
-  if (c.state === 'stale') return need(nature, 'This request is out of date. Send it back?', 'Its agent reads that it must ask again.', 'Nothing runs.', fact)
-  if (c.state !== 'waiting') return need(nature, c.title, '', '', fact)
+  const again = goAgain(c)
+  if (c.state === 'stale' && !again) return need(nature, 'This request is out of date. Send it back?', 'Its agent reads that it must ask again.', 'Nothing runs.', fact)
+  if (c.state !== 'waiting' && !again) return need(nature, c.title, '', '', fact)
   if (c.kind === 'decision') return need(nature, c.question || c.title, c.options.length > 0 ? `The agent reads your choice: ${c.options.map((o) => o.label).join(' / ')}.` : 'The agent reads your choice.', 'The question stays open.', fact)
   if (c.kind === 'by_hand') return need(nature, c.title, 'Do it, then mark it done.', 'The request stays open.', fact)
   const pr = prOfCard(c)
-  const where = whereWords(c.scope)
-  const question = c.scope === 'merge' && pr ? `Merge pull request #${pr.n} into main of ${pr.repo}?` : `Allow ${c.command ? `“${c.command}”` : 'this command'}${where ? ` on ${where}` : ''}?`
-  return need(nature, question, effectWords(c.scope) ?? 'The agent runs it.', 'Nothing runs.', fact)
+  const where = whereWords(c.scope, c.targetBranch)
+  const question = c.scope === 'merge' && pr ? `Merge pull request #${pr.n}${c.targetBranch ? ` into ${c.targetBranch}` : ''} of ${pr.repo}?` : `Allow ${c.command ? `“${c.command}”` : 'this command'}${where ? ` on ${where}` : ''}?`
+  return need(nature, question, effectWords(c.scope, c.targetBranch) ?? 'The agent runs it.', 'Nothing runs.', fact)
 }
 
 export const questionNeed = (statement: string): Need => need('arbitration', statement, 'Your answer is kept as a decision.', 'It stays open in Knowledge.')

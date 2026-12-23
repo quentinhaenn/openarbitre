@@ -7,7 +7,7 @@ use std::rc::Rc;
 use anvil_agents::chantier::{Actor, Chantier, Cite, CiteTarget, Entry, Side};
 use sha2::{Digest, Sha256};
 
-use super::super::end::{Closed, close_merged};
+use super::super::end::{Closed, Merged, close_merged};
 use super::tests::{Fx, fx, fx_builtin, one_named, refused, val};
 use super::*;
 use crate::store::block_on;
@@ -251,6 +251,8 @@ fn merged_ready(f: &Fx, c: &str) {
         rec = rec.decide("validate", 1).unwrap().next;
     }
     f.put(c, &rec);
+    let app = f.repo_at("app", "https://github.com/acme/app.git");
+    f.put_field("chantier", c, "repo", &app);
     f.session("s-1", c, "codeur");
     f.put_field("session", "s-1", "branch", &format!("an/{c}/s-1"));
 }
@@ -260,7 +262,14 @@ fn reconciler_end_needs_no_rev() {
     let f = world("bound-reconciler");
     merged_ready(&f, "c");
     let ctx = f.ctx(None);
-    let closed = block_on(close_merged(&ctx, &f.dir, "an/c/s-1")).expect("ready");
+    f.merged_as_validated("c");
+    let merged = Merged {
+        target: "acme/app#7",
+        head_ref: "an/c/s-1",
+        fork: false,
+    };
+    let forge = f.reader();
+    let closed = block_on(close_merged(&ctx, &f.dir, &merged, &forge)).expect("ready");
     assert_eq!(closed, Closed::Ended("c".into()));
     let last = f.get("c").history.last().unwrap().clone();
     assert_eq!(last.kind, "ended");
@@ -1091,7 +1100,8 @@ fn resume_idle_is_keyed_by_the_current_attempt_rg_208_13() {
 
 // ---- `rev` is required on every pilot write (pilot signature, point 1) ----
 
-const PILOT_WRITES: [&str; 6] = [
+const PILOT_WRITES: [&str; 7] = [
+    REBIND,
     DECIDE,
     REOPEN,
     AMEND,

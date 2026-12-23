@@ -1,0 +1,49 @@
+{
+  "feature": "ST-239 — Every phase is approved on the page, after its evidence was shown",
+  "cycle": "light",
+  "current_phase": "6_implementation",
+  "phases": {
+    "1_story": {
+      "status": "validated",
+      "by": "pilot",
+      "file": ".ctdd/stories/ST-239/01_story.md"
+    },
+    "6_implementation": {
+      "status": "in_progress"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "sheet, red tests",
+      "at": "2026-12-22T21:14:09Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "approval.ts, sendVerb",
+      "at": "2026-12-22T22:11:16Z",
+      "started": "2026-12-22T21:14:09Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "Approval.tsx, Story.tsx, links",
+      "at": "2026-12-22T22:11:16Z",
+      "started": "2026-12-22T21:14:09Z"
+    },
+    "T-4": {
+      "status": "in_progress",
+      "note": "real server, Full and Light",
+      "at": "2026-12-22T21:14:09Z",
+      "started": "2026-12-22T21:14:09Z"
+    },
+    "T-5": {
+      "status": "in_progress",
+      "note": "repo.files with since: written, Rust tests not run yet",
+      "at": "2026-12-22T22:11:16Z",
+      "started": "2026-12-22T22:11:16Z"
+    }
+  }
+}

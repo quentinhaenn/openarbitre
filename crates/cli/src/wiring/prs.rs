@@ -136,12 +136,13 @@ fn pr_props() -> Vec<Property> {
             Schema::Boolean,
         ),
         prop("base_oid", "Base branch commit.", true, s()),
+        prop("body_hash", "sha256 of the description.", false, s()),
         prop("group", "Sort group, 1 to 4.", false, int()),
         prop("zone", "full, std, unknown or gen.", false, s()),
         prop("impact", "high, medium, unknown or low.", false, s()),
         prop(
             "decisions",
-            "Decisions of the stored summary.",
+            "Decisions of the stored summary as last computed, by the current analysis; absent otherwise.",
             false,
             int(),
         ),
@@ -152,41 +153,13 @@ fn pr_props() -> Vec<Property> {
     ]
 }
 
-fn decision() -> Vec<Property> {
-    vec![
-        prop(
-            "decision_state",
-            "pass, fail or unreadable; set by the interface's gate, never by the caller.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_rules",
-            "Violated rules, one per line; set by the gate.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_impact",
-            "untouched_callers=<n> tests=<m>; set by the gate, never by the caller.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_warning",
-            "Set by the gate when decisions could not be extracted; never by the caller.",
-            false,
-            string(None),
-        ),
-    ]
-}
-
 fn merge_input() -> Vec<Property> {
     let s = || string(None);
     vec![
         environment(),
         prop("locator", "owner/repo#n.", true, s()),
         prop("head", "Head commit the pilot saw.", true, s()),
+        prop("base", "Branch the pilot saw it merge into.", true, s()),
         prop("title", "Merge commit title.", true, s()),
         prop("message", "Merge commit message; may be empty.", true, s()),
         prop(
@@ -195,10 +168,20 @@ fn merge_input() -> Vec<Property> {
             false,
             s(),
         ),
+        // required by the merge verdict, which refuses `report_not_current` without them (ST-223 RG-22)
+        prop(
+            "report",
+            "Id of the report the pilot saw; without it a reviewed pull request is refused.",
+            false,
+            s(),
+        ),
+        prop(
+            "review_version",
+            "Review version the pilot saw.",
+            false,
+            int(),
+        ),
     ]
-    .into_iter()
-    .chain(decision())
-    .collect()
 }
 
 fn refuse(r: &Refusal) -> ActionError {
@@ -278,6 +261,7 @@ fn pr_value(pr: &anvil_prs::Pr) -> Value {
         ("changed_files", n(pr.changed_files)),
         ("paths_truncated", Value::Bool(pr.paths_truncated)),
         ("base_oid", s(&pr.base_oid)),
+        ("body_hash", s(&pr.body_hash)),
     ];
     if pr.state == anvil_prs::PrState::Open
         && let Some(b) = blocker(pr)
@@ -548,10 +532,11 @@ impl Prs {
         input: &Value,
     ) -> Result<Output, ActionError> {
         let t = |k: &str| text(input, k).unwrap_or_default();
-        let (env, locator, head, title, message) = (
+        let (env, locator, head, base, title, message) = (
             t("environment"),
             t("locator"),
             t("head"),
+            t("base"),
             t("title"),
             t("message"),
         );
@@ -560,6 +545,9 @@ impl Prs {
         }
         if !head_ok(head) {
             return Err(invalid("the head is 40 lowercase hexadecimal digits"));
+        }
+        if base.is_empty() {
+            return Err(invalid("the base is the branch shown"));
         }
         if !title_ok(title) {
             return Err(invalid("the title is 1 to 256 characters on one line"));
@@ -570,8 +558,17 @@ impl Prs {
         let verdict = verdict_of(input);
         let token = self.token(&ctx.store, env).await?;
         let pr = self.forge.get(&token, locator).map_err(read_error)?;
+        let moved = |k: &str, now: &str| text(input, k).is_some_and(|was| was != now);
+        if moved(crate::modules::merge_verdict::BASE_OID, &pr.base_oid)
+            || moved(crate::modules::merge_verdict::BODY_HASH, &pr.body_hash)
+        {
+            return Err(ActionError::refusal(
+                "report_not_current",
+                "the base branch or the description changed while the merge was checked: read the report again",
+            ));
+        }
         let reason = text(input, "override_reason");
-        let checked = decide(&pr, head, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
+        let checked = decide(&pr, head, base, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
         let sent = match (checked, reason, &verdict) {
             (Checked::Overridden, Some(r), Some(v)) => message_with_override(message, r, v),
             _ => message.to_string(),
@@ -624,6 +621,7 @@ impl Prs {
             ("locator", Value::Str(locator.into())),
             ("merge_sha", Value::Str(merge_sha)),
             ("head_ref", Value::Str(pr.head_ref.clone())),
+            ("cross_repo", Value::Bool(pr.cross_repo)),
             ("recorded", Value::Bool(recorded)),
             ("decision_check", Value::Str(check.into())),
         ]))
@@ -884,8 +882,14 @@ impl<S: Store> Module<S> for Prs {
                         string(None),
                     ),
                     prop(
+                        "cross_repo",
+                        "The head branch is of another repository (a fork).",
+                        false,
+                        Schema::Boolean,
+                    ),
+                    prop(
                         "warnings",
-                        "close_not_ready or close_failed: the work item of the branch was not ended.",
+                        "close_not_ready or close_failed: the work item of the branch was not ended; outside_cycle: it was, by a merge its cycle did not validate.",
                         false,
                         list(string(None)),
                     ),

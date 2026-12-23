@@ -4,7 +4,7 @@
 //! objects, category, copy path; the first failure wins. `Gesture::seal` then applies
 //! the facts read from the copy.
 
-use anvil_core::{ItemType, Recipient, Value, encode};
+use anvil_core::{ItemType, Recipient, Value, decode, encode};
 
 use crate::key::{canonical, invisible, rel_dir, strip_control, text, texts};
 use crate::refusal::*;
@@ -136,6 +136,43 @@ impl Object {
     }
 }
 
+/// The work item a gesture comes from.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum WorkItem {
+    /// It names none and nothing ties it to one.
+    #[default]
+    None,
+    /// Its record key, with its project (`p-<hash>/<name>`).
+    Key(String),
+    /// It has one that no project can be found for.
+    Unresolved,
+}
+
+/// Where a gesture comes from, sealed by its go: a go holds for this origin only.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Origin {
+    pub item: WorkItem,
+    /// The project that owns its repository, empty when none does.
+    pub project: String,
+}
+
+impl Origin {
+    fn sealed(&self) -> [String; 2] {
+        let item = match &self.item {
+            WorkItem::None => "",
+            WorkItem::Key(k) => k,
+            WorkItem::Unresolved => "?",
+        };
+        [item.into(), self.project.clone()]
+    }
+
+    /// `fingerprint` was sealed for this origin; one sealed before origins were holds for none.
+    pub fn holds(&self, fingerprint: &str) -> bool {
+        let own = self.sealed().map(Value::Str);
+        matches!(decode(fingerprint), Some(Value::List(l)) if l.len() == 10 && l[7..9] == own)
+    }
+}
+
 /// A deposit that passed the rules. `revision` and `fingerprint` are set by `seal`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gesture {
@@ -159,6 +196,8 @@ pub struct Gesture {
     pub question: String,
     pub options: Vec<(String, String)>,
     pub fingerprint: String,
+    /// Set by the wiring.
+    pub origin: Origin,
 }
 
 /// What the copy says (RG-ST33-5.1).
@@ -265,6 +304,15 @@ fn authorize_form(command: &str, copy: &str) -> Result<(), Refusal> {
         return refuse(FORM_INVALID, "command", "executable path outside the copy");
     }
     Ok(())
+}
+
+/// A merge gesture that carries a command (ST-208 N-a): refused at deposit, go and run.
+pub fn merge_with_command() -> Refusal {
+    Refusal::new(
+        MERGE_NOT_PINNED,
+        "command",
+        "a merge names its pull request and carries no command: deposit it again without one",
+    )
 }
 
 fn by_hand_form(
@@ -541,11 +589,16 @@ pub fn check(d: &Deposit, settings: &Settings) -> Result<Gesture, Refusal> {
         question: String::new(),
         options: Vec::new(),
         fingerprint: String::new(),
+        origin: Origin::default(),
     };
     match d.form {
         Form::Authorize => {
-            authorize_form(&d.command, &d.copy)?;
-            g.command = d.command.clone();
+            if d.scope != "merge" {
+                authorize_form(&d.command, &d.copy)?;
+                g.command = d.command.clone();
+            } else if !d.command.is_empty() {
+                return Err(merge_with_command());
+            }
             (g.scope, g.target) = scope_rules(d, &d.command, settings)?;
             g.objects = objects(d, &g.scope)?;
         }
@@ -566,7 +619,8 @@ pub fn check(d: &Deposit, settings: &Settings) -> Result<Gesture, Refusal> {
 }
 
 impl Gesture {
-    /// Deposit key (RG-ST33-1.7): not the session, the revision, `--unblocks` nor time.
+    /// Deposit key (RG-ST33-1.7): not the session, the revision, `--unblocks` nor time. The same
+    /// deposit from two work items is two gestures.
     pub fn key(&self) -> String {
         let where_ = if self.chantier.is_empty() {
             &self.copy
@@ -588,7 +642,7 @@ impl Gesture {
                 ),
             ),
         ]);
-        canonical(vec![
+        let mut parts = vec![
             ("tool", text(&self.tool)),
             ("where", text(where_)),
             ("form", text(self.form.as_str())),
@@ -603,7 +657,11 @@ impl Gesture {
                 texts(&self.objects.iter().map(Object::to_text).collect::<Vec<_>>()),
             ),
             ("dir", text(&self.rel_dir)),
-        ])
+        ];
+        if let WorkItem::Key(k) = &self.origin.item {
+            parts.push(("item", text(k)));
+        }
+        canonical(parts)
     }
 
     /// Applies the copy facts (RG-ST33-5.1) and freezes revision and fingerprint (5.2, 5.3).
@@ -627,7 +685,12 @@ impl Gesture {
                     format!("{declared} is not the head {head}"),
                 );
             }
-            let seen = self.objects.first().map_or("", |o| o.version.as_str());
+            // a merge has no command: its pull request is what tells two apart
+            let seen = match self.objects.first() {
+                Some(o) if self.scope == "merge" => o.to_text(),
+                o => o.map_or_else(String::new, |o| o.version.clone()),
+            };
+            let [item, project] = self.origin.sealed();
             self.fingerprint = encode(&texts(&[
                 self.command.clone(),
                 self.scope.clone(),
@@ -636,7 +699,9 @@ impl Gesture {
                 self.copy.clone(),
                 head.clone(),
                 self.rel_dir.clone(),
-                seen.to_string(),
+                item,
+                project,
+                seen,
             ]));
         }
         self.revision = head.clone();

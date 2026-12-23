@@ -30,6 +30,10 @@ impl Drop for Reaper {
 }
 
 fn launch(path: &Path, cwd: &Path, command: &str) -> (anvil_agents::lease::Running, Reaper) {
+    start(path, cwd, Run::Shell(command))
+}
+
+fn start(path: &Path, cwd: &Path, run: Run) -> (anvil_agents::lease::Running, Reaper) {
     // A parallel test's fork can hold the previous run's lock fd for an instant (#149).
     let mut taken = None;
     until("lease free to take", || match take(path) {
@@ -41,7 +45,7 @@ fn launch(path: &Path, cwd: &Path, command: &str) -> (anvil_agents::lease::Runni
     });
     let taken = taken.unwrap().expect("take");
     let l = Launch {
-        command,
+        run,
         cwd,
         started: 42,
     };
@@ -105,6 +109,25 @@ fn output_header_cwd_stdin_and_file_mode() {
         std::fs::metadata(&p).unwrap().permissions().mode() & 0o777,
         0o600
     );
+}
+
+// CTDD: ST-208 N-a: no shell reads the arguments of a program Anvil chose
+#[test]
+fn a_fixed_program_gets_its_arguments_as_they_are_and_its_own_environment() {
+    let d = dir("fixed");
+    let p = log_path(&d, "g-8").unwrap();
+    let show = r#"printf '[%s]' "$@"; echo " token=$GH_TOKEN home=${HOME-unset}""#;
+    let args = ["-c", show, "x", "a b", "$(id); echo no", ""].map(String::from);
+    let fixed = |program| Run::Fixed {
+        program,
+        args: &args,
+        env: &[("GH_TOKEN", Some("tok-1")), ("HOME", None)],
+    };
+    let (run, _r) = start(&p, &d, fixed("sh"));
+    assert_eq!(run.wait(LONG).code, Some(0));
+    let text = std::fs::read_to_string(&p).unwrap();
+    let want = "--- run 42 ---\n[a b][$(id); echo no][] token=tok-1 home=unset\n";
+    assert_eq!(text, want);
 }
 
 #[test]

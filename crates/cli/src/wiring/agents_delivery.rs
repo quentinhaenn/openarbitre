@@ -1,0 +1,542 @@
+//! ST-244: the pilot's questions reach the session of the change; the session's answer.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use anvil_agents::chantier::{Cite, CiteTarget};
+use anvil_agents::delivery::{self, Holder, Route, Sent, Step};
+use anvil_agents::refusal::{CITE_INVALID, INPUT_INVALID};
+use anvil_agents::session::{Lifecycle, State};
+use anvil_agents::view::{Facts, Rejections, Since};
+use anvil_core::{
+    ActionDescriptor, ActionError, Context, LoggedAs, ModuleStore, Output, Schema, Store, Value,
+};
+
+use super::chantier::{Stored, as_locator};
+use super::session::{Rec, caller, lock, recs};
+use super::wake::{new_push, pushes};
+use super::{Agents, input_text, object, record, scope};
+use crate::modules::foundation::{prop, string};
+use crate::modules::review_port::{Answering, Body, OfPr, Reviews, StoreReviews};
+use crate::store::{map_apply, map_store};
+
+/// Delivery records, one per question.
+const DELIVERY: &str = "delivery";
+const UNREAD: &str =
+    "\nThe pilot's open questions could not be read; do not assume there is none.\n";
+
+pub const ANSWER: &str = "agents.request.answer";
+
+pub(super) fn descriptors() -> Vec<ActionDescriptor> {
+    let word = |name: &str, about: &str, required| prop(name, about, required, string(None));
+    vec![ActionDescriptor {
+        name: ANSWER.into(),
+        summary: "Answers a question of the pilot, as the session of the current attempt.".into(),
+        input: Schema::Object(vec![
+            word("request", "Request id.", true),
+            word(
+                "event",
+                "Id of this answer; a repeated one does nothing.",
+                true,
+            ),
+            word("text", "The answer; or head.", false),
+            word("head", "Commit that answers; or text.", false),
+        ]),
+        output: Schema::Object(vec![
+            word("request", "Request id.", true),
+            word("result", "recorded or already.", true),
+            prop(
+                "applicable",
+                "Whether the question still applied.",
+                true,
+                Schema::Boolean,
+            ),
+        ]),
+        mutating: true,
+        logged_as: LoggedAs::None,
+        requires_network: Default::default(),
+        pilot_only: false,
+    }]
+}
+
+fn no(id: &str, why: &str) -> ActionError {
+    ActionError::refusal(id, why)
+}
+
+/// A live work item that claims a pull request.
+struct Claim {
+    locator: String,
+    project: String,
+    name: String,
+    holder: Option<Holder>,
+}
+
+fn route(claims: &[Claim], pr: &str) -> Route {
+    let mut mine = claims.iter().filter(|c| c.locator.eq_ignore_ascii_case(pr));
+    match (mine.next(), mine.next()) {
+        (Some(c), None) => Route::Item {
+            project: c.project.clone(),
+            name: c.name.clone(),
+            holder: c.holder.clone(),
+        },
+        _ => Route::Unrouted,
+    }
+}
+
+/// The session of the current attempt of `st`; a stopped one is woken by the push.
+fn holder(all: &[Rec], reg: &scope::Registry<'_>, st: &Stored) -> Option<Holder> {
+    let attempt = st.rec.attempt();
+    let holds = |r: &&Rec| {
+        !matches!(r.lifecycle(), Lifecycle::Released | Lifecycle::Lost)
+            && r.state != Some(State::NotFound)
+            && r.attempt == Some(attempt)
+            && scope::works_for(reg, r, &st.key, &st.repo)
+    };
+    all.iter().find(holds).map(|r| Holder {
+        session: r.id.clone(),
+        attempt,
+    })
+}
+
+/// The claims of the live work items of `items` that have a pull request.
+fn claims<'a>(
+    reg: &scope::Registry<'_>,
+    all: &[Rec],
+    items: impl IntoIterator<Item = &'a Stored>,
+) -> Vec<Claim> {
+    let live = |st: &&Stored| !st.rec.review.is_empty() && st.rec.live().is_ok();
+    let claim = |st: &Stored| Claim {
+        locator: as_locator(&st.rec.review).into_owned(),
+        project: st.project.clone(),
+        name: anvil_agents::key::unscope(&st.key).1.to_string(),
+        holder: holder(all, reg, st),
+    };
+    items.into_iter().filter(live).map(claim).collect()
+}
+
+/// The claims of every work item of the store.
+async fn all_claims<S: Store>(ctx: &Context<'_, S>) -> Result<Vec<Claim>, ActionError> {
+    let mut items = Vec::new();
+    for (key, _) in ctx.store.records("chantier").await.map_err(map_store)? {
+        // a work item that does not decode claims nothing: its questions stay unrouted
+        items.extend(super::chantier::load(&ctx.store, &key).await.ok().flatten());
+    }
+    let sessions = recs(&ctx.store).await?;
+    Ok(claims(&scope::Registry(ctx.projects), &sessions, &items))
+}
+
+/// The pushes about questions.
+async fn sent<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Sent>, ActionError> {
+    let all = pushes(view).await?.into_iter();
+    let about = all.filter(|p| p.origin.starts_with("request:"));
+    Ok(about
+        .map(|p| Sent {
+            key: p.id,
+            origin: p.origin,
+            kind: p.kind,
+            session: p.session,
+            state: p.state,
+        })
+        .collect())
+}
+
+/// Who was given which question.
+async fn told<S: Store>(
+    view: &ModuleStore<'_, S>,
+    sent: &[Sent],
+) -> Result<BTreeSet<(String, String, String)>, ActionError> {
+    // a withdrawn push told nobody
+    let skipped = |key: &str| sent.iter().any(|s| s.key == key && s.state == "skipped");
+    let row = |key: &str, session: &str| {
+        let (pr, request) = key.rsplit_once('/')?;
+        Some((pr.to_string(), request.to_string(), session.to_string()))
+    };
+    let mut out: BTreeSet<_> = sent
+        .iter()
+        .filter(|s| s.kind == "request" && s.state != "skipped")
+        .filter_map(|s| row(s.origin.strip_prefix("request:")?, &s.session))
+        .collect();
+    for (key, st) in view.records(DELIVERY).await.map_err(map_store)? {
+        if st.text("push").is_some_and(|p| skipped(&p)) {
+            continue;
+        }
+        out.extend(st.text("delivered_to").and_then(|s| row(&key, &s)));
+    }
+    Ok(out)
+}
+
+fn delivery_record(
+    (pr, request): (&str, &str),
+    (session, work_item, project): (&str, &str, &str),
+    push: &str,
+    attempt: u32,
+    now: u64,
+) -> Vec<(String, String, anvil_core::Change)> {
+    record(
+        DELIVERY,
+        &format!("{pr}/{request}"),
+        vec![
+            ("delivered_to", session.into()),
+            ("work_item", work_item.into()),
+            ("project", project.into()),
+            ("push", push.into()),
+            ("attempt", attempt.to_string()),
+            ("at", now.to_string()),
+        ],
+    )
+}
+
+impl<R: anvil_core::Repo> Agents<R> {
+    fn reading<T>(&self, f: impl FnOnce(&dyn Reviews) -> Result<T, String>) -> Result<T, String> {
+        match &self.reviews {
+            Some(r) => f(r.as_ref()),
+            None => {
+                let path = super::store_path().map_err(|e| e.message().to_string())?;
+                f(&StoreReviews::at(path))
+            }
+        }
+    }
+
+    fn review_of(&self, pr: &str) -> Result<OfPr, String> {
+        self.reading(|r| r.of(pr))
+    }
+
+    /// Every pull request Review knows, with what it holds; `None` when it cannot be listed.
+    fn all_reviews(&self) -> Option<Vec<(String, Result<OfPr, String>)>> {
+        let prs = self.reading(|r| r.prs()).ok()?;
+        Some(
+            prs.into_iter()
+                .map(|p| {
+                    let of = self.review_of(&p);
+                    (p, of)
+                })
+                .collect(),
+        )
+    }
+
+    /// Queues the pushes of the questions and answers, withdraws the stale ones. What cannot be
+    /// read is neither sent nor withdrawn.
+    pub(super) async fn deliver_questions<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+    ) -> Result<(), ActionError> {
+        let _lock = lock(&self.data()?)?;
+        let Some(all) = self.all_reviews() else {
+            return Ok(());
+        };
+        let (mut open, mut replies, mut unread) = (Vec::new(), Vec::new(), Vec::new());
+        for (pr, of) in all {
+            match of {
+                Ok(of) => {
+                    if of.rejections.is_err() {
+                        unread.push(pr);
+                    }
+                    open.extend(of.asked);
+                    replies.extend(of.replies);
+                }
+                Err(_) => unread.push(pr),
+            }
+        }
+        let claims = all_claims(ctx).await?;
+        let mut sent = sent(&ctx.store).await?;
+        let told = told(&ctx.store, &sent).await?;
+        let silent = |s: &Sent| {
+            let at = |pr: &String| s.origin.starts_with(&delivery::origin(pr, ""));
+            unread.iter().any(at)
+        };
+        sent.retain(|s| !silent(s));
+        let now = ctx.clock.now();
+        let steps = delivery::plan(&open, &replies, &|pr| route(&claims, pr), &sent, &told);
+        let mut writes = Vec::new();
+        for step in steps {
+            match step {
+                Step::Push(p) => {
+                    let origin = delivery::origin(&p.pr, &p.request);
+                    writes.extend(new_push(
+                        &p.key, &p.session, &origin, p.kind, &p.text, "pending", now,
+                    ));
+                    if p.kind == "request" {
+                        writes.extend(delivery_record(
+                            (&p.pr, &p.request),
+                            (&p.session, &p.name, &p.project),
+                            &p.key,
+                            p.attempt,
+                            now,
+                        ));
+                    }
+                }
+                Step::Skip(key) => {
+                    writes.extend(record("push", &key, vec![("state", "skipped".into())]));
+                }
+            }
+        }
+        if !writes.is_empty() {
+            ctx.store.apply(&writes).await.map_err(map_apply)?;
+        }
+        Ok(())
+    }
+
+    /// The conditions Review and the deliveries raise on one work item.
+    pub(super) async fn review_facts<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        st: &Stored,
+        facts: &mut Facts<'_>,
+    ) -> Result<(), ActionError> {
+        if st.rec.review.is_empty() || st.rec.live().is_err() {
+            return Ok(());
+        }
+        // ponytail: one read per work item with a review; cache per call if `list` gets slow
+        let of = match self.review_of(&as_locator(&st.rec.review)) {
+            Ok(of) => of,
+            Err(_) => {
+                facts.rejections = Rejections::Unknown { since: None };
+                return Ok(());
+            }
+        };
+        facts.rejections = match of.rejections {
+            Err(_) => Rejections::Unknown { since: None },
+            Ok((ids, _)) if ids.is_empty() => Rejections::Absent,
+            Ok((ids, since)) => Rejections::Known { ids, since },
+        };
+        facts.request_open = of
+            .asked
+            .iter()
+            .map(|q| q.at)
+            .min()
+            .map(|at| Since { since: Some(at) });
+        let sent = sent(&ctx.store).await?;
+        facts.delivery_failed = delivery::failed(&of.asked, &sent).then_some(Since { since: None });
+        Ok(())
+    }
+
+    /// The open questions no work item takes, without their text; `None` when unread.
+    pub(super) fn unrouted(
+        &self,
+        reg: &scope::Registry<'_>,
+        sessions: &[Rec],
+        items: &[Stored],
+    ) -> Option<Value> {
+        let all = self.all_reviews()?;
+        let claims = claims(reg, sessions, items);
+        let mut out = Vec::new();
+        for (_, of) in all {
+            let of = of.ok()?;
+            let lost = of
+                .asked
+                .into_iter()
+                .filter(|q| route(&claims, &q.pr) == Route::Unrouted);
+            out.extend(
+                lost.map(|q| object([("pr", Value::Str(q.pr)), ("request", Value::Str(q.id))])),
+            );
+        }
+        Some(Value::List(out))
+    }
+
+    /// What a launch message says of the work item's review: the citations of the attempt, then
+    /// the open questions. Records who was given them.
+    pub(super) async fn launch_review<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        repo: &str,
+        name: &str,
+        session: &str,
+    ) -> Result<String, ActionError> {
+        let reg = scope::Registry(ctx.projects);
+        let Some(st) = super::chantier::load_of(&ctx.store, &reg, repo, name).await? else {
+            return Ok(String::new());
+        };
+        if st.rec.review.is_empty() {
+            return Ok(String::new());
+        }
+        // a pull request two work items claim gives its questions to nobody
+        let pr = as_locator(&st.rec.review);
+        if matches!(route(&all_claims(ctx).await?, &pr), Route::Unrouted) {
+            return Ok(cited(&st, &BTreeMap::new()));
+        }
+        let of = self.review_of(&pr);
+        let summaries = of.as_ref().map(|o| o.summaries.clone()).unwrap_or_default();
+        let mut out = cited(&st, &summaries);
+        let Ok(of) = of else {
+            return Ok(out + UNREAD);
+        };
+        let note = delivery::launch_note(&of.asked);
+        if !note.is_empty() {
+            out += "\n";
+            out += &note;
+            let now = ctx.clock.now();
+            let attempt = st.rec.attempt();
+            let writes: Vec<_> = of
+                .asked
+                .iter()
+                .flat_map(|q| {
+                    let to = (session, name, st.project.as_str());
+                    delivery_record((&q.pr, &q.id), to, "", attempt, now)
+                })
+                .collect();
+            ctx.store.apply(&writes).await.map_err(map_apply)?;
+        }
+        Ok(out)
+    }
+
+    /// A cited decision is one Review knows, at its current revision (RA-T8).
+    pub(super) async fn check_cited<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        project: &str,
+        rev: u64,
+        cites: &[Cite],
+    ) -> Result<(), ActionError> {
+        let decisions = |c: &Cite| matches!(c.target, CiteTarget::Decision { .. });
+        if !cites.iter().any(decisions) {
+            return Ok(());
+        }
+        let Some(st) = super::chantier::read_stored(ctx, name, project).await? else {
+            return Ok(());
+        };
+        // another `rev` is refused or replayed by the write itself
+        if st.rec.rev() != rev {
+            return Ok(());
+        }
+        for (i, c) in cites.iter().enumerate() {
+            let CiteTarget::Decision {
+                decision,
+                review_revision,
+            } = &c.target
+            else {
+                continue;
+            };
+            // a cite of another review is refused by the work item's own check
+            if c.pr != st.rec.review {
+                continue;
+            }
+            let of = self
+                .review_of(&as_locator(&c.pr))
+                .map_err(|why| ActionError::refusal("review_unreadable", why))?;
+            let at = format!("cites[{i}]");
+            match of.revisions.get(decision) {
+                None => return Err(no(CITE_INVALID, &format!("{at}: no such decision"))),
+                Some(now) if now != review_revision => {
+                    let data = object([
+                        ("head", Value::Str(of.head.clone())),
+                        ("review_revision", Value::Str(now.clone())),
+                    ]);
+                    let why = format!("{at}: the decision changed since you saw it");
+                    return Err(no("cite_stale", &why).with_data(data));
+                }
+                Some(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// `agents.request.answer`: the responder is the verified session, for its own current
+    /// attempt, work item and pull request.
+    pub(super) async fn request_answer<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let Some(by) = caller(&ctx.store, ctx.principal.session()).await? else {
+            return Err(no(
+                "identity_mismatch",
+                "only a session proven by its token answers",
+            ));
+        };
+        let given = |k| input_text(input, k).filter(|v| !v.is_empty());
+        let (request, event) = (
+            given("request").unwrap_or_default(),
+            given("event").unwrap_or_default(),
+        );
+        let body = match (given("text"), given("head")) {
+            (Some(t), None) => Body::Text(t.into()),
+            (None, Some(h))
+                if h.len() == 40 && h.bytes().all(|b| b"0123456789abcdef".contains(&b)) =>
+            {
+                Body::Head(h.into())
+            }
+            _ => {
+                return Err(no(
+                    INPUT_INVALID,
+                    "a text, or a head of 40 hex, and only one",
+                ));
+            }
+        };
+        let reg = scope::Registry(ctx.projects);
+        let by = self.adopt_if_lost(ctx, &by).await?;
+        let unmapped = || no("review_unmapped", "your work item has no pull request");
+        let st = scope::session_item(&ctx.store, &reg, &by)
+            .await?
+            .ok_or_else(unmapped)?;
+        let _lock = lock(&self.data()?)?;
+        let by = super::chantier::fence_under_lock(ctx, &st, &by).await?;
+        let st = super::chantier::load(&ctx.store, &st.key)
+            .await?
+            .ok_or_else(unmapped)?;
+        if st.rec.review.is_empty() {
+            return Err(unmapped());
+        }
+        let pr = as_locator(&st.rec.review).into_owned();
+        if matches!(route(&all_claims(ctx).await?, &pr), Route::Unrouted) {
+            let why = "your pull request is not held by one live work item alone";
+            return Err(no("review_unmapped", why));
+        }
+        let unreadable = |why| ActionError::refusal("review_unreadable", why);
+        let knows = |of: &OfPr| of.known.iter().any(|k| k == request);
+        if !knows(&self.review_of(&pr).map_err(unreadable)?) {
+            let all = self.all_reviews().unwrap_or_default();
+            let other = all.iter().any(|(_, of)| of.as_ref().is_ok_and(knows));
+            return Err(if other {
+                no("request_other_story", "the question is on another story")
+            } else {
+                no("request_not_found", "no such request")
+            });
+        }
+        let responder = format!("session:{}", by.id);
+        let answering = Answering {
+            pr: &pr,
+            request,
+            event,
+            responder: &responder,
+            body,
+        };
+        let done = match &self.reviews {
+            Some(r) => r.answer(&answering),
+            None => StoreReviews::at(super::store_path()?).answer(&answering),
+        }?;
+        let result = if done.already { "already" } else { "recorded" };
+        Ok(object([
+            ("request", Value::Str(request.into())),
+            ("result", Value::Str(result.into())),
+            ("applicable", Value::Bool(done.applicable)),
+        ]))
+    }
+}
+
+/// The decisions and lines cited by the entry that opened the current attempt.
+fn cited(st: &Stored, summaries: &BTreeMap<String, String>) -> String {
+    let opened = (st.rec.attempt() as usize).checked_sub(1);
+    let entry = opened.and_then(|n| st.rec.history.get(n));
+    let line = |c: &Cite| match &c.target {
+        CiteTarget::Decision {
+            decision,
+            review_revision,
+        } => {
+            let said = summaries.get(decision).map_or("", String::as_str);
+            let said = delivery::cut(said, 500);
+            format!("- decision {decision} at {review_revision}: \"{said}\"\n")
+        }
+        CiteTarget::Lines {
+            path, start, end, ..
+        } => format!("- {}:{start}-{end}\n", delivery::cut(path, 400)),
+    };
+    let lines: String = entry.into_iter().flat_map(|e| &e.cites).map(line).collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("\nCited by the pilot on {}:\n{lines}", st.rec.review)
+}
+
+#[cfg(test)]
+#[path = "agents_delivery_tests.rs"]
+mod tests;

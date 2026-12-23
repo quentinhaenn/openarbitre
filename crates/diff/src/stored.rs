@@ -7,7 +7,9 @@ use anvil_core::Value;
 use crate::account::{self, PrContext};
 use crate::carry::{self, Carry, Previous, Withdrawn};
 use crate::compose::Inputs;
-use crate::model::{Comparison, Fields, Report, Status, texts_of};
+use crate::lineage::{self, Lineage};
+use crate::model::{Comparison, Decision, Fields, Report, Status, texts_of};
+use crate::review::{self, Entry};
 use crate::revision;
 
 /// The body of one stored report; written once.
@@ -20,6 +22,38 @@ pub struct Stored {
     pub predecessor: Option<String>,
     /// Kept only when an analyzer failed: `diff.report` then stores no comparison.
     pub comparison: Option<Comparison>,
+    /// Content per block occurrence (ST-223 RG-26); absent in a report stored before.
+    pub contents: Option<BTreeMap<String, String>>,
+    /// sha256 of the pull request body it was built with; absent when the forge did not give it.
+    pub body: Option<String>,
+}
+
+/// The lineage records, each with its reason, of `report` which becomes current after `previous`
+/// (ST-223 04b).
+pub fn lineages(
+    report: &Report,
+    previous: Option<&Stored>,
+    log: &[Entry],
+    known: &[Lineage],
+    at: i64,
+) -> Result<Vec<(String, Lineage)>, String> {
+    let record = |w: &Value| {
+        let w = Withdrawn::from_value(w)?;
+        let held = previous.and_then(|p| {
+            let mut decisions = p.report.decisions.iter().flatten();
+            Some(p.review_revision(decisions.find(|d| d.id == w.id)?))
+        });
+        let review_revision = held.unwrap_or_else(|| lineage::last_revision(&w.id, log, known));
+        let lineage = Lineage {
+            review_revision,
+            decision: w.id,
+            at,
+            successors: w.successors,
+            blocks: w.blocks,
+        };
+        Ok((w.reason, lineage))
+    };
+    report.withdrawn.iter().map(record).collect()
 }
 
 /// A base ref without the `origin/` of the clone (S3).
@@ -54,6 +88,8 @@ impl Stored {
             base_key: base_key(i, p),
             predecessor,
             comparison: failed.then(|| i.comparison.clone()),
+            contents: Some(carry::contents(i)),
+            body: None,
         }
     }
 
@@ -82,6 +118,13 @@ impl Stored {
         if let Some(c) = &self.comparison {
             m.insert("comparison".into(), c.to_value());
         }
+        if let Some(c) = &self.contents {
+            let c = c.iter().map(|(k, v)| (k.clone(), Value::Str(v.clone())));
+            m.insert("contents".into(), Value::Object(c.collect()));
+        }
+        if let Some(b) = &self.body {
+            m.insert("body".into(), Value::Str(b.clone()));
+        }
         Value::Object(m)
     }
 
@@ -97,9 +140,20 @@ impl Stored {
                 .opt("comparison")
                 .map(|c| Comparison::from_value(&c))
                 .transpose()?,
+            contents: m
+                .opt("contents")
+                .map(|c| texts_of(c, "contents"))
+                .transpose()?,
+            body: m.opt_text("body")?,
         };
         m.finish()?;
         Ok(x)
+    }
+
+    /// The review revision of `d`, a decision of this report (ST-223 RG-1).
+    pub fn review_revision(&self, d: &Decision) -> String {
+        let evidence = self.revisions.get(&d.id);
+        review::review_revision(d, &evidence.cloned().unwrap_or_else(|| self.id()))
     }
 
     /// The decisions followed to `i`; `comparison` is the one of this report.

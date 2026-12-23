@@ -2,6 +2,7 @@
 //! call (ST-53 RG-ST53-1.1, 3.4, 3.7, 5.1). Free text only after `-f`, never `-F` (which reads
 //! `@file`). Why: `docs/decisions/ST-53-pull-requests.md`.
 
+use anvil_codegraph::rust::items::sha256_hex;
 use anvil_core::PortError;
 use anvil_prs::{
     AccountError, Check, CheckState, ItemState, Listing, MergeAnswer, MergeError, Mergeable, Pr,
@@ -20,7 +21,7 @@ const LIST_QUERY: &str = "query($qa: String!, $qr: String!, $qm: String!) {
 }
 fragment F on PullRequest {
   number title state isDraft isCrossRepository additions deletions updatedAt
-  headRefName headRefOid baseRefName mergeable mergeStateStatus reviewDecision
+  headRefName headRefOid baseRefName baseRefOid body mergeable mergeStateStatus reviewDecision
   author { login }
   repository { nameWithOwner }
   mergeCommit { oid }
@@ -38,7 +39,7 @@ const AUTHORED: &str = "is:pr is:open archived:false author:@me";
 
 /// The list query asking `files` paths per pull request.
 fn list_query(files: usize) -> String {
-    let part = format!("files(first: {files}) {{ nodes {{ path }} }} changedFiles baseRefOid");
+    let part = format!("files(first: {files}) {{ nodes {{ path }} }} changedFiles");
     LIST_QUERY.replace("FILES_PART", &part)
 }
 
@@ -112,12 +113,18 @@ pub fn get_argv(locator: &str) -> Result<Vec<String>, PortError> {
     Ok(vec![s("api"), s("graphql"), s("-f"), format!("query={q}")])
 }
 
-/// The merge call: merge commit, bound to `head`, title and message always explicit.
+/// What a merge gesture shows as its command: the call, derived from the record.
+pub fn merge_text(locator: &str, head: &str) -> Option<String> {
+    let args = merge_argv(locator, head, None).ok()?;
+    Some(format!("gh {}", args.join(" ")))
+}
+
+/// The one merge call of Anvil: merge commit, bound to `head`. `words` are the title and the
+/// message of the commit; without them GitHub writes its own.
 pub fn merge_argv(
     locator: &str,
     head: &str,
-    title: &str,
-    message: &str,
+    words: Option<(&str, &str)>,
 ) -> Result<Vec<String>, PortError> {
     let (Some((o, r, n)), true) = (parse_locator(locator), head_ok(head)) else {
         return Err(PortError::Failed("invalid locator or head".into()));
@@ -128,12 +135,11 @@ pub fn merge_argv(
         s("PUT"),
         format!("repos/{o}/{r}/pulls/{n}/merge"),
     ];
-    for (k, v) in [
-        ("merge_method", "merge"),
-        ("sha", head),
-        ("commit_title", title),
-        ("commit_message", message),
-    ] {
+    let mut fields = vec![("merge_method", "merge"), ("sha", head)];
+    if let Some((title, message)) = words {
+        fields.extend([("commit_title", title), ("commit_message", message)]);
+    }
+    for (k, v) in fields {
         a.extend([s("-f"), format!("{k}={v}")]);
     }
     Ok(a)
@@ -243,6 +249,10 @@ fn parse_node(n: &Value) -> Option<Pr> {
         files,
         changed_files,
         base_oid: n["baseRefOid"].as_str().unwrap_or_default().to_string(),
+        body_hash: n["body"]
+            .as_str()
+            .map(|b| sha256_hex(b.as_bytes()))
+            .unwrap_or_default(),
     })
 }
 
@@ -367,7 +377,8 @@ impl PullForge for GhPulls {
         title: &str,
         message: &str,
     ) -> Result<MergeAnswer, MergeError> {
-        let argv = merge_argv(locator, head, title, message).map_err(|_| MergeError::NotFound)?;
+        let argv =
+            merge_argv(locator, head, Some((title, message))).map_err(|_| MergeError::NotFound)?;
         let out = self
             .act
             .run_as(&argv, &Auth::Token(token.expose()))

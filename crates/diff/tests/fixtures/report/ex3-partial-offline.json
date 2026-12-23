@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "key": "962c838bb6bb080956540e99c3060c14a9fc00b1714dd678f25fc5ec0c91a5f3",
+  "key": "51bb124bc7937298ae127868444d274b9fcc2d1f8938af44fbcb552c38979fa2",
   "repo": "quentinhaenn/openarbitre",
   "pr": 477,
   "base": {
@@ -18,7 +18,7 @@
     },
     {
       "name": "impact",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "name": "laws",
@@ -30,14 +30,14 @@
     },
     {
       "name": "structural",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "name": "tests",
-      "version": "1"
+      "version": "1+extractor-4"
     }
   ],
-  "comparison": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+  "comparison": "3ac1911df6f9f835ea4a5c2c9ffa93705acfaf0d4f5c0a9e0108bb9a355346ab",
   "context_revision": "ea3cc398529dbbf1c03a2477b3c4a21a676eba80011ffc417e78b2771d9dc3ee",
   "profile": "enriched",
   "status": "partial",

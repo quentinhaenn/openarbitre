@@ -3,10 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { locatorOfSel, selOf } from '../live.ts'
 import { hashOf, useRoute } from '../route.ts'
-import { clearIf, outcomeLine } from '../card.ts'
-import { baseWords, gateOf } from '../gateReads.ts'
-import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
-import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
+import { baseWords, freshWords, gateOf } from '../gateReads.ts'
+import { ENVIRONMENTS, locatorText, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
+import { checkKind, decisionCounts, kgSeeds, memoryNotes, prState, reviewRows, ruleCoverage, staleBanner, toReview, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
@@ -14,7 +13,6 @@ import { PR_NEEDS, problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
-import { MergeBox } from './MergeBox.tsx'
 
 const STATE_ICON = { open: [GitPullRequest, 'text-success'], draft: [GitPullRequestDraft, 'text-soft'], merged: [GitMerge, 'text-action'], closed: [GitPullRequestClosed, 'text-error'] } as const
 const CHECK_ICON = { pass: [CheckCircle2, 'text-soft'], fail: [XCircle, 'text-error'], running: [CircleDashed, 'text-attention'], none: [CircleDashed, 'text-soft'] } as const
@@ -80,7 +78,7 @@ export function Review() {
                 return (
                   <li key={key}>
                     <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
-                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} onRefused={(id) => id !== 'pr_head_moved' && void envs.find((x) => x.environment === p.environment)?.refresh()} />}
+                    {on && <Detail pr={p} />}
                   </li>
                 )
               }),
@@ -117,18 +115,17 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
   )
 }
 
-function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean; onMerged: () => void; onRefused: (id: string) => void }) {
+function Detail({ pr }: { pr: ReviewRow }) {
   const st = useStore()
   const [rv, setRv] = useState<Rv | null>(null)
   const [base, setBase] = useState<boolean | null>(false)
+  const [aged, setAged] = useState('')
   const [n, setN] = useState(0)
-  const [rejecting, setRejecting] = useState<string | null>(null)
-  const [reason, setReason] = useState('')
   const [notes, setNotes] = useState<ReturnType<typeof memoryNotes>>([])
   useEffect(() => {
-    setSelection('pr', { locator: pr.locator, head: pr.head || undefined, decision: rejecting ?? undefined })
+    setSelection('pr', { locator: pr.locator, head: pr.head || undefined })
     return () => setSelection('pr', undefined)
-  }, [pr.locator, pr.head, rejecting])
+  }, [pr.locator, pr.head])
   const canSummary = st.can(['diff.summary']).real
   useEffect(() => {
     if (!canSummary) return
@@ -139,8 +136,9 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
         const g = gateOf(r)
         setRv(g.kind === 'read' ? g.review : toReview({}))
         setBase(g.kind === 'read' ? g.baseRefused : false)
+        setAged(g.kind === 'read' ? freshWords(g.freshness, g.staleBecause) : '')
       })
-      .catch(() => alive && (setRv(toReview({})), setBase(false)))
+      .catch(() => alive && (setRv(toReview({})), setBase(false), setAged('')))
     return () => {
       alive = false
     }
@@ -158,13 +156,6 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
       alive = false
     }
   }, [seedKey])
-  const reject = async (d: RDecision, text: string) => {
-    const r = await st.runInWindow('diff.review', diffReviewInput(pr.locator, pr.head, d, 'rejected', text), `Open the Touch ID window to record your review of ${d.id}.`)
-    if (!r) return
-    if (!r.ok) st.setSay(outcomeLine(r))
-    else (setRejecting((x) => (x === d.id ? null : x)), setReason(clearIf(reason)))
-    setN((x) => x + 1)
-  }
   const items = rv?.items ?? []
   const counts = decisionCounts(items)
   const cov = ruleCoverage(items)
@@ -185,7 +176,8 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
       {rv?.kind === 'too_large' && <p className="text-sm text-soft">Change too large to list its decisions.</p>}
       {banner && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{banner}</p>}
       {baseWords(base) && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{baseWords(base)}</p>}
-      {base === null && rv?.kind !== 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
+      {aged && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{aged}</p>}
+      {(base === null || aged) && rv?.kind !== 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
       <ul className="space-y-3">
         {items.map((d) => (
           <li key={d.id} className="rounded-lg border border-line px-3 py-2.5 text-sm">
@@ -197,15 +189,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
             <p className="mt-1">{d.summary}</p>
             {d.files.length > 0 && <p className="truncate text-xs text-soft">{d.files.join(', ')}</p>}
             {d.reason && <p className="mt-1 text-xs text-soft">Reason: {d.reason}</p>}
-            {rejecting === d.id ? (
-              <div className="mt-2 space-y-1">
-                <input value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" placeholder="Why (one line, 200 characters)" className="h-8 w-full rounded-md border border-line-strong px-2 text-sm" />
-                {reason && reasonError(reason) && <p className="text-sm text-error">{reasonError(reason)}</p>}
-                <div className="flex gap-2"><Button v="risky" size="sm" disabled={reasonError(reason) !== null} onClick={() => void reject(d, reason)}>Reject</Button><Button size="sm" onClick={() => setRejecting(null)}>Cancel</Button></div>
-              </div>
-            ) : (
-              <div className="mt-2 flex gap-2"><a className="self-center text-sm text-action hover:underline" href={hashOf({ page: 'review', sel: selOf(pr.locator), g: d.id })}>Read the sources and decide</a><Button v="danger" size="sm" onClick={() => (setRejecting(d.id), setReason(''))}>Reject</Button></div>
-            )}
+            <div className="mt-2"><a className="text-sm text-action hover:underline" href={hashOf({ page: 'review', sel: selOf(pr.locator), g: d.id })}>Read the sources and decide</a></div>
           </li>
         ))}
       </ul>
@@ -216,7 +200,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
           <ul className="space-y-1 text-sm">{notes.map((m) => <li key={m.id}>{m.statement}{m.stale && <Badge className="ml-2 bg-attention/10 text-attention">to recheck</Badge>}</li>)}</ul>
         </section>
       )}
-      <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={mergeBlockedLines(items)} onMerged={onMerged} onRefused={(id) => (setN((x) => x + 1), onRefused(id))} />
+      <a className="text-sm text-action hover:underline" href={hashOf({ page: 'review', sel: selOf(pr.locator) })}>Open the page of this pull request to merge it</a>
     </div>
   )
 }

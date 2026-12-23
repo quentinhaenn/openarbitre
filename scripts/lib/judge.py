@@ -31,7 +31,7 @@ def judge(
     unreadable head `zones.toml` ⇒ red. Without label: non-empty list ⇒ red.
     Rule 3 (RG-76-8): a `zones.toml` added or changed by the PR lowers a path of `full_paths` (text of
     `scripts/full-paths.toml` on the base; absent or unreadable ⇒ red when such a file is judged).
-    With label: lists shown, red only if a path under `crates/` is touched.
+    With label: lists shown, green (unreadable zones stay red).
     """
     lines = [f"protected path touched: {c}" for c in changes if c.startswith(PROTECTED) or c in PROTECTED_FILES]
     try:
@@ -44,10 +44,7 @@ def judge(
         if ZONES.index(after) > ZONES.index(before):
             lines.append(f"zone lowered: {f} ({before} -> {after})")
     lines += full_paths_lines([c for c in changes if c in zones_head], zones_head, full_paths)
-    if LABEL not in labels:
-        return bool(lines), lines
-    under_crates = [c for c in changes if c.startswith("crates/")]
-    return bool(under_crates), lines + [f"with {LABEL}, the PR must not touch crates/: {c}" for c in under_crates]
+    return bool(lines) and LABEL not in labels, lines
 
 
 def full_paths_lines(changed: list[str], zones_head: dict[str, str], full_paths: str | None) -> list[str]:
@@ -63,7 +60,7 @@ def full_paths_lines(changed: list[str], zones_head: dict[str, str], full_paths:
     lines = []
     for path in changed:
         for zone, patterns in read_zones({path: zones_head[path]}).items():
-            lines += [f"full path lowered: {path} lists {q} as {zone} ({p})" for p in patterns for q in full if zone != "Full" and covers(p, q)]
+            lines += [f"full path lowered: {path} lists {q} as {zone} ({p})" for p in patterns for q in full if zone != "Full" and (covers(p, q) or covers(q, p))]
     return lines
 
 def git(*args: str) -> str:

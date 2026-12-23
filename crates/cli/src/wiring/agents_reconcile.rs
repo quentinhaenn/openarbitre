@@ -17,7 +17,6 @@ use anvil_agents::refusal::{
     CONFIRMATION_REQUIRED, LAUNCH_EXISTS, LEGACY_UNSCOPED, NOT_PILOT_ACTION, OBSERVATION_AVAILABLE,
     PHASE_CHANGED, SESSION_LOST, SESSION_NOT_LOST,
 };
-use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
 
@@ -253,6 +252,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 _ => {}
             }
         }
+        self.deliver_questions(ctx).await?;
         let planned: BTreeSet<&str> = plan
             .iter()
             .filter_map(|a| match a {
@@ -327,19 +327,6 @@ impl<R: anvil_core::Repo> Agents<R> {
         let since = observed_since(all.iter(), at, now);
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         let mut unscoped = Vec::new();
-        // the copy names the project a session was started for; its repository may have moved since
-        let ties = |r: &Rec, name: &str, item: (&str, &str)| {
-            if r.chantier != name {
-                return false;
-            }
-            let started = scoped_chantier_of_path(&data.to_string_lossy(), &r.copy);
-            match (started.and_then(|(p, _)| p), item.0) {
-                (Some(p), project) if !project.is_empty() => {
-                    p == anvil_agents::key::id("p-", project)
-                }
-                _ => scope::is_of(&reg, &r.repo, item),
-            }
-        };
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -352,7 +339,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             };
             let mine: Vec<&Rec> = all
                 .iter()
-                .filter(|r| ties(r, &row.name, (&row.project, &st.repo)))
+                .filter(|r| scope::works_for(&reg, r, &row.key, &st.repo))
                 .collect();
             let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
             let any_lost = mine.iter().any(|r| r.lifecycle() == Lifecycle::Lost);
@@ -382,19 +369,15 @@ impl<R: anvil_core::Repo> Agents<R> {
                     _ => None,
                 },
             });
-            chantiers.push((
-                row.name.clone(),
-                row.project.clone(),
-                st.repo.clone(),
-                st.rec,
-            ));
+            chantiers.push((row.key.clone(), st.repo.clone(), st.rec));
             info.insert(row.key, (row.name, st.repo, launch));
         }
         items.sort_by(|a, b| a.key.cmp(&b.key));
         let mut sessions = Vec::new();
         let asked = |r: &&Rec| {
             (only.is_empty() || r.chantier == only)
-                && (project.is_empty() || scope::is_of(&reg, &r.repo, (project, "")))
+                && (project.is_empty()
+                    || scope::session_project(&reg, r).as_deref() == Some(project))
         };
         for r in all.iter().filter(asked) {
             let lifecycle = r.lifecycle();
@@ -410,13 +393,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             // ponytail: O(items x records) scan, an index by (name, project) if it ever shows
             let item = chantiers
                 .iter()
-                .rfind(|(n, p, c, _)| ties(r, n, (p, c)))
-                .map(|(_, _, _, c)| c);
+                .rfind(|(key, repo, _)| scope::works_for(&reg, r, key, repo))
+                .map(|(_, _, c)| c);
             let fenced = session_fenced(item, r.attempt, r.released);
             let copy_in_use = fenced && self.copy_in_use(ctx, r).await.is_err();
             sessions.push(SessionRow {
                 id: r.id.clone(),
-                chantier_key: r.chantier.clone(),
                 lifecycle,
                 lease_free,
                 launching: r.launching,
@@ -570,10 +552,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         let holders: Vec<Option<u32>> = recs(&ctx.store)
             .await?
             .iter()
-            .filter(|r| r.chantier == rec.chantier && scope::same_scope(&reg, &r.repo, &rec.repo))
+            .filter(|r| scope::same_item(&reg, r, rec))
             .map(|r| r.attempt)
             .collect();
-        let Some(project) = scope::ProjectOf::of_repo(&reg, &rec.repo) else {
+        let Some(project) = scope::session_project(&reg, rec) else {
             return Ok(false);
         };
         let st = super::chantier::write_stored(ctx, &rec.chantier, &project).await?;
@@ -698,10 +680,9 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<Option<String>, ActionError> {
         let reg = scope::Registry(ctx.projects);
         let held = |r: &Rec| {
-            r.chantier == name
-                && r.attempt == Some(attempt)
+            r.attempt == Some(attempt)
                 && r.lifecycle() == Lifecycle::Lost
-                && scope::same_scope(&reg, &r.repo, repo)
+                && scope::works_for(&reg, r, &super::chantier::key_of(&reg, repo, name), repo)
         };
         Ok(recs(&ctx.store).await?.into_iter().find(held).map(|r| r.id))
     }

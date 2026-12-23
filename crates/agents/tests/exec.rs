@@ -2,6 +2,7 @@
 mod common;
 
 use anvil_agents::exec::*;
+use anvil_agents::gesture::WorkItem;
 use anvil_agents::pilot::{CopyState, Extension, Outcome, Unreadable};
 use anvil_agents::refusal::*;
 use anvil_core::{Recipient, StoredStatus};
@@ -40,24 +41,59 @@ fn exit_status_mapping() {
     assert_eq!(result_of(Cause::Lost, None), Res::Unknown);
 }
 
-#[test]
-fn allowed_by_pilot_session_or_chantier() {
-    let c = |pilot, session, chantier| Caller {
-        pilot,
+fn not_yours() -> Result<(), Refusal> {
+    Err(Refusal::new(NOT_YOURS, "gesture", "not your gesture"))
+}
+
+fn asks<'a>(session: &'a str, item: &'a str) -> Caller<'a> {
+    Caller {
+        pilot: false,
         session,
-        chantier,
+        item,
+    }
+}
+
+#[test]
+fn allowed_by_pilot_or_depositing_session_whatever_the_work_item() {
+    let pilot = Caller {
+        pilot: true,
+        ..Caller::default()
     };
-    // a gesture with a chantier
-    assert!(allowed(&c(true, "", ""), "s1", "ch"));
-    assert!(allowed(&c(false, "s1", ""), "s1", "ch"));
-    assert!(allowed(&c(false, "", "ch"), "s1", "ch"));
-    assert!(!allowed(&c(false, "s2", "other"), "s1", "ch"));
-    // an anonymous caller never matches by emptiness
-    assert!(!allowed(&c(false, "", ""), "", "ch"));
-    // no chantier: any caller citing it
-    assert!(allowed(&c(false, "", ""), "s1", ""));
-    // control characters are stripped on both sides
-    assert!(allowed(&c(false, "s\u{1b}[31m1", ""), "s1\u{200b}", "ch"));
+    let key = WorkItem::Key("p-b/x".into());
+    assert_eq!(allowed(&pilot, "s1", &WorkItem::Unresolved), Ok(()));
+    for item in [WorkItem::None, key] {
+        assert_eq!(allowed(&pilot, "s1", &item), Ok(()));
+        assert_eq!(allowed(&asks("s1", ""), "s1", &item), Ok(()));
+        // control characters are stripped on both sides
+        let noisy = allowed(&asks("s\u{1b}[31m1", ""), "s1\u{200b}", &item);
+        assert_eq!(noisy, Ok(()));
+    }
+}
+
+#[test]
+fn a_work_item_is_matched_by_key_and_an_unresolved_one_by_nothing() {
+    let ask = |c_item, g_item: &WorkItem| {
+        // no session on either side never matches by emptiness
+        let by_none = allowed(&asks("", c_item), "", g_item).map_err(|r| r.id);
+        let by_other = allowed(&asks("s2", c_item), "s1", g_item).map_err(|r| r.id);
+        assert_eq!(by_none, by_other);
+        by_other
+    };
+    let key = WorkItem::Key("p-b/x".into());
+    assert_eq!(ask("p-b/x", &key), Ok(()));
+    for other in ["p-a/x", "x", ""] {
+        assert_eq!(ask(other, &key), Err(NOT_YOURS), "{other}");
+    }
+    // deliberately tied to no work item: a caller that designates none
+    assert_eq!(ask("", &WorkItem::None), Ok(()));
+    assert_eq!(ask("p-b/x", &WorkItem::None), Err(NOT_YOURS));
+    // tied to one that cannot be found: its own reason, whoever asks but the pilot
+    for other in ["p-b/x", "x", "?", ""] {
+        let got = ask(other, &WorkItem::Unresolved);
+        assert_eq!(got, Err(IDENTITY_UNRESOLVED), "{other}");
+        let depositor = allowed(&asks("s1", other), "s1", &WorkItem::Unresolved);
+        assert_eq!(depositor.map_err(|r| r.id), Err(IDENTITY_UNRESOLVED));
+    }
 }
 
 #[test]
@@ -65,14 +101,14 @@ fn take_order_is_who_then_rule_then_playable() {
     let (i, e) = (item(StoredStatus::Active, Recipient::Pilot), ext());
     // not yours wins over not authorized and not playable
     let f = facts(&i, &e, false);
-    assert_eq!(take_checks(&f, false).unwrap_err().id, NOT_YOURS);
+    assert_eq!(take_checks(&f, not_yours()).unwrap_err().id, NOT_YOURS);
     // not authorized wins over not playable
-    assert_eq!(take_checks(&f, true).unwrap_err().id, NOT_AUTHORIZED);
+    assert_eq!(take_checks(&f, Ok(())).unwrap_err().id, NOT_AUTHORIZED);
     let e = go();
     let f = facts(&i, &e, false);
-    let r = take_checks(&f, true).unwrap_err();
+    let r = take_checks(&f, Ok(())).unwrap_err();
     assert_eq!((r.id, r.blockers), (NOT_PLAYABLE, vec!["b-1".to_string()]));
-    assert_eq!(take_checks(&facts(&i, &e, true), true), Ok(()));
+    assert_eq!(take_checks(&facts(&i, &e, true), Ok(())), Ok(()));
 }
 
 #[test]
@@ -179,11 +215,11 @@ fn take_refuses_a_locked_request_after_the_rule_and_before_playable() {
     // ST-72 INV-2
     let i = item(StoredStatus::Active, Recipient::Pilot);
     let locked = with_outcome("unknown", 6);
-    let r = take_checks(&facts(&i, &locked, false), true).unwrap_err();
+    let r = take_checks(&facts(&i, &locked, false), Ok(())).unwrap_err();
     assert_eq!((r.id, r.field.as_str()), (OUTCOME_UNKNOWN, "outcome"));
     assert!(r.reason.contains("withdraws the go"), "{}", r.reason);
     assert_eq!(
-        take_checks(&facts(&i, &locked, true), false)
+        take_checks(&facts(&i, &locked, true), not_yours())
             .unwrap_err()
             .id,
         NOT_YOURS
@@ -193,7 +229,9 @@ fn take_refuses_a_locked_request_after_the_rule_and_before_playable() {
         ..locked.clone()
     };
     assert_eq!(
-        take_checks(&facts(&i, &no_go, true), true).unwrap_err().id,
+        take_checks(&facts(&i, &no_go, true), Ok(()))
+            .unwrap_err()
+            .id,
         NOT_AUTHORIZED
     );
     let stale = Extension {
@@ -201,13 +239,15 @@ fn take_refuses_a_locked_request_after_the_rule_and_before_playable() {
         ..locked
     };
     assert_eq!(
-        take_checks(&facts(&i, &stale, true), true).unwrap_err().id,
+        take_checks(&facts(&i, &stale, true), Ok(()))
+            .unwrap_err()
+            .id,
         NOT_AUTHORIZED
     );
     let unlocked = with_outcome("unknown", 4);
-    assert_eq!(take_checks(&facts(&i, &unlocked, true), true), Ok(()));
+    assert_eq!(take_checks(&facts(&i, &unlocked, true), Ok(())), Ok(()));
     let failed = with_outcome("failure", 6);
-    assert_eq!(take_checks(&facts(&i, &failed, true), true), Ok(()));
+    assert_eq!(take_checks(&facts(&i, &failed, true), Ok(())), Ok(()));
 }
 
 #[test]
@@ -362,7 +402,7 @@ proptest! {
     fn first_failure_wins(who in any::<bool>(), authorized_ok in any::<bool>(), playable in any::<bool>()) {
         let i = item(StoredStatus::Active, Recipient::Pilot);
         let e = if authorized_ok { go() } else { ext() };
-        let r = take_checks(&facts(&i, &e, playable), who);
+        let r = take_checks(&facts(&i, &e, playable), if who { Ok(()) } else { not_yours() });
         let expected = if !who { Some(NOT_YOURS) }
             else if !authorized_ok { Some(NOT_AUTHORIZED) }
             else if !playable { Some(NOT_PLAYABLE) } else { None };
@@ -373,7 +413,55 @@ proptest! {
     #[test]
     fn allowed_ignores_control(s in "[a-z0-9]{1,8}") {
         let noisy = format!("\u{200b}{s}\u{1b}[0m");
-        let c = Caller { pilot: false, session: &noisy, chantier: "" };
-        prop_assert!(allowed(&c, &s, "ch"));
+        prop_assert_eq!(allowed(&asks(&noisy, ""), &s, &WorkItem::Key("p-b/x".into())), Ok(()));
+    }
+}
+
+#[test]
+fn a_go_covers_only_the_order_it_sealed() {
+    let sealed = [
+        "make", "draft", "app", "acme/app", "/w", "c0ffee", "sub", "p-b/x", "b", "v1",
+    ];
+    let l = anvil_core::Value::List(sealed.map(|s| anvil_core::Value::Str(s.into())).into());
+    let fp = anvil_core::encode(&l);
+    let o = Order {
+        command: "make",
+        scope: "draft",
+        target: "app",
+        repo: "acme/app",
+        copy: "/w",
+        revision: "c0ffee",
+        rel_dir: "sub",
+        object: "",
+    };
+    assert!(bound(&fp, &o));
+    let others = [
+        Order { command: "x", ..o },
+        Order {
+            scope: "merge",
+            ..o
+        },
+        Order { target: "x", ..o },
+        Order { repo: "x", ..o },
+        Order { copy: "x", ..o },
+        Order { revision: "x", ..o },
+        Order { rel_dir: "x", ..o },
+    ];
+    for other in others {
+        assert!(!bound(&fp, &other), "{other:?}");
+    }
+    assert!(!bound("", &o));
+    // the object is part of the order for a merge, which has no command to name it
+    assert!(bound(&fp, &Order { object: "x", ..o }));
+    let pr = "code_review:acme/app#36";
+    let merge = fp.replace("draft", "merge").replace("v1", pr);
+    let o = Order {
+        scope: "merge",
+        object: pr,
+        ..o
+    };
+    assert!(bound(&merge, &o));
+    for object in ["", "code_review:acme/app#37"] {
+        assert!(!bound(&merge, &Order { object, ..o }), "{object}");
     }
 }

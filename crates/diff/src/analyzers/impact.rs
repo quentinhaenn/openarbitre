@@ -27,7 +27,7 @@ impl Analyzer for Impact {
         "impact"
     }
     fn version(&self) -> &'static str {
-        "1"
+        super::indexed_version()
     }
     fn run(&self, ctx: &Context) -> Result<Output, String> {
         let changed: Vec<String> = ctx

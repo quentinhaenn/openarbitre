@@ -342,6 +342,15 @@ pub fn scoped_copy_path(data: &str, project: &str, chantier: &str, session: &str
     )
 }
 
+/// The project prefix `copy` was cut under, when it has the shape of `scoped_copy_path`.
+pub fn copy_prefix(copy: &str) -> Option<&str> {
+    let parts: Vec<&str> = copy.split('/').collect();
+    match parts[..] {
+        [.., "worktrees", p, _, _] if crate::key::is_prefix(p) => Some(p),
+        _ => None,
+    }
+}
+
 /// `an/<chantier>/<session>`.
 pub fn branch_name(chantier: &str, session: &str) -> String {
     format!("an/{chantier}/{session}")

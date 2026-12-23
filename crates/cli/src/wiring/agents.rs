@@ -11,6 +11,7 @@ use anvil_agents::pilot::Extension;
 use anvil_agents::refusal::{
     FORM_INVALID, KEY_COLLISION, ORCHESTRATOR_NO_MERGE, Refusal, SCOPE_INVALID,
 };
+use anvil_agents::reply::CopyCheck;
 use anvil_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use anvil_agents::settings::Settings;
 use anvil_core::{
@@ -27,6 +28,11 @@ mod card;
 #[cfg(test)]
 #[path = "agents_card_tests.rs"]
 mod card_tests;
+#[path = "agents_change.rs"]
+mod change;
+#[cfg(test)]
+#[path = "agents_change_tests.rs"]
+mod change_tests;
 #[path = "agents_chantier.rs"]
 mod chantier;
 #[path = "agents_dates.rs"]
@@ -38,6 +44,8 @@ mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
 pub(crate) use exec::store_path;
+#[path = "agents_delivery.rs"]
+mod delivery;
 #[path = "agents_docs.rs"]
 mod docs;
 #[path = "agents_exec_ticket.rs"]
@@ -62,6 +70,8 @@ pub(crate) use progress::open_step;
 mod reconcile;
 #[path = "agents_reply.rs"]
 mod reply;
+#[path = "agents_result.rs"]
+mod result;
 #[path = "agents_roadmap.rs"]
 mod roadmap;
 #[path = "agents_role.rs"]
@@ -80,6 +90,7 @@ mod subs;
 mod wake;
 #[path = "agents_work.rs"]
 mod work;
+pub(crate) use chantier::cycle_of;
 pub(crate) use end::with_close;
 pub(crate) use session::{Proven, Who, proven, session_facts, who};
 pub(crate) use setup::with_declared;
@@ -97,6 +108,8 @@ pub struct Agents<R> {
     docker: Box<dyn Docker>,
     /// The data directory when it is not the store's (tests); else derived from the store path.
     data: Option<std::path::PathBuf>,
+    /// The reader of Review; `None` reads the records of the store (ST-244).
+    reviews: Option<Box<dyn crate::modules::review_port::Reviews>>,
     /// Test seam (ST-208 T-5, T-6): called with a label at the two points where a competing
     /// event may land, so a test orders it without threads.
     #[cfg(test)]
@@ -116,6 +129,7 @@ impl<R> Agents<R> {
             forge: Box::new(forge),
             docker: Box::new(CliDocker::new()),
             data: None,
+            reviews: None,
             #[cfg(test)]
             seam: std::cell::RefCell::new(None),
             #[cfg(test)]
@@ -174,6 +188,16 @@ impl<R> Agents<R> {
     #[cfg(test)]
     pub(crate) fn with_data(mut self, data: std::path::PathBuf) -> Self {
         self.data = Some(data);
+        self
+    }
+
+    /// What Review holds, played by a test (ST-244).
+    #[cfg(test)]
+    pub(crate) fn with_reviews(
+        mut self,
+        reviews: Box<dyn crate::modules::review_port::Reviews>,
+    ) -> Self {
+        self.reviews = Some(reviews);
         self
     }
 
@@ -463,9 +487,29 @@ impl<R: anvil_core::Repo> Agents<R> {
                 },
             ))
         });
-        let (g, extra) = match checked {
+        let (mut g, extra) = match checked {
             Ok(x) => x,
             Err(r) => {
+                return self
+                    .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
+                    .await;
+            }
+        };
+        let from = Extension {
+            session: ctx.principal.session().unwrap_or_default().into(),
+            copy: g.copy.clone(),
+            chantier: g.chantier.clone(),
+            verified,
+            ..Default::default()
+        };
+        g.origin = match self.origin_of(ctx, &from).await {
+            Ok(o) => o,
+            Err(anvil_agents::pilot::Unreadable(why)) => {
+                // a copy that is refused anyway says so itself
+                let facts = self.facts(&g).await?;
+                let Err(r) = g.seal(&facts) else {
+                    return Err(tool_error(why));
+                };
                 return self
                     .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
                     .await;
@@ -489,7 +533,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             if let Some(i) = found.filter(|i| i.stored == StoredStatus::Active) {
                 if g.form == Form::Authorize
-                    && let Some(o) = self.redeposit(ctx, &d, &g, i, &unblocks).await?
+                    && let Some(o) = self
+                        .redeposit(ctx, (&d, verified), &g, i, &unblocks)
+                        .await?
                 {
                     return Ok(o);
                 }
@@ -880,7 +926,11 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 // `command` first: the CLI conformance walker takes a usage line ending in
                 // `<COMMAND>` for a command group.
                 [
-                    vec![word("command", "The command, one or several lines.", true)],
+                    vec![word(
+                        "command",
+                        "The command, one or several lines; none for a merge.",
+                        false,
+                    )],
                     common(),
                     vec![
                         word("scope", scope, false),
@@ -1003,7 +1053,9 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(dates::descriptors())
         .chain(setup::descriptors())
         .chain(subs::descriptors())
+        .chain(result::descriptors())
         .chain(card::descriptors())
+        .chain(delivery::descriptors())
         .chain(reconcile::descriptors())
         .collect()
     }
@@ -1020,7 +1072,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 "agents.gesture.by-hand" => self.deposit(Form::ByHand, &input, ctx).await,
                 "agents.gesture.decide" => self.deposit(Form::Decision, &input, ctx).await,
                 "agents.report" => self.report(&input, ctx).await,
-                "agents.gesture.list" => gestures(&ctx.store).await,
+                "agents.gesture.list" => self.gestures(ctx).await,
                 pilot::SETTINGS_GET => pilot::settings_get(ctx).await,
                 pilot::GRANT
                 | pilot::REVOKE
@@ -1074,8 +1126,10 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 roadmap::LEFT => self.roadmap_left(&input, ctx).await,
                 dates::SET => self.dates_set(&input, ctx).await,
                 n if setup::NAMES.contains(&n) => self.setup_action(n, &input, ctx).await,
+                n if result::NAMES.contains(&n) => self.result_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 n if card::NAMES.contains(&n) => self.card_call(n, &input, ctx).await,
+                delivery::ANSWER => self.request_answer(&input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,
@@ -1224,45 +1278,52 @@ pub(crate) async fn waiting<S: Store>(
     Ok(out)
 }
 
-async fn gestures<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
-    let (items, _) = view.items().await.map_err(map_store)?;
-    let (edges, _) = view.edges().await.map_err(map_store)?;
-    let mut rows = Vec::new();
-    for (id, st) in view.records("gesture").await.map_err(map_store)? {
-        let Some(i) = items.iter().find(|i| i.id == id) else {
-            continue;
-        };
-        let t = |k: &str| st.text(k).unwrap_or_default();
-        let waiting = match (t("session"), t("chantier")) {
-            (s, _) if !s.is_empty() => s,
-            (_, c) if !c.is_empty() => format!("{} {c}", t("tool")),
-            _ => format!("{} {}", t("tool"), t("copy")),
-        };
-        let depositor = if t("verified") == "1" {
-            "verified depositor"
-        } else {
-            "unverified depositor"
-        };
-        let mut row = vec![
-            ("id", Value::Str(id.clone())),
-            ("form", Value::Str(t("form"))),
-            ("title", Value::Str(i.title.clone())),
-            ("recipient", Value::Str(i.recipient.as_str().into())),
-            ("status", Value::Str(i.stored.as_str().into())),
-            ("depositor", Value::Str(depositor.into())),
-            ("authorization", yes(!t("authorized").is_empty())),
-            ("stale", yes(!t("stale").is_empty())),
-            ("waiting", Value::Str(waiting)),
-            ("unblocks", Value::Int(unblocks(&items, &edges, &id) as i64)),
-        ];
-        for k in ["category", "address_dropped"] {
-            if !t(k).is_empty() {
-                row.push((k, Value::Str(t(k))));
+impl<R: anvil_core::Repo> Agents<R> {
+    async fn gestures<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+        let view = &ctx.store;
+        let (items, _) = view.items().await.map_err(map_store)?;
+        let (edges, _) = view.edges().await.map_err(map_store)?;
+        let mut rows = Vec::new();
+        for (id, st) in view.records("gesture").await.map_err(map_store)? {
+            let Some(i) = items.iter().find(|i| i.id == id) else {
+                continue;
+            };
+            let t = |k: &str| st.text(k).unwrap_or_default();
+            // a go that holds no more reads as stale (RG-ST37-1.2)
+            let live = i.stored == StoredStatus::Active;
+            let ext = Extension::read(|k| st.text(k));
+            let dead = live && matches!(self.origin_check(ctx, &ext).await, CopyCheck::Read(_));
+            let waiting = match (t("session"), t("chantier")) {
+                (s, _) if !s.is_empty() => s,
+                (_, c) if !c.is_empty() => format!("{} {c}", t("tool")),
+                _ => format!("{} {}", t("tool"), t("copy")),
+            };
+            let depositor = if t("verified") == "1" {
+                "verified depositor"
+            } else {
+                "unverified depositor"
+            };
+            let mut row = vec![
+                ("id", Value::Str(id.clone())),
+                ("form", Value::Str(t("form"))),
+                ("title", Value::Str(i.title.clone())),
+                ("recipient", Value::Str(i.recipient.as_str().into())),
+                ("status", Value::Str(i.stored.as_str().into())),
+                ("depositor", Value::Str(depositor.into())),
+                ("authorization", yes(!t("authorized").is_empty())),
+                ("stale", yes(dead || !t("stale").is_empty())),
+                ("waiting", Value::Str(waiting)),
+                ("unblocks", Value::Int(unblocks(&items, &edges, &id) as i64)),
+            ];
+            for k in ["category", "address_dropped"] {
+                if !t(k).is_empty() {
+                    row.push((k, Value::Str(t(k))));
+                }
             }
+            rows.push(object(row));
         }
-        rows.push(object(row));
+        Ok(object([("gestures", Value::List(rows))]))
     }
-    Ok(object([("gestures", Value::List(rows))]))
 }
 
 async fn refusals<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
