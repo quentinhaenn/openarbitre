@@ -27,6 +27,9 @@ mod code;
 #[path = "wiring/law.rs"]
 mod law;
 
+#[path = "wiring/law_build.rs"]
+mod law_build;
+
 #[path = "wiring/diff.rs"]
 mod diff;
 pub(crate) use diff::{merge_verdict, with_forge};
