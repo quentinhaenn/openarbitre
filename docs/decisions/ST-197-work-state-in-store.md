@@ -56,3 +56,5 @@ Before that, tried on a made-up store: passes, and refuses a file that is not a 
 3. Copy the chosen `.bak` to `anvil.db`.
 4. Start it again (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.anvil.serve.plist`) and compare the work items with the drill's output.
 5. Keep the files moved aside until the pilot has checked the app.
+
+Leave `anvil.db.home` where it is (`.ctdd/stories/ST-243/step-0.md`): the store put back at the same path acts at once. Elsewhere, or with the folder copied, it only reads until taken over in the page. A backup from before the first key answers `presence_unreadable`: put a later one back.
