@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Card } from './card.ts'
-import { capacitySetInput, nextSlots, needsQueue, oneAsk, slotsEmpty, toCapacity, todayIso } from './cockpit.ts'
+import { capacitySetInput, nextSlots, needsQueue, oneAsk, slotsEmpty, toCapacity, todayIso, unroutedEntries } from './cockpit.ts'
 import { toPrList } from './prs.ts'
 import { toQuestions } from './questions.ts'
 
@@ -82,4 +82,23 @@ test('a plan review already shown as a work row is asked once; every other ask s
   // One name in two projects: only the review of the row's own project is the same ask.
   assert.equal(keys(['st-2@p-emp']).includes('p:plan:st-2'), false)
   assert.equal(keys(['st-2@p-per']).includes('p:plan:st-2'), true)
+})
+
+// ST-245 rule 6 (.ctdd/stories/ST-245/01_sheet.md)
+
+const lost = { chantiers: [], unrouted: [{ pr: 'acme/app#7', request: 'q-1' }, { pr: 'acme/app#7', request: 'q-2' }] }
+
+test('each question without an addressee is one entry, two on one pull request included', () => {
+  assert.deepEqual(unroutedEntries(lost)?.map((e) => e.key), ['u:acme/app#7/q-1', 'u:acme/app#7/q-2'])
+})
+
+test('it names the pull request, says no agent will answer and links to it in Review', () => {
+  const [e] = unroutedEntries(lost) ?? []
+  assert.equal(e?.need.question, 'No work item holds acme/app#7: no agent will answer.')
+  assert.deepEqual(e?.link, { label: 'Open the question in Review', href: '#/review?sel=pr%3Aacme%2Fapp%237' })
+})
+
+test('a question routed, answered or withdrawn is gone; an unserved list is not an empty one', () => {
+  assert.deepEqual(unroutedEntries({ chantiers: [], unrouted: [] }), [])
+  assert.equal(unroutedEntries({ chantiers: [] }), null)
 })

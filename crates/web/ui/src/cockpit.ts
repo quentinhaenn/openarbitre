@@ -1,6 +1,7 @@
 // The Cockpit's pure rules: the Needs you queue, today's capacity, next slots.
 import { num, type Obj } from './api.ts'
 import type { Card } from './card.ts'
+import type { Need } from './needs.ts'
 import type { PlanEntry } from './progress.ts'
 import type { Question } from './questions.ts'
 import { inScope, type Scope } from './scope.ts'
@@ -18,6 +19,13 @@ export function needsQueue(i: QueueInput, s: Scope): NeedItem[] {
   const plans = i.plans.map((p): NeedItem => ({ key: `p:${p.id}`, kind: 'plan_review', ref: p.story, title: p.title, critical: false, project: p.project, env: p.project ? i.envOf(p.project) : undefined }))
   const questions = i.questions.map((q): NeedItem => ({ key: `q:${q.id}`, kind: 'kg_question', ref: q.id, title: q.key, critical: false }))
   return [...gestures.filter((g) => g.critical), ...gestures.filter((g) => !g.critical), ...plans, ...questions].filter((n) => inScope(s, n))
+}
+
+export type UnroutedEntry = { key: string; need: Need; link: { label: string; href: string } }
+
+/** Questions of the pilot no work item takes, from `agents.chantier.list`; `null` when unread (ST-245 rule 6). */
+export function unroutedEntries(_d: Obj): UnroutedEntry[] | null {
+  return []
 }
 
 /** The queue without the plan reviews that a work row (by its key) already asks for. */
