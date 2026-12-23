@@ -657,7 +657,8 @@ mod a_copy_of_the_store {
             Server::start(&env, &[])
         };
         let on_copy = serve(&copy);
-        std::thread::sleep(Duration::from_secs(3));
+        // past the first session poll, 10 s after the start (`P_SESSION_SECS`)
+        std::thread::sleep(Duration::from_secs(13));
         assert_eq!(f.log("resume.log"), "");
         assert_eq!(f.log("stop.log"), "");
         assert_eq!(backups(copy.parent().unwrap()), 0);
@@ -665,7 +666,7 @@ mod a_copy_of_the_store {
         // the control: the same store served at its place does both
         let _on_original = serve(&f.c.store);
         let t = Instant::now();
-        while f.log("resume.log").is_empty() && t.elapsed() < Duration::from_secs(10) {
+        while f.log("resume.log").is_empty() && t.elapsed() < Duration::from_secs(30) {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert_eq!(f.log("resume.log").trim(), "fk1");
@@ -676,7 +677,8 @@ mod a_copy_of_the_store {
     #[test]
     fn a_store_with_no_recorded_place_only_reads() {
         let (f, a) = original("copy-unplaced");
-        std::fs::remove_file(f.c.store.with_file_name("anvil.db.home")).unwrap();
+        // absent until a new store records its place
+        let _ = std::fs::remove_file(f.c.store.with_file_name("anvil.db.home"));
         only_reads(&f, &a, &f.c.store.clone());
         assert!(!f.c.store.with_file_name("anvil.db.home").exists());
     }
