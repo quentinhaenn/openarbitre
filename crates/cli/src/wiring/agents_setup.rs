@@ -610,6 +610,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         let Some(rec) = old.and_then(|o| all.iter().find(|r| r.id == o && !r.released)) else {
             return Ok("");
         };
+        // a copy only reads, and `setup.show` comes here: its store refuses even the stamp
+        // (`.ctdd/stories/ST-243/step-0.md` R-2)
+        if ctx.store.reserve_stamp().await.is_err() {
+            return Ok("");
+        }
         let _lock = lock(data)?;
         // an idle session is still open in the tool: stop it with its copy
         if let Some(t) = &rec.tool_ref {

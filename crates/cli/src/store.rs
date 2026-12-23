@@ -11,6 +11,38 @@ use std::task::{Context, Poll, Waker};
 use anvil_core::{ActionError, ApplyError, Cause, Damage, StoreError};
 use anvil_sqlite::{Options, SqliteStore};
 
+/// Refusal ids of `.ctdd/stories/ST-243/step-0.md` ("Contract").
+pub const STORE_IS_COPY: &str = "store_is_copy";
+pub const PRESENCE_UNREADABLE: &str = "presence_unreadable";
+
+/// Refuses `store` when it is not at its own place (`.ctdd/stories/ST-243/step-0.md` R-2).
+pub fn at_place(store: &SqliteStore) -> Result<(), ActionError> {
+    if store.at_place() {
+        return Ok(());
+    }
+    Err(ActionError::refusal(
+        STORE_IS_COPY,
+        format!(
+            "{} is a copy of a store and only reads: take it over from the interface, or use the store at its own place",
+            store.path().display()
+        ),
+    ))
+}
+
+/// A copy accepts no write (R-2).
+fn guarded(store: SqliteStore) -> Result<SqliteStore, ActionError> {
+    if !store.at_place() {
+        store.set_query_only(true).map_err(map_store)?;
+    }
+    Ok(store)
+}
+
+/// The platform's default store, whatever `ANVIL_STORE` says (R-6).
+pub fn default_location() -> Option<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|_| k != "ANVIL_STORE");
+    location(None, env, std::env::consts::OS, false).ok()
+}
+
 /// The store of this process, for every caller: `flag`, else the environment. A development
 /// build, tests included, refuses the platform default (`docs/decisions/store-isolation.md`).
 /// Absolute, so that a session started elsewhere finds the same file.
@@ -86,7 +118,7 @@ pub fn open(path: &Path) -> Result<SqliteStore, ActionError> {
             )
         })?;
     }
-    SqliteStore::open(path, &Options::default()).map_err(map_store)
+    guarded(SqliteStore::open(path, &Options::default()).map_err(map_store)?)
 }
 
 /// Opens `path` only if it already holds a store, never writing (RG-ST04-2.3; plan P-8):
@@ -114,7 +146,7 @@ pub fn open_existing(path: &Path) -> Result<Option<SqliteStore>, ActionError> {
     };
     match SqliteStore::open(path, &no_create) {
         Err(_) if !path.exists() => Ok(None),
-        r => r.map(Some).map_err(map_store),
+        r => guarded(r.map_err(map_store)?).map(Some),
     }
 }
 

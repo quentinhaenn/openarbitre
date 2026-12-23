@@ -10,11 +10,15 @@ export type Presence = {
   authenticators: { id: string; label: string }[]
   /** The served store is a sandbox: the window opens without Touch ID (ST-167). */
   sandbox: boolean
+  /** The served store is a copy: it only reads; what taking it over would do (.ctdd/stories/ST-243/step-0.md R-4). */
+  copy?: { path: string; sessions: number; approvals: number }
 }
 
 export function toPresence(d: Obj): Presence | null {
   if (!Array.isArray(d.authenticators)) return null
+  const adopt = (d.adopt ?? {}) as Obj
   return {
+    copy: d.copy === true ? { path: str(adopt, 'path') ?? '', sessions: num(adopt, 'sessions') ?? 0, approvals: num(adopt, 'approvals') ?? 0 } : undefined,
     open: d.open === true,
     remainingS: Math.max(0, num(d, 'remaining_s') ?? 0),
     reason: str(d, 'reason_closed') || undefined,

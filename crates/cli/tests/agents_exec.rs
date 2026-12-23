@@ -1127,6 +1127,33 @@ fn a_valid_ticket_runs_the_gesture_once() {
     assert!(line.starts_with("refused\texec_ticket_invalid\t"), "{line}");
 }
 
+/// ST-243 step 0 R-2: `exec-envelope` meets no action check, so a copy must not even take.
+#[test]
+fn the_envelope_runs_nothing_from_a_copy() {
+    let c = ctx("ticket-copy");
+    let id = c.granted("copied", "touch ran.txt", &[]);
+    put_ticket(&c, TID, &id, NOW + 30_000);
+    let there = c.store.parent().unwrap().join("copy");
+    std::fs::create_dir_all(&there).unwrap();
+    let copy = Ctx {
+        store: there.join("anvil.db"),
+        copy: c.copy.clone(),
+        tick: Default::default(),
+    };
+    c.store_handle().backup_to(&copy.store).unwrap();
+    let (code, line) = envelope(&copy, &id, &[], &format!("{TID}\n"));
+    assert!(!c.copy.join("ran.txt").exists(), "{line}");
+    assert_eq!(code, 1, "{line}");
+    let (code, line) = envelope(&c, &id, &[], &format!("{TID}\n"));
+    assert_eq!(
+        (code, line.as_str()),
+        (0, "taken"),
+        "the original still runs"
+    );
+    c.settled(&id);
+    assert!(c.copy.join("ran.txt").exists());
+}
+
 fn declare(c: &Ctx, project: &str, repo: &str) {
     let clock = SimClock::new(NOW);
     let ctx = anvil_memory::ops::Ctx::new(&clock, Author::UiUser, "declare");

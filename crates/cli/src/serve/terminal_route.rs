@@ -130,6 +130,8 @@ pub fn route(
 }
 
 fn open(ctx: &Ctx, run: &Run, b: &Value) -> Outcome {
+    // `.ctdd/stories/ST-243/step-0.md` R-2
+    crate::store::at_place(run.store)?;
     let dir = text(b, "dir").unwrap_or_default();
     let (cols, rows) = size(int(b, "cols").unwrap_or(0), int(b, "rows").unwrap_or(0))
         .map_err(|m| ActionError::usage("input_invalid", m))?;

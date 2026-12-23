@@ -97,6 +97,10 @@ pub(crate) fn execute(
     store: &SqliteStore,
     clock: &dyn Clock,
 ) -> Outcome {
+    // the one door: a copy only reads (`.ctdd/stories/ST-243/step-0.md` R-2)
+    if action.mutating && action.name != foundation::ADOPT {
+        store::at_place(store)?;
+    }
     // Sandbox cut: every action that reaches GitHub or Google or the real keychain (ST-167).
     if matches!(
         action.name.as_str(),
@@ -109,6 +113,7 @@ pub(crate) fn execute(
             | "prs.merge"
             | "prs.refresh"
             | "diff.interpret"
+            | foundation::ADOPT
     ) && crate::sandbox::is_sandbox(store.path())
     {
         return Err(ActionError::refusal(

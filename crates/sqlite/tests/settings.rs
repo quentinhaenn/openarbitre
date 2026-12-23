@@ -54,6 +54,49 @@ fn creation_and_reopen() {
     assert_eq!(raw_k(&raw), (0, 0));
 }
 
+fn home_of(p: &Path) -> PathBuf {
+    p.with_file_name("store.db.home")
+}
+
+/// ST-243 step 0 R-3: a new store writes its place over whatever `.home` lies there.
+#[test]
+fn a_new_store_takes_its_place_over_a_leftover_home() {
+    for empty_file in [false, true] {
+        let p = path();
+        open(&p).take_place().unwrap();
+        for side in ["store.db", "store.db-wal", "store.db-shm"] {
+            let _ = std::fs::remove_file(p.with_file_name(side));
+        }
+        if empty_file {
+            std::fs::write(&p, b"").unwrap();
+        }
+        assert!(home_of(&p).is_file());
+        let s = open(&p);
+        assert!(s.at_place(), "empty_file={empty_file}");
+        assert!(!s.owned().unwrap(), "empty_file={empty_file}");
+    }
+}
+
+/// ST-243 step 0 R-3: a creation whose place cannot be written commits nothing, and the next
+/// opening creates the store at its place.
+#[test]
+fn a_creation_cut_short_leaves_no_store_and_locks_nothing_out() {
+    let p = path();
+    std::fs::create_dir_all(home_of(&p).join("in-the-way")).unwrap();
+    let r = SqliteStore::open(&p, &Options::default());
+    assert!(matches!(r.err(), Some(StoreError::Unavailable(_))));
+    let raw = Connection::open(&p).unwrap();
+    let tables: i64 = raw
+        .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(tables, 0);
+    drop(raw);
+    std::fs::remove_dir_all(home_of(&p)).unwrap();
+    let s = open(&p);
+    assert!(s.at_place());
+    assert!(!s.owned().unwrap());
+}
+
 #[test]
 fn thousand_distinct_devices() {
     let dir = path().parent().unwrap().to_owned();

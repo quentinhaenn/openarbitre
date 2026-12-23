@@ -341,6 +341,26 @@ fn a_new_start_after_the_end_keeps_the_items_and_removes_the_old_copy() {
     assert!(copies.contains(&f.field("session", &second, "copy")));
 }
 
+/// ST-243 step 0 R-2: `setup.show` reads, so on a copy it releases nothing.
+#[test]
+fn show_on_a_copy_releases_no_ended_session() {
+    let mut f = fixture("copy-show");
+    f.trust(&f.repo, "yes").unwrap();
+    let session = txt(&f.start().unwrap(), "session");
+    f.end(&session);
+    let old_copy = f.field("session", &session, "copy");
+    let copy = f.dir.join("copy.db");
+    f.store.backup_to(&copy).unwrap();
+    let original = std::mem::replace(&mut f.store, crate::store::open(&copy).expect("copy"));
+    f.call("agents.setup.show", &[("project", "acme")]).unwrap();
+    assert_eq!(f.field("session", &session, "released"), "");
+    assert!(f.worktrees().contains(&old_copy));
+    // the control: the original releases it
+    f.store = original;
+    f.call("agents.setup.show", &[("project", "acme")]).unwrap();
+    assert_eq!(f.field("session", &session, "released"), "1");
+}
+
 /// The inputs of `crates/web/ui/src/setup.ts` `plan` meet the descriptors (a missing list was `input_invalid`).
 #[test]
 fn the_validate_inputs_of_the_page_conform_to_their_descriptors() {

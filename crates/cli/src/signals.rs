@@ -62,6 +62,10 @@ fn try_show_and_mark(
     for s in &signals {
         let _ = writeln!(err, "{}", line(s.at, &tz, &s.message));
     }
+    // on a copy they stay unread for the original (`.ctdd/stories/ST-243/step-0.md`)
+    if !store.at_place() {
+        return Ok(());
+    }
     let marks: Vec<_> = signals
         .iter()
         .map(|s| system(&s.record, read_change()))

@@ -76,7 +76,9 @@ fn check(store_file: &Path) -> std::io::Result<bool> {
     let file = store_file.canonicalize()?;
     let marker = file.with_file_name(MARKER);
     let regular = |p: &Path| std::fs::symlink_metadata(p).map(|m| m.file_type().is_file());
-    if !regular(&file)? || !regular(&marker)? {
+    // the platform's default store is never a sandbox (`.ctdd/stories/ST-243/step-0.md` R-6)
+    let default = crate::store::default_location().and_then(|d| d.canonicalize().ok());
+    if default.as_ref() == Some(&file) || !regular(&file)? || !regular(&marker)? {
         return Ok(false);
     }
     Ok(std::fs::read_to_string(marker)?.trim() == "anvil-sandbox v1")

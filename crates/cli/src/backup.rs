@@ -24,6 +24,13 @@ fn date_in(store: &Path, name: &str) -> Option<Date> {
     day.parse().ok()
 }
 
+/// Whether `name` is that of a dated backup of some store: `*.<YYYY-MM-DD>.bak`.
+pub fn is_backup_name(name: &str) -> bool {
+    name.strip_suffix(".bak")
+        .and_then(|n| n.rsplit_once('.'))
+        .is_some_and(|(_, day)| day.len() == 10 && day.parse::<Date>().is_ok())
+}
+
 /// The dates of the names that are backups of `store` (`<file name>.<YYYY-MM-DD>.bak`); other
 /// names, and impossible dates, are left out.
 pub fn dates_of(store: &Path, names: &[String]) -> Vec<Date> {
@@ -87,6 +94,10 @@ fn names_beside(store: &Path) -> Result<Vec<String>, ActionError> {
 /// What `serve` runs at start: a copy when `due`, then the `expired` ones deleted. `Ok(None)`
 /// when none was due or the name was taken (silent); other failures are the caller's to print.
 pub fn at_start(store: &SqliteStore, now: u64) -> Result<Option<PathBuf>, ActionError> {
+    // none from a copy (`.ctdd/stories/ST-243/step-0.md` R-2)
+    if !store.at_place() {
+        return Ok(None);
+    }
     let today = day_of(now);
     let path = store.path();
     let newest = dates_of(path, &names_beside(path)?).into_iter().max();

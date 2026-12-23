@@ -51,8 +51,15 @@ Before that, tried on a made-up store: passes, and refuses a file that is not a 
 
 ## Restore runbook
 
-1. Stop `anvil serve`: `launchctl bootout gui/$(id -u)/dev.anvil.serve`. Check that no `anvil` process is left.
-2. Move `anvil.db`, `anvil.db-wal` and `anvil.db-shm` aside, together. A stale `-wal` or `-shm` beside a replaced file corrupts it.
-3. Copy the chosen `.bak` to `anvil.db`.
-4. Start it again (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.anvil.serve.plist`) and compare the work items with the drill's output.
-5. Keep the files moved aside until the pilot has checked the app.
+1. End the live agent sessions (`anvil agents session list`, then `anvil agents session stop --id <id>`). The status line of a live session opens the store and can create an empty one between two steps below.
+2. Stop `anvil serve`: `launchctl bootout gui/$(id -u)/dev.anvil.serve`. Check that no `anvil` process is left.
+3. In the store's folder, copy the chosen backup to a temporary name: `cp anvil.db.<YYYY-MM-DD>.bak anvil.db.restore`.
+4. Move the old store aside, its `anvil.db.home` too, and rename, in one command. A stale `-wal` or `-shm` beside a replaced file corrupts it. Without `anvil.db.home` the store put back only reads, so no agent wakes before step 5.
+   ```
+   d=aside-$(date +%s); mkdir "$d" && { mv -n anvil.db anvil.db-wal anvil.db-shm anvil.db.home "$d"/ 2>/dev/null; mv -n anvil.db.restore anvil.db; }
+   ```
+   If `anvil.db.restore` is still there, something created a store in between: stop it and run the same command again. Each run makes its own folder.
+5. Start `serve` again (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.anvil.serve.plist`). The page says the store is a copy: take it over (one Touch ID). The take-over cancels every unused approval, those the backup brought back included. A session whose working copy is in this folder stays: Anvil may resume it from here on, without any approval.
+6. Compare the work items with the drill's output, and keep the files moved aside until the pilot has checked the app.
+
+Do not leave `anvil.db.home` in place (`.ctdd/stories/ST-243/step-0.md`): the store put back would act at once, wake the sessions the backup holds as live, and accept the approvals they had already used. A backup from before the first key cannot be taken over: put a later one back.

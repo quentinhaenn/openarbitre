@@ -57,10 +57,15 @@ fn switch(env: &Env, m: &str, on: bool) {
     assert_eq!(r.code, 0, "{verb} {m}: {}", r.stdout);
 }
 
-/// Copy of the store file into a new directory (same device, same data).
+/// Copy of the store file into a new directory (same device, same data), with a place of its own:
+/// without one it only reads (ST-243 step 0).
 fn copy(env: &Env, tag: &str) -> Env {
     let store = tmp(tag).join("anvil.db");
     std::fs::copy(&env.store, &store).expect("copy store");
+    anvil_sqlite::SqliteStore::open(&store, &Default::default())
+        .expect("open the copy")
+        .take_place()
+        .expect("give the copy its place");
     Env {
         store,
         vars: env.vars.clone(),
@@ -337,6 +342,10 @@ fn check_7_parity_across_surfaces() {
                 .filter(|(_, actions)| actions.contains(name))
                 .map(|(s, _)| s.call(&copy(&base, "conf-7-call"), name, &input_of(a)))
                 .collect();
+            // identical refusals would pass the parity below (ST-243 step 0)
+            for c in &calls {
+                assert_ne!(c.doc["error"]["id"], "store_is_copy", "{name}");
+            }
             for w in calls.windows(2) {
                 assert_eq!((w[0].code, &w[0].doc), (w[1].code, &w[1].doc), "{name}");
             }
