@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as folds from './folds.ts'
+import { gateOf } from './gateReads.ts'
 import type { Comparison, Report } from './renderDecision.ts'
 
 const at = (path: string, start: number, end = start) => ({ kind: 'code', ref: { revision: 'h' }, path, side: 'new', range: { start, end }, role: 'context', claim: 'call', support: [] })
@@ -93,12 +94,125 @@ test('the share of lines in no decision is rounded down, and says nothing at zer
   assert.equal(folds.unexplainedWarning(null), 'Lines not counted: the report carries no line accounting')
 })
 
-test('the running head names a decision only when one is read', () => {
-  const ds = [{ id: 'a' }, { id: 'b' }]
-  assert.deepEqual(folds.reading(null, ds), { at: 'before', words: '2 decisions below' })
-  assert.deepEqual(folds.reading(null, [{ id: 'a' }]), { at: 'before', words: '1 decision below' })
-  assert.deepEqual(folds.reading('b', ds), { at: 'decision', id: 'b' })
-  assert.deepEqual(folds.reading('past', ds), { at: 'past' })
-  assert.equal(folds.reading(null, []), null)
-  assert.deepEqual(folds.reading('of another report', ds), { at: 'before', words: '2 decisions below' })
+const row = (id: string, o: Partial<folds.Ranked> = {}): folds.Ranked => ({ id, path: `${id}.rs`, uses: 0, risk: 'medium', refused: false, contradicted: false, ...o })
+
+test('decisions rank by refusal or contradiction, then risk, then uses, then path', () => {
+  const r = folds.rankDecisions([
+    row('low', { risk: 'low', uses: 99 }), row('b', { uses: 2 }), row('unknown', { risk: null }), row('a', { uses: 2 }),
+    row('used', { uses: 3 }), row('high', { risk: 'high' }), row('contra', { risk: 'low', contradicted: true }), row('refused', { risk: 'low', refused: true, uses: 1 }),
+  ])
+  assert.deepEqual(r.listed, ['refused', 'contra', 'high', 'unknown', 'used', 'a', 'b'])
+  assert.deepEqual(r.rest, ['low'])
+  assert.equal(r.highest, 'low')
+})
+
+test('seven decisions are all listed; refused, contradicted and high ones are never in the rest', () => {
+  assert.deepEqual(folds.rankDecisions(Array.from({ length: 7 }, (_, i) => row(`d${i}`))).rest, [])
+  const many = [...Array.from({ length: 9 }, (_, i) => row(`h${i}`, { risk: 'high' })), row('m'), row('l', { risk: 'low' })]
+  const r = folds.rankDecisions(many)
+  assert.equal(r.listed.length, 9)
+  assert.deepEqual([r.rest, r.highest], [['m', 'l'], 'medium'])
+})
+
+const DEC = (id: string, evidence: ReturnType<typeof at>[] = [at(`${id}.rs`, 1)], observations: string[] = []) => ({ id, after: { text: id, basis: 'fact' }, evidence, observations })
+const report = (o: Record<string, unknown> = {}) => ({ status: 'complete', repo: 'r', pr: 1, head: 'h', base: { resolved: 'b' }, decisions: [DEC('one')], unaddressed: [], withdrawn: [], analyzers: [{ name: 'a' }], limits: [], residuals: { fragments: { total: 10, cited: 10, mechanical: 0, uncited: 0 }, blocks: { explained: 1, partial: 0, unexplained: 0, mechanical: 0 } }, ...o }) as unknown as Report
+const sumDec = (coverage = 'respects', o: Record<string, unknown> = {}) => ({ id: 'one', category: 'config', summary: 'one', files: ['one.rs'], risk: 'high', coverage, digest: '0123456789abcdef', review: 'to_review', ...o })
+const summary = (o: Record<string, unknown> = {}) => gateOf({ ok: true, data: { base: 'b', head: 'h', verdict: 'pass', rules: [{ name: 'layers', state: 'ok', violations: 0 }], zones_lowered: [], base_refused: false, decisions: [sumDec()], ...o } })
+const GREEN = { label: 'Checks', state: 'info' as const, word: 'none failing', text: '1 check' }
+const NONE = { label: 'Checks', state: 'unknown' as const, text: 'GitHub reports no check on this head.' }
+const idsOf = (xs: folds.Risk[]) => xs.map((x) => x.id)
+const one = (xs: folds.Risk[], id: string) => xs.find((x) => x.id === id)!
+
+test('a change with nothing to say has no risk line', () => {
+  assert.deepEqual(folds.risks(report(), comparison(), summary(), GREEN), [])
+})
+
+test('no check, no rule, an uncovered decision and an unread summary are never good news', () => {
+  assert.deepEqual(idsOf(folds.risks(report(), comparison(), summary(), NONE)), ['no-check'])
+  assert.deepEqual(idsOf(folds.risks(report(), comparison(), summary({ rules: [] }), GREEN)), ['no-rule'])
+  assert.deepEqual(idsOf(folds.risks(report(), comparison(), summary({ decisions: [sumDec('uncovered')] }), GREEN)), ['no-rule'])
+  assert.deepEqual(idsOf(folds.risks(report(), comparison(), summary({ base_refused: true }), GREEN)), ['base-rules'])
+  assert.deepEqual(idsOf(folds.risks(report(), comparison(), summary({ base_refused: undefined }), GREEN)), ['base-rules'])
+  assert.deepEqual(idsOf(folds.risks(report(), comparison(), { kind: 'down' }, GREEN)), ['decisions'])
+  assert.deepEqual(idsOf(folds.risks(report(), comparison(), summary({ decisions: undefined, decisions_error: 'change_too_large' }), GREEN)), ['decisions'])
+})
+
+test('laws, rules, zones and tests have their line with names; a cited one too', () => {
+  const c = comparison([], [obs('the law L-1', 'law-changed'), obs('rule layers', 'rule-removed'), obs('test a', 'test-removed'), obs('test b', 'assertions-lowered')])
+  const r = folds.risks(report({ decisions: [DEC('one', undefined, ['rule layers'])], unaddressed: ['the law L-1', 'test a', 'test b'] }), c, summary({ rules: [{ name: 'deps', state: 'weakened', violations: 0 }], zones_lowered: ['src/auth.rs'] }), GREEN)
+  assert.deepEqual(idsOf(r), ['law-changed', 'rule-removed', 'rule-weakened', 'zone-lowered', 'tests'])
+  assert.equal(one(r, 'tests').words, '1 test removed, 1 checking less')
+  assert.deepEqual(one(r, 'rule-removed').names, ['rule layers'])
+  assert.deepEqual(one(r, 'rule-weakened').names, ['deps'])
+  assert.deepEqual(one(r, 'zone-lowered').names, ['src/auth.rs'])
+  assert.match(one(r, 'law-changed').words, /1 law changed/)
+})
+
+test('contradiction, missing source, structural, unknown kind, wide use and lines each have a line; routine kinds none', () => {
+  const wide = obs('wide one', 'callers', Array.from({ length: 10 }, (_, i) => at('src/b.rs', i + 1)))
+  const narrow = obs('narrow', 'callers', [at('src/c.rs', 1)])
+  const c = comparison([], [wide, narrow, obs('dep x', 'dependency'), obs('dep y', 'dependency'), obs('new kind', 'from-tomorrow'), obs('lock', 'lockfile'), obs('pic', 'binary')])
+  const against = { ...at('one.rs', 1), role: 'contradicts' }
+  const r = folds.risks(report({ decisions: [DEC('one', [against]), DEC('two', [])], unaddressed: c.observations.map((o) => o.id), residuals: { fragments: { total: 100, cited: 3, mechanical: 0, uncited: 97 }, blocks: { explained: 1, partial: 0, unexplained: 1, mechanical: 0 } } }), c, summary(), GREEN)
+  assert.deepEqual(idsOf(r).sort(), ['contradicted', 'no-source', 'obs:binary', 'obs:dependency', 'obs:from-tomorrow', 'unexplained', 'wide'])
+  assert.deepEqual(one(r, 'contradicted').at, ['one'])
+  assert.deepEqual(one(r, 'no-source').at, ['two'])
+  assert.deepEqual([one(r, 'obs:dependency').at, one(r, 'obs:dependency').fold], [['dep x', 'dep y'], 'observations'])
+  assert.match(one(r, 'obs:dependency').words, /2/)
+  assert.match(one(r, 'obs:from-tomorrow').words, /from-tomorrow/)
+  assert.equal(one(r, 'unexplained').words, '97% of this change is in no decision')
+  assert.equal(one(r, 'wide').words, 'Widely used code in no decision')
+  assert.equal(one(r, 'no-source').words, '1 decision without a source')
+})
+
+test('every warning of the observation fold is a line of the list', () => {
+  const c = comparison([], [obs('t', 'test-removed'), obs('r', 'rule-removed'), obs('m', 'mode'), obs('n', 'from-tomorrow'), obs('z', 'generated', [{ ...at('a.rs', 1), role: 'contradicts' }])])
+  const unaddressed = c.observations.map((o) => o.id)
+  const words = folds.risks(report({ unaddressed }), c, summary(), GREEN).map((x) => x.words).join(' | ')
+  for (const w of folds.observationWarnings(unaddressed, c).filter((w) => !/to look at/.test(w))) assert.ok(words.includes(w), `${w} in ${words}`)
+  assert.match(words, /mode/)
+  assert.match(words, /from-tomorrow/)
+})
+
+test('a report that cannot say, no analyzer and each limit have a line', () => {
+  assert.equal(folds.risks(report({ status: 'unavailable', decisions: undefined, residuals: undefined }), undefined, summary(), GREEN)[0].id, 'report')
+  assert.ok(idsOf(folds.risks(report({ status: 'partial' }), comparison(), summary(), GREEN)).includes('report'))
+  assert.ok(idsOf(folds.risks(report({ analyzers: [] }), comparison(), summary(), GREEN)).includes('no-analyzer'))
+  const r = folds.risks(report({ limits: [{ code: 'unread_files', text: '4 files were not read' }, { code: 'code_of_tomorrow', text: 'something new' }, { code: 'pr_body_unavailable', text: 'x' }] }), comparison(), summary(), GREEN)
+  assert.deepEqual(idsOf(r), ['limit:unread_files', 'limit:code_of_tomorrow'])
+  assert.match(one(r, 'limit:unread_files').words, /4 files were not read/)
+})
+
+test('the list keeps the order and the words of the accepted mock-up', () => {
+  const wide = obs('w', 'callers', Array.from({ length: 10 }, (_, i) => at('src/b.rs', i + 1)))
+  const c = comparison([], [wide, obs('t', 'test-removed'), obs('a', 'assertions-lowered'), obs('b', 'assertions-lowered')])
+  const r = folds.risks(report({ decisions: [DEC('one'), DEC('two', []), DEC('three', []), DEC('four')], unaddressed: ['w', 't', 'a', 'b'], residuals: { fragments: { total: 100, cited: 3, mechanical: 0, uncited: 97 }, blocks: { explained: 1, partial: 0, unexplained: 1, mechanical: 0 } } }), c, summary({ rules: [] }), NONE)
+  assert.deepEqual(idsOf(r), ['unexplained', 'no-check', 'no-rule', 'tests', 'wide', 'no-source'])
+  assert.deepEqual(r.map((x) => x.words), ['97% of this change is in no decision', 'No check is reported on this head', 'No rule covers these 4 decisions', '1 test removed, 2 checking less', 'Widely used code in no decision', '2 decisions without a source'])
+})
+
+
+test('a contradicting observation cited by a decision counts, and points at that decision', () => {
+  const c = comparison([], [obs('o', 'callers', [{ ...at('src/a.rs', 1), role: 'contradicts' }])])
+  const r = folds.risks(report({ decisions: [DEC('one', undefined, ['o'])] }), c, summary(), GREEN)
+  assert.deepEqual([one(r, 'contradicted')?.words, one(r, 'contradicted')?.at], ['1 contradicted by a source', ['one']])
+})
+
+test('no-rule names only the decisions really uncovered; an unmatched one never points at a covered one', () => {
+  const two = report({ decisions: [DEC('one'), DEC('two')] })
+  const covered = sumDec()
+  const bare = sumDec('uncovered', { id: 'two', summary: 'two', files: ['two.rs'] })
+  const linked = one(folds.risks(two, comparison(), summary({ decisions: [covered, bare] }), GREEN), 'no-rule')
+  assert.deepEqual([linked.at, linked.names, linked.fold], [['two'], ['two'], undefined])
+  const apart = one(folds.risks(two, comparison(), summary({ decisions: [covered, sumDec('uncovered', { id: 'z', summary: 'elsewhere' })] }), GREEN), 'no-rule')
+  assert.deepEqual([apart.at, apart.names, apart.fold], [[], ['elsewhere'], 'other'])
+})
+
+test('an unread summary says why, a stale review and unavailable review fields have their lines', () => {
+  assert.deepEqual(one(folds.risks(report(), comparison(), { kind: 'down' }, GREEN), 'decisions').names, ['The service does not answer: the decision summary is not read.'])
+  const r = folds.risks(report(), comparison(), summary({ base_refused: true, stale_reviews: [{ decision: 'one', state: 'accepted', digest: '0123456789abcdef', head: 'abcdef0123' }] }), GREEN)
+  assert.deepEqual(idsOf(r), ['base-rules', 'stale-review'])
+  assert.equal(one(r, 'stale-review').words, 'A review no longer applies: one changed since head abcdef0 (digest 01234567).')
+  const f = folds.risks(report({ limits: [{ code: 'review_fields_unavailable', text: 'review fields are unavailable' }] }), comparison(), summary(), GREEN)
+  assert.deepEqual(idsOf(f), ['limit:review_fields_unavailable'])
 })

@@ -29,3 +29,22 @@ Findings 1 to 7 were seen failing on the code before the fixes, except 2, which 
 | open folds forgotten | 2 |
 
 Not checked: a real screen reader, contrast, real touch, Safari, Firefox, the live service.
+
+## Delivery 2 (the summary, then one decision)
+
+One independent Opus reviewer (effort medium) on `3ffa1320`, after the older browser cases were adapted. Verdict: not ready, one blocking finding, five to fix. No way found to accept without every source shown, nor to merge on a head that was not read.
+
+| Finding | After |
+|---|---|
+| B1, a typed refusal lost when its decision is left; a rejected refusal lost silently | Fixed: what a verdict well holds outlives it, the call in flight included; a failure is said outside the page. |
+| F1, the bar said "no blocker reported" over a listed blocker | Fixed: the bar reads the blockers of the list. |
+| F2, "the check runs when you merge" with the summary unread | Fixed. |
+| F3, a recorded refusal left the blockers when the head moved | Fixed. |
+| F4, cited contradiction, `no-rule` pointing to a covered decision, observation source unreadable, `decisions` with no cause, stale review | Fixed; new line `stale-review`. |
+| F5, the report's own importance shown nowhere | Fixed, when no summary decision is matched. |
+| Minor: double `esc`, rank moving under the reader, "no other use observed" without a comparison, running head without a scroll, description link, two weak assertions | Fixed. |
+| Minor: a written reason asked by the merge while a decision is open is said only on return; `esc` with the "More" menu open leaves it open; the page title does not change with the decision | Not fixed. |
+
+Each fix has a case, seen failing on the code before it, but the `reveal()` selector cleanup, which changes nothing observable. The fixes were not read again by the reviewer.
+
+Not checked: a real screen reader, real touch, contrast, Safari, Firefox, the real #618, #510 and #634 reports, more than seven decisions in a browser, the live service.
