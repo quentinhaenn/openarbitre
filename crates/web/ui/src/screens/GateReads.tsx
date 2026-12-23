@@ -1,5 +1,5 @@
 // What the merge gate reads, on the review page: the decision summary and its verdicts (.ctdd/stories/ST-220/04_plan.md, T-5a).
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { read } from '../api.ts'
 import { clearIf, outcomeLine } from '../card.ts'
 import { acceptWaits, BASE_UNKNOWN, freshWords, gateOf, recordedWords, short, unlinkedLock, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
@@ -34,15 +34,26 @@ export function useGate(live: { locator: string } | undefined, head: string): { 
 
 type Target = { locator: string; head: string; listed: Listed; again: () => void }
 
+// what a verdict well holds outlives it: a refusal typed or refused is there on return (ST-242)
+const kept = new Map<string, unknown>()
+const keptSubs = new Set<() => void>()
+const onKept = (f: () => void) => (keptSubs.add(f), () => void keptSubs.delete(f))
+function useKept<T>(key: string, initial: T): [T, (v: T | ((now: T) => T)) => void] {
+  const now = () => (kept.has(key) ? (kept.get(key) as T) : initial)
+  return [useSyncExternalStore(onKept, now), (x) => (kept.set(key, typeof x === 'function' ? (x as (v: T) => T)(now()) : x), keptSubs.forEach((f) => f()))]
+}
+
 /** The verdict recorded on one decision of the summary, and the gestures that change it. */
 export function VerdictWell({ item, locator, head, listed, open, total, unreadable, lock, name, again }: Target & { item: RDecision; open: number; total: number; unreadable: EvView[]; lock?: string | null; name: string }) {
   const st = useStore()
-  const [busy, setBusy] = useState(false)
-  const [refusing, setRefusing] = useState(false)
-  const [reason, setReason] = useState('')
-  const drafted = useRef('') // the last prefilled reason: a text the pilot typed is never replaced
+  const at = `${locator} ${head} ${item.id}`
+  const [busy, setBusy] = useKept(`${at} busy`, false) // a call in flight too: never sent twice
+  const [refusing, setRefusing] = useKept(`${at} refusing`, false)
+  const [reason, setReason] = useKept(`${at} reason`, '')
+  if (!kept.has(`${at} drafted`)) kept.set(`${at} drafted`, { current: '' })
+  const drafted = kept.get(`${at} drafted`) as { current: string } // the last prefilled reason: a text the pilot typed is never replaced
   const whyId = useId()
-  const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null)
+  const [refusal, setRefusal] = useKept<{ id: string; text: string } | null>(`${at} failed`, null)
   const acceptRef = useRef<HTMLButtonElement>(null)
   const refuseRef = useRef<HTMLButtonElement>(null)
   const back = useRef<HTMLButtonElement | null>(null)
@@ -68,7 +79,11 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
     try {
       const r = await st.runInWindow('diff.review', diffReviewInput(locator, head, item, state, text), 'Open the Touch ID window to record your verdict.')
       if (!r) return
-      if (!r.ok) return setRefusal({ id: r.id, text: outcomeLine(r).text })
+      if (!r.ok) {
+        const o = outcomeLine(r)
+        st.setSay(o) // still told when the pilot left the page
+        return setRefusal({ id: r.id, text: o.text })
+      }
       setRefusing(false)
       setReason(clearIf(reason))
       st.setSay({ ok: true, text: `${{ accepted: 'Acceptance recorded', rejected: 'Refusal recorded', to_review: 'Verdict taken back' }[state]} on ${name}, head ${short(head)}.` })
