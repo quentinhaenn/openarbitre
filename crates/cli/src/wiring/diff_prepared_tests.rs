@@ -390,6 +390,8 @@ fn a_new_head_replaces_the_entry_and_an_old_one_is_neither_read_nor_kept() {
     f.report_in(&f.store, PR, &head);
     assert!(f.entry(PR, &f.base, &f.head).is_some());
     f.lists(&[(PR, &head, "open")], false);
+    // served under its signed key until `main` moves: nothing is written before
+    f.main_moves();
     f.report_in(&f.store, PR, &head);
     assert_eq!(f.entry(PR, &f.base, &f.head), None);
     assert!(f.entry(PR, &f.base, &head).is_some());

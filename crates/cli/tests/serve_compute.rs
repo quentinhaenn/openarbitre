@@ -65,7 +65,7 @@ impl Held {
         let shim = bin.join("git");
         // gives up after 30 s so a failed test leaves no process behind
         let script = format!(
-            "#!/bin/sh\necho x >> '{0}/calls'\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
+            "#!/bin/sh\necho x >> '{0}/calls'\nn=0\n[ -e '{0}/free' ] && free=1\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ] && [ -z \"$free\" ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
             home.display(),
             real.trim()
         );
@@ -225,6 +225,8 @@ fn a_stored_summary_is_read_while_two_reports_compute() {
     until("two reports started", || h.calls() >= 2);
     let _third = h.report(s.port, 3);
     std::thread::sleep(Duration::from_millis(400));
+    // the reports stay held; the few git reads of the summary's age are not (ST-225)
+    std::fs::write(h.home.join("free"), "").unwrap();
     let input = format!(
         "%7B%22pr%22%3A%22o%2Fr%231%22%2C%22head%22%3A%22{}%22%7D",
         h.head

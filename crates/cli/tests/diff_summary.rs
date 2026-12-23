@@ -349,6 +349,7 @@ fn case12_13_stored_by_head_offline() {
     let b = commit(&r.dir);
     let mut stored = summarized(&r, &[]);
     stored.as_object_mut().unwrap().remove("written");
+    stored["freshness"] = json!("unknown"); // no clone to read the merge base in (ST-225)
     let read = r.summary("o/r#1", &b);
     assert_eq!(
         r.ok(&read),
