@@ -1,6 +1,6 @@
 # ST-243, step 0 - A store acts only at its own place
 
-Full cycle, size M to L; it ships whole, since the real store needs the take-over to act again. **Waits for the pilot's go: no product code yet. The red tests are written and formatted; they were neither compiled nor run.**
+Full cycle, size M to L; it ships whole, since the real store needs the take-over to act again. **Built, and signed by the pilot on 2026-12-23: rules, contract rows, and the change to the frozen `conformance.rs`.** The rest of ST-243 (one authorisation model) stays a proposal.
 
 ## Need
 
@@ -24,7 +24,7 @@ Tried on throwaway stores with the release build and a stub for `claude`, except
 ## Rules
 
 - **R-1 A store has a place.** `<store file>.home` lies beside the store file, links resolved. It records four things: the path of the store file; the disk's number of the `.home` file itself; the store's own random number (its `device`, which every copy keeps); and whether a Touch ID key was ever enrolled (`owned`). The store is **at its place** when the first three are true now. Otherwise, `.home` absent or unreadable included, it is a **copy**.
-- **R-2 A copy only reads.** Every writing action is refused with `store_is_copy`, whoever asks; the message gives the path and what to do. No background work, no daily backup, no terminal, no key enrolled or removed. `serve install` puts the page files in place, so that the copy can be served and taken over, then refuses `store_is_copy` before the plist and any `launchctl` call, exit code non-zero; the message gives the next step (start `anvil serve`, take it over from the page). *Changed after the review of 2026-12-23, to be signed by the pilot.*
+- **R-2 A copy only reads.** Every writing action is refused with `store_is_copy`, whoever asks; the message gives the path and what to do. No background work, no daily backup, no terminal, no key enrolled or removed. `serve install` puts the page files in place, so that the copy can be served and taken over, then refuses `store_is_copy` before the plist and any `launchctl` call, exit code non-zero; the message gives the next step (start `anvil serve`, take it over from the page). *Changed after the review of 2026-12-23, signed by the pilot on 2026-12-23.*
 - **R-3 `.home` is written in three cases only:**
   - Anvil creates a store (the file is absent or empty): always, over any `.home` left there, `owned` false.
   - The first key is enrolled: the key first, then `owned` true. Cut short between the two, the store still counts as owned, since it holds a key record; `owned` is repaired at the next opening at its place.
@@ -35,7 +35,7 @@ Tried on throwaway stores with the release build and a stub for `claude`, except
   Opening any other store never writes it.
 - **R-4 Taking over** is one action of the page, `anvil.store.adopt`, reserved to the pilot: Touch ID, with a key the store holds. The page first shows the path, that the other store must no longer be used, and two counts:
   - sessions whose working copy is not under this folder's `worktrees`: marked released, without touching them;
-  - approvals not yet used: **always cancelled** by a take-over that changes the place, whether or not a session comes from elsewhere. *Changed after the review of 2026-12-23, to be signed by the pilot.*
+  - approvals not yet used: **always cancelled** by a take-over that changes the place, whether or not a session comes from elsewhere. *Changed after the review of 2026-12-23, signed by the pilot on 2026-12-23.*
 
   A store already at its place is unchanged: 0 and 0, nothing cancelled.
 
@@ -61,7 +61,7 @@ Tried on throwaway stores with the release build and a stub for `claude`, except
 
 The files side of R-1 was tried with a model of the rule on this Mac (APFS), 15 cases, path and file number only, all as written above: no `.home`; take-over; linked folder; linked file; dated backup; renamed copy; copy one folder up; whole folder by `cp -Rp`, by `cp -cR`, by `ditto`; restore by `cp`; folder moved; folder put back by copy; folder moved back; file replaced by rename. The store's number was read on real throwaway stores: the same in the original, its `.bak` and its renamed copy, another in another store. The model is not the product's code. Another disk format was not tried.
 
-## Contract, to sign
+## Contract, signed by the pilot on 2026-12-23
 
 | Element | Before | After |
 |---|---|---|

@@ -35,7 +35,7 @@ The stored `prs.refresh` snapshot of the environment of the work item's reposito
 
 **T-4 Needs you (rule 6).** Replace the stub `unroutedEntries` (`cockpit.ts`). In `screens/Cockpit.tsx`: render each with `NeedEntry`, count them in the total, keep them under every scope (they have no project; nothing leaves the page without a filter that says so), and add "the pilot's questions" to `sources` as failed when the list was read and `unroutedEntries` is `null`. The list data is the `agents.chantier.list` read in `workSource.tsx` (unscoped: pilot only). Link: `href({ page: 'review', sel: selOf(pr) })`. The render is not covered by `node --test`: the reviewer reads it.
 
-## Contract rows to sign (pilot)
+## Contract rows, signed by the pilot on 2026-12-23
 
 | Row | Change |
 |---|---|

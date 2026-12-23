@@ -6,7 +6,7 @@ Light sheet. Design: `01_story.md` section 9 (branch `story/st-238-async-verify`
 
 `law.verify` runs about 3 000 tests to read 50. Running only the named ones must lose no guarantee: the verdict of a rule stays the same function of the same inputs, except that traces and interference of tests no law names are gone.
 
-**Contract line, to sign by the pilot:** `law/verdict/…` field `commands` now holds, per crate, `cargo test -p <crate> --no-fail-fast --color never [--features <f>] -- --list`, then, when a named test is listed, the same with `-- --exact <names>` (names sorted, each once). No field added or removed.
+**Contract line, signed by the pilot on 2026-12-23:** `law/verdict/…` field `commands` now holds, per crate, `cargo test -p <crate> --no-fail-fast --color never [--features <f>] -- --list`, then, when a named test is listed, the same with `-- --exact <names>` (names sorted, each once). No field added or removed.
 
 ## Acceptance criteria
 

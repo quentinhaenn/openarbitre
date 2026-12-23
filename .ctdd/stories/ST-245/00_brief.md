@@ -2,7 +2,7 @@
 
 Need (rehearsal of 2026-12-23, `docs/rehearsal-r2`): nothing makes a work item name its pull request, except the reviewer's session or the pilot's command line. Without it, the pilot's questions reach nobody, the merge only warns that no cycle was checked, and the work item does not close at the merge. And a question nobody can receive is shown nowhere.
 
-Decided by the orchestrator for the night of 2026-12-23; the rows on the merge gate and the contract wait for the pilot's signature. Nothing is merged before.
+Decided by the orchestrator for the night of 2026-12-23; the rows on the merge gate and the contract were signed by the pilot on 2026-12-23.
 
 ## Rules
 
