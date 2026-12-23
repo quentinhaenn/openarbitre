@@ -950,9 +950,13 @@ fn a_merge_is_refused_while_a_phase_is_open_before_any_round_named_the_pull_requ
 #[test]
 fn a_merge_that_two_work_items_could_own_is_refused() {
     let fx = reviewed("merge-shared");
-    unnamed_item(&fx, &fx.repo, "c", "s-1", "feat");
-    unnamed_item(&fx, &fx.repo, "d", "s-2", "feat");
+    unnamed_item(&fx, &fx.repo, "st-alpha", "s-1", "feat");
+    unnamed_item(&fx, &fx.repo, "st-beta", "s-2", "feat");
     assert_eq!(refusing(fx.merge()), ["cycle"]);
+    let why = cycle_texts(fx.merge());
+    for word in ["agents.chantier.review", "st-alpha", "st-beta"] {
+        assert!(why.contains(word), "{word}: {why}");
+    }
     assert_eq!(fx.merges(), "");
 }
 
@@ -983,4 +987,42 @@ fn a_pull_request_from_a_fork_is_no_work_items_by_its_branch() {
     std::fs::write(fx.gh().join("pr.json"), fork).unwrap();
     fx.refresh();
     assert_eq!(refused_rows(&fx.gate()), Vec::<String>::new());
+}
+
+/// What the refused cycle row of a merge says.
+fn cycle_texts(r: Result<Value, ActionError>) -> String {
+    let e = r.expect_err("not refused");
+    let rows = list(e.data().expect("rows"), "rows").iter();
+    let cycle = rows.filter(|r| txt(r, "dimension") == "cycle");
+    let texts = cycle.flat_map(|r| list(r, "reasons").iter().map(|x| txt(x, "text")));
+    texts.collect::<Vec<_>>().join(" | ")
+}
+
+#[test]
+fn a_merge_is_refused_when_the_work_item_of_the_branch_names_another_pull_request() {
+    let fx = reviewed("merge-renamed");
+    unnamed_item(&fx, &fx.repo, "st-old", "s-1", "feat");
+    let agents = anvil_core::ModuleStore::new(&fx.store, "agents", Author::UiUser, &fx.clock);
+    let named = anvil_core::Change::field("review", b"o/r#9");
+    block_on(agents.apply(&[("chantier".into(), "st-old".into(), named)]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(refusing(fx.merge()), ["cycle"]);
+    let why = cycle_texts(fx.merge());
+    for word in ["st-old", "o/r#9", "agents.chantier.review"] {
+        assert!(why.contains(word), "{word}: {why}");
+    }
+    assert_eq!(fx.merges(), "");
+}
+
+#[test]
+fn a_fork_merges_past_the_work_item_of_its_branch_name() {
+    let fx = reviewed("merge-fork-real");
+    unnamed_item(&fx, &fx.repo, "c", "s-1", "feat");
+    let live = fx.live().graphql(7);
+    let fork = live.replace("\"isCrossRepository\":false", "\"isCrossRepository\":true");
+    std::fs::write(fx.gh().join("pr.json"), fork).unwrap();
+    fx.refresh();
+    fx.merge().unwrap();
+    assert_ne!(fx.merges(), "");
 }

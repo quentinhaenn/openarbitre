@@ -707,6 +707,7 @@ fn row(locator: &str, head_ref: &str, fork: bool, state: &str) -> Value {
         ("state", s(state)),
         ("head", s("h1")),
         ("base", s("main")),
+        ("base_oid", s("b0")),
     ])
 }
 
@@ -983,15 +984,7 @@ fn a_question_reaches_the_session_in_the_round_that_finds_its_pull_request() {
 #[test]
 fn the_work_item_found_by_the_round_closes_at_the_merge() {
     let (f, _) = unnamed("find-close");
-    while let Some(n) = f.get("c").current() {
-        let rec = f.get("c");
-        let role = rec.phases[n].roles[0].clone();
-        let sent = rec.submit(&role, "s-1", 1).unwrap().next;
-        f.put("c", &sent.decide("validate", 1).map_or(sent, |d| d.next));
-    }
-    let app = f.field("chantier", "c", "repo");
-    f.records_a_change("c");
-    f.put_field("session", "s", "repo", &app);
+    validated(&f);
     round(&f);
     assert_eq!(f.get("c").review, PR);
     f.pull(PR, anvil_core::ForgeState::Merged, Some("main"));
@@ -1003,4 +996,162 @@ fn the_work_item_found_by_the_round_closes_at_the_merge() {
     let ctx = f.ctx(None);
     let closed = block_on(close_merged(&ctx, &f.dir, &merged, &f.reader())).unwrap();
     assert_eq!(closed, Closed::Ended("c".into()));
+}
+
+// ---- ST-245 review: a branch whose work item names something else
+
+/// Every phase of `c` validated, its recorded change being what any pull request brings.
+fn validated(f: &Fx) {
+    while let Some(n) = f.get("c").current() {
+        let rec = f.get("c");
+        let role = rec.phases[n].roles[0].clone();
+        let sent = rec.submit(&role, "s-1", 1).unwrap().next;
+        f.put("c", &sent.decide("validate", 1).map_or(sent, |d| d.next));
+    }
+    let app = f.field("chantier", "c", "repo");
+    f.records_a_change("c");
+    f.put_field("session", "s", "repo", &app);
+}
+
+/// What `diff.gate` is told of the cycle of `pr`: `None` without a work item, else its refusals.
+fn cycle(f: &Fx, pr: &str) -> Option<Vec<String>> {
+    let input = object([("pr", Value::Str(pr.into()))]);
+    let told = crate::modules::with_forge("diff.gate", input, &f.store);
+    let Value::Object(told) = &told else { panic!() };
+    let cycle = told.get("cycle").expect("a cycle");
+    match txt(cycle, "state").as_str() {
+        "none" => None,
+        "item" => {
+            let Value::Object(c) = cycle else { panic!() };
+            let Some(Value::List(all)) = c.get("refusals") else {
+                panic!("{cycle:?}")
+            };
+            let text = |r: &Value| match r {
+                Value::Str(t) => t.clone(),
+                other => panic!("{other:?}"),
+            };
+            Some(all.iter().map(text).collect())
+        }
+        _ => panic!("{cycle:?}"),
+    }
+}
+
+/// Some refusal says each of `words`.
+fn says(refusals: &Option<Vec<String>>, words: &[&str]) -> bool {
+    let all = refusals.as_deref().unwrap_or_default();
+    all.iter().any(|r| words.iter().all(|w| r.contains(w)))
+}
+
+const NEXT: &str = "acme/app#8";
+const WAY_OUT: &str = "agents.chantier.review";
+
+/// `c` names `#7`; `#7` is gone from the list and `#8` is opened from the same branch.
+fn replaced(f: &Fx) {
+    assert_eq!(f.get("c").review, PR);
+    listed(f, &[open_pr(NEXT, BRANCH)]);
+    on_forge(f, NEXT);
+}
+
+fn refused_until_the_pilot_names_it(f: &Fx) {
+    let told = cycle(f, NEXT);
+    assert!(says(&told, &[PR, WAY_OUT]), "{told:?}");
+    let kv = [("chantier", "c"), ("locator", NEXT)];
+    f.run("agents.chantier.review", &kv, &[]).unwrap();
+    let told = cycle(f, NEXT);
+    assert!(told.is_some() && !says(&told, &[WAY_OUT]), "{told:?}");
+}
+
+#[test]
+fn another_pull_request_of_the_branch_is_refused_after_the_round_named_one() {
+    let (f, _) = unnamed("next-round");
+    round(&f);
+    replaced(&f);
+    refused_until_the_pilot_names_it(&f);
+}
+
+#[test]
+fn another_pull_request_of_the_branch_is_refused_after_a_session_named_one() {
+    let (f, _) = unnamed("next-session");
+    prove(&f, "s-1");
+    let args = val(&[("chantier", "c"), ("locator", PR)], &[]);
+    f.run_as(Some("s-1"), "agents.chantier.review", args)
+        .unwrap();
+    replaced(&f);
+    refused_until_the_pilot_names_it(&f);
+}
+
+#[test]
+fn a_work_item_that_names_another_pull_request_holds_only_its_own_live_branch() {
+    type Case = (&'static str, fn(&Fx));
+    let cases: [Case; 4] = [
+        ("next-ended", |f| {
+            let mut rec = f.get("c");
+            rec.end = anvil_agents::chantier::End::Ended;
+            f.put("c", &rec);
+        }),
+        ("next-released", |f| {
+            f.put_field("session", "s-1", "released", "1")
+        }),
+        ("next-branch", |f| {
+            f.put_field("session", "s-1", "branch", "an/c/s-9")
+        }),
+        ("next-fork", |f| {
+            listed(f, &[row(NEXT, BRANCH, true, "open")])
+        }),
+    ];
+    for (tag, change) in cases {
+        let (f, _) = unnamed(tag);
+        round(&f);
+        replaced(&f);
+        change(&f);
+        assert_eq!(cycle(&f, NEXT), None, "{tag}");
+    }
+}
+
+#[test]
+fn a_shared_branch_stays_refused_until_each_live_work_item_names_the_pull_request() {
+    let (f, _) = unnamed("shared-one");
+    validated(&f);
+    round(&f);
+    assert_eq!(f.get("c").review, PR);
+    assert_eq!(cycle(&f, PR), Some(vec![]), "`c` alone is clean");
+    f.open("st-beta", "story-writer").unwrap();
+    let app = f.field("chantier", "c", "repo");
+    f.put_field("chantier", "st-beta", "repo", &app);
+    working(&f, "st-beta", "s-2", BRANCH);
+    let told = cycle(&f, PR);
+    assert!(says(&told, &["st-beta", WAY_OUT]), "{told:?}");
+    // named on both: each is judged by its review
+    let mut rec = f.get("st-beta");
+    rec.review = PR.into();
+    f.put("st-beta", &rec);
+    let told = cycle(&f, PR);
+    assert!(
+        told.as_deref().is_some_and(|r| !r.is_empty()) && !says(&told, &[WAY_OUT]),
+        "{told:?}"
+    );
+    rec.end = anvil_agents::chantier::End::Ended;
+    rec.review = String::new();
+    f.put("st-beta", &rec);
+    assert_eq!(cycle(&f, PR), Some(vec![]));
+}
+
+#[test]
+fn a_search_that_fails_stops_nothing_and_the_next_round_retries() {
+    let (f, sim) = unnamed("find-error");
+    held(&f, "st-held", "s-2", "acme/app#99");
+    sim.ask("acme/app#99", "q-1");
+    // the search opens the store by path: that path is not a database
+    let good = std::env::var_os("ANVIL_STORE").unwrap();
+    let broken = f.dir.join("broken.db");
+    std::fs::write(&broken, "not a database, ".repeat(64)).unwrap();
+    // nextest runs each test in its own process
+    unsafe { std::env::set_var("ANVIL_STORE", &broken) };
+    let out = f.run("agents.session.refresh", &[], &[]);
+    assert!(out.is_ok(), "{out:?}");
+    assert_eq!(sent(&f), ["request s-2 pending"]);
+    assert_eq!(f.get("c").review, "");
+    unsafe { std::env::set_var("ANVIL_STORE", good) };
+    round(&f);
+    assert_eq!(f.get("c").review, PR);
 }
