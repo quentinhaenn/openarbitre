@@ -113,6 +113,17 @@ fn claims<'a>(
     items.into_iter().filter(live).map(claim).collect()
 }
 
+/// The claims of every work item of the store.
+async fn all_claims<S: Store>(ctx: &Context<'_, S>) -> Result<Vec<Claim>, ActionError> {
+    let mut items = Vec::new();
+    for (key, _) in ctx.store.records("chantier").await.map_err(map_store)? {
+        // a work item that does not decode claims nothing: its questions stay unrouted
+        items.extend(super::chantier::load(&ctx.store, &key).await.ok().flatten());
+    }
+    let sessions = recs(&ctx.store).await?;
+    Ok(claims(&scope::Registry(ctx.projects), &sessions, &items))
+}
+
 /// The pushes about questions.
 async fn sent<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Sent>, ActionError> {
     let all = pushes(view).await?.into_iter();
@@ -133,16 +144,21 @@ async fn told<S: Store>(
     view: &ModuleStore<'_, S>,
     sent: &[Sent],
 ) -> Result<BTreeSet<(String, String, String)>, ActionError> {
+    // a withdrawn push told nobody
+    let skipped = |key: &str| sent.iter().any(|s| s.key == key && s.state == "skipped");
     let row = |key: &str, session: &str| {
         let (pr, request) = key.rsplit_once('/')?;
         Some((pr.to_string(), request.to_string(), session.to_string()))
     };
     let mut out: BTreeSet<_> = sent
         .iter()
-        .filter(|s| s.kind == "request")
+        .filter(|s| s.kind == "request" && s.state != "skipped")
         .filter_map(|s| row(s.origin.strip_prefix("request:")?, &s.session))
         .collect();
     for (key, st) in view.records(DELIVERY).await.map_err(map_store)? {
+        if st.text("push").is_some_and(|p| skipped(&p)) {
+            continue;
+        }
         out.extend(st.text("delivered_to").and_then(|s| row(&key, &s)));
     }
     Ok(out)
@@ -220,13 +236,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Err(_) => unread.push(pr),
             }
         }
-        let mut items = Vec::new();
-        for (key, _) in ctx.store.records("chantier").await.map_err(map_store)? {
-            // a work item that does not decode claims nothing: its questions stay unrouted
-            items.extend(super::chantier::load(&ctx.store, &key).await.ok().flatten());
-        }
-        let sessions = recs(&ctx.store).await?;
-        let claims = claims(&scope::Registry(ctx.projects), &sessions, &items);
+        let claims = all_claims(ctx).await?;
         let mut sent = sent(&ctx.store).await?;
         let told = told(&ctx.store, &sent).await?;
         let silent = |s: &Sent| {
@@ -338,7 +348,12 @@ impl<R: anvil_core::Repo> Agents<R> {
         if st.rec.review.is_empty() {
             return Ok(String::new());
         }
-        let of = self.review_of(&as_locator(&st.rec.review));
+        // a pull request two work items claim gives its questions to nobody
+        let pr = as_locator(&st.rec.review);
+        if matches!(route(&all_claims(ctx).await?, &pr), Route::Unrouted) {
+            return Ok(cited(&st, &BTreeMap::new()));
+        }
+        let of = self.review_of(&pr);
         let summaries = of.as_ref().map(|o| o.summaries.clone()).unwrap_or_default();
         let mut out = cited(&st, &summaries);
         let Ok(of) = of else {
@@ -462,6 +477,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Err(unmapped());
         }
         let pr = as_locator(&st.rec.review).into_owned();
+        if matches!(route(&all_claims(ctx).await?, &pr), Route::Unrouted) {
+            let why = "your pull request is not held by one live work item alone";
+            return Err(no("review_unmapped", why));
+        }
         let unreadable = |why| ActionError::refusal("review_unreadable", why);
         let knows = |of: &OfPr| of.known.iter().any(|k| k == request);
         if !knows(&self.review_of(&pr).map_err(unreadable)?) {
@@ -504,11 +523,12 @@ fn cited(st: &Stored, summaries: &BTreeMap<String, String>) -> String {
             review_revision,
         } => {
             let said = summaries.get(decision).map_or("", String::as_str);
-            format!("- decision {decision} at {review_revision}: {said}\n")
+            let said = delivery::cut(said, 500);
+            format!("- decision {decision} at {review_revision}: \"{said}\"\n")
         }
         CiteTarget::Lines {
             path, start, end, ..
-        } => format!("- {path}:{start}-{end}\n"),
+        } => format!("- {}:{start}-{end}\n", delivery::cut(path, 400)),
     };
     let lines: String = entry.into_iter().flat_map(|e| &e.cites).map(line).collect();
     if lines.is_empty() {

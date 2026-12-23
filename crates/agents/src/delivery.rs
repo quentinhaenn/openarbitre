@@ -1,5 +1,5 @@
 //! ST-244: which question of the pilot reaches which session, once
-//! (`.ctdd/stories/ST-223/04b_remaining.md`). Stub: the rules are not written.
+//! (`.ctdd/stories/ST-223/04b_remaining.md`).
 
 use std::collections::BTreeSet;
 
@@ -85,7 +85,8 @@ pub fn origin(pr: &str, request: &str) -> String {
     format!("request:{pr}/{request}")
 }
 
-fn cut(text: &str, max: usize) -> String {
+/// `text` on one line of plain characters, at most `max` of them.
+pub fn cut(text: &str, max: usize) -> String {
     let text = strip_control(text);
     if text.chars().count() <= max {
         return text;
@@ -147,7 +148,12 @@ pub fn plan(
         };
         let session = &to.2.session;
         let origin = origin(&q.pr, &q.id);
-        let had = |s: &Sent| s.kind == "request" && s.origin == origin && &s.session == session;
+        let had = |s: &Sent| {
+            s.state != "skipped"
+                && s.kind == "request"
+                && s.origin == origin
+                && &s.session == session
+        };
         if knows(&q.pr, &q.id, session) || sent.iter().any(had) {
             continue;
         }
@@ -175,7 +181,10 @@ pub fn plan(
         }
         let head = format!("the pilot answered question {} on {}:", r.request, r.pr);
         let next = push(("answer", &r.pr, &r.request, &r.event), to, &head, &r.text);
-        if !sent.iter().any(|s| s.key == next.key) {
+        if !sent
+            .iter()
+            .any(|s| s.key == next.key && s.state != "skipped")
+        {
             out.push(Step::Push(next));
         }
     }
@@ -217,8 +226,8 @@ pub fn launch_note(open: &[Asked]) -> String {
             "- {} on {} ({}; files: {}): {}\n",
             q.id,
             q.pr,
-            q.about,
-            q.files.join(", "),
+            cut(&q.about, 200),
+            cut(&q.files.join(", "), 400),
             strip_control(&q.question)
         );
     }

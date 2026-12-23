@@ -487,6 +487,28 @@ fn an_answer_is_a_text_or_a_head_and_names_no_responder() {
     assert!(!d.pilot_only && d.mutating);
 }
 
+#[test]
+fn a_session_that_claims_the_pull_request_of_another_story_answers_nothing_there() {
+    let (f, sim) = scene("ans-claimed");
+    sim.ask(PR, "q-1");
+    prove(&f, "s-1");
+    held(&f, "d", "s-2", PR);
+    let i = val(&[("request", "q-1"), ("event", "e"), ("text", "x")], &[]);
+    assert_eq!(refused(answer(&f, session("s-1"), i)), "review_unmapped");
+    assert!(sim.0.borrow().answers.is_empty());
+}
+
+#[test]
+fn a_question_withdrawn_when_its_session_vanished_comes_back_with_it() {
+    let (f, sim) = scene("dlv-back");
+    sim.ask(PR, "q-1");
+    round(&f);
+    let all = block_on(pushes(&f.ctx(None).store)).unwrap().unwrap();
+    f.put_field("push", &all[0].id, "state", "skipped");
+    round(&f);
+    assert_eq!(sent(&f), ["request s-1 pending"]);
+}
+
 // ---- citations and the launch
 
 #[test]
