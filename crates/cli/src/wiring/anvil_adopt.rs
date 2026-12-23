@@ -15,7 +15,7 @@ struct Plan {
     path: PathBuf,
     /// Sessions whose working copy is not under this folder's `worktrees`.
     sessions: Vec<RecordId>,
-    /// Approvals not used, listed only when a session is released.
+    /// Approvals not used.
     approvals: Vec<RecordId>,
 }
 
@@ -45,11 +45,7 @@ fn plan(store: &SqliteStore) -> Result<Plan, ActionError> {
     let sessions = agents(store, "session", |t| {
         t("released") != "1" && chantier_of_path(&folder, &t("copy")).is_none()
     })?;
-    let approvals = if sessions.is_empty() {
-        Vec::new()
-    } else {
-        agents(store, "gesture", |t| !t("authorized").is_empty())?
-    };
+    let approvals = agents(store, "gesture", |t| !t("authorized").is_empty())?;
     Ok(Plan {
         path,
         sessions,
