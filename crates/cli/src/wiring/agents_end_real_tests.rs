@@ -1007,7 +1007,8 @@ fn a_two_repository_item_reads_the_change_where_it_was_recorded_at_the_go_show_a
     let (r, copy, head) = two_repositories("two-repos-go");
     r.on_main(ForgeState::Open, &head);
     let go = r.go(&copy, &head, "main").expect("the validated change");
-    r.take(&go).expect("still the validated change at the run");
+    // the reading at the run passes; this forge only reads, so the merge stops at its start
+    assert_eq!(r.take(&go).unwrap_err().id(), "gesture_exec_unavailable");
     assert_eq!(r.shown_change("c"), None);
 
     let main = git(&r.repo, &["rev-parse", "origin/main"]);

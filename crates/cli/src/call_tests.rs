@@ -650,7 +650,8 @@ mod st209_verify_in_execute {
     fn law_compile_writes_only_where_law_verify_may_run() {
         let f = fx("compile");
         let law = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50%\n\\reject \\with discount\n";
-        let code = "pub fn discount() {}\n\n// CTDD: REF-01\n#[test]\nfn refused() {}\n";
+        let code = "pub struct Quote { pub discount: u8 }\npub enum Refused { Discount }\n// CTDD: REF-01\n#[test]\nfn refused() {}\n";
+        let manifest = "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\n";
         let all = [
             &f.declared,
             &f.theirs,
@@ -662,7 +663,9 @@ mod st209_verify_in_execute {
         ];
         for d in all {
             std::fs::write(d.join("laws/pricing.law"), law).unwrap();
-            std::fs::write(d.join("pricing.rs"), code).unwrap();
+            std::fs::create_dir_all(d.join("src")).unwrap();
+            std::fs::write(d.join("Cargo.toml"), manifest).unwrap();
+            std::fs::write(d.join("src/lib.rs"), code).unwrap();
         }
         let me = agent(Some("s-mine"));
         let refused = [

@@ -305,6 +305,7 @@ fn two_st52(tag: &str) -> Fx {
     }
     f.put_field("session", "s-a", "chantier", "st-52");
     f.put_field("session", "s-a", "repo", ra);
+    super::super::work::tests::prove(&f, "s-a");
     f
 }
 

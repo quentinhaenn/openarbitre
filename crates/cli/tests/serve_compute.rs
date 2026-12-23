@@ -24,7 +24,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().into()
 }
 
-/// Every git of the server waits while `hold` exists, and adds a line to `calls` when it starts.
+/// Every git of the server waits while `hold` exists, and adds its pid to `calls` when it starts.
 struct Held {
     env: Env,
     head: String,
@@ -65,7 +65,7 @@ impl Held {
         let shim = bin.join("git");
         // gives up after 30 s so a failed test leaves no process behind
         let script = format!(
-            "#!/bin/sh\necho x >> '{0}/calls'\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
+            "#!/bin/sh\necho $$ >> '{0}/calls'\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
             home.display(),
             real.trim()
         );
@@ -85,6 +85,11 @@ impl Held {
 
     fn calls(&self) -> usize {
         std::fs::read_to_string(self.home.join("calls")).map_or(0, |t| t.lines().count())
+    }
+
+    fn pids(&self) -> Vec<String> {
+        let calls = std::fs::read_to_string(self.home.join("calls")).unwrap_or_default();
+        calls.lines().map(String::from).collect()
     }
 
     fn release(&self) {
@@ -230,6 +235,7 @@ fn a_stored_summary_answers_while_git_is_stalled_for_good() {
         "%7B%22pr%22%3A%22o%2Fr%231%22%2C%22head%22%3A%22{}%22%7D",
         h.head
     );
+    let before = h.pids().len();
     let t = Instant::now();
     let r = page(
         s.port,
@@ -240,5 +246,13 @@ fn a_stored_summary_answers_while_git_is_stalled_for_good() {
     assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
     assert_eq!(r.json()["data"]["freshness"], "unknown", "{}", r.body);
     assert!(two.iter().all(|r| r.try_recv().is_err()), "still computing");
+    // `hold` is still there: a git of the summary can only be gone because it was killed
+    assert!(h.pids().len() > before, "the summary ran no git");
+    until("a git of the summary is left behind", || {
+        h.pids()[before..].iter().all(|p| {
+            let alive = Command::new("kill").args(["-0", p]).output().unwrap();
+            !alive.status.success()
+        })
+    });
     h.release();
 }
