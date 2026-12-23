@@ -81,14 +81,20 @@ function toDecision(r: Route, id: string, fx: Fixture, shown: string | null) {
     dispatchEvent(new HashChangeEvent('hashchange'))
   }
 }
+let leaving = false // a Back asked and not answered yet
 function toSummary(r: Route) {
-  if (history.state?.g3) return history.back()
+  if (history.state?.g3) {
+    if (leaving) return
+    leaving = true
+    addEventListener('popstate', () => (leaving = false), { once: true })
+    return history.back()
+  }
   history.replaceState(null, '', hashOf({ ...r, g: undefined }))
   dispatchEvent(new HashChangeEvent('hashchange'))
 }
 /** Opens what holds a row (`path`, outermost first), then scrolls to it and gives it the focus. */
 function reveal(path: string[], tries = 30): void {
-  const el = document.querySelector<HTMLElement>(`[data-g3] .folio ${path[0]}, [data-g3] ${path[0]}`)
+  const el = document.querySelector<HTMLElement>(`[data-g3] ${path[0]}`)
   if (!el) return void (tries && requestAnimationFrame(() => reveal(path, tries - 1)))
   for (let d = el.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true
   if (path.length > 1) return ((el as HTMLDetailsElement).open = true, reveal(path.slice(1)))
@@ -321,7 +327,7 @@ function Decision({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
     <article id={`dec-${d.id}`} tabIndex={-1} aria-labelledby={`dec-${d.id}-h`}>
       <h2 className="decision-title" id={`dec-${d.id}-h`}>
         <span className="runhead">Decision {d.index} of {d.of}</span>
-        <span className="category">{RISK_WORDS[judge.byId.get(d.id)?.risk ?? 'unknown']} · {d.category}</span>
+        <span className="category">{riskWords(judge, d)} · {d.category}</span>
       </h2>
       {(d.before || d.after) && (
         <div className="ba">
@@ -393,6 +399,12 @@ function Consequences({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
 
 /** The changed lines of the files of a decision that no decision cites. */
 const loose = (m: Model, d: DecView) => m.unexplained.filter((u) => d.evidence.some((e) => e.path === u.path)).reduce((n, u) => n + u.lines.length, 0)
+
+/** The risk of the matched summary decision, else what the report itself marks. */
+const riskWords = (judge: Judge, d: DecView) => {
+  const item = judge.byId.get(d.id)
+  return item ? RISK_WORDS[item.risk] : `${RISK_WORDS.unknown} · marked ${d.importance} in the report`
+}
 
 /** The coverage of a decision, `null` when nothing says it. */
 function coverage(judge: Judge, id: string): string | null {
@@ -592,6 +604,8 @@ function Ledger({ rows, live }: { rows: LedgerRow[]; live: boolean }) {
 function useRanked(fx: Fixture | undefined, listed: Listed) {
   const base = fx ? modelOf(fx) : null
   const { gate: summary, again } = useGate(fx?.live, base?.head ?? '')
+  const g = useRoute().g
+  const frozen = useRef<{ fx: string; loading: boolean; rank: ReturnType<typeof rankDecisions> }>(undefined)
   if (!fx || !base) return null
   const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, again }
   const rows = (base.decisions ?? []).map((d): Ranked => {
@@ -604,7 +618,10 @@ function useRanked(fx: Fixture | undefined, listed: Listed) {
       refused: item?.review === 'rejected', contradicted: [d, ...cites].some((x) => x.evidence.some((e) => e.role === 'contradicts')),
     }
   })
-  const rank = rankDecisions(rows)
+  // an open decision keeps the order it was opened in: a verdict renumbers nothing until the summary
+  const open = !!g && rows.some((x) => x.id === g || judge.byId.get(x.id)?.id === g)
+  if (!open || frozen.current?.fx !== fx.id || frozen.current.loading) frozen.current = { fx: fx.id, loading: summary.kind === 'loading', rank: rankDecisions(rows) }
+  const { rank } = frozen.current
   const order = [...rank.listed, ...rank.rest]
   const ds = base.decisions && order.map((id, i) => ({ ...base.decisions!.find((d) => d.id === id)!, index: i + 1 }))
   const alert = base.alert && ds ? { ...base.alert, decision: ds.find((d) => d.id === base.alert!.decision.id)! } : base.alert
@@ -624,8 +641,8 @@ function Row({ fx, d, view }: { fx: Fixture; d: DecView; view: Ranking }) {
   const failed = d.guarantees.filter((g) => ['fail', 'failed', 'violated'].includes(g.result)).length
   const opened = proofs.count(fx.id, d.id, d.evidence)
   const meta = [
-    RISK_WORDS[item?.risk ?? 'unknown'], d.category,
-    row.uses ? `used in ${plural(row.uses, 'place')} this change does not touch` : !m.noAnalyzers && 'no other use observed',
+    riskWords(judge, d), d.category,
+    row.uses ? `used in ${plural(row.uses, 'place')} this change does not touch` : !!fx.comparison && !m.noAnalyzers && 'no other use observed',
     covered ? COVERAGE_WORDS[covered].toLowerCase() : 'rule coverage unknown',
     uncited > 0 && `${plural(uncited, 'line')} it does not explain`,
     row.contradicted && 'contradicted by a source',
@@ -653,13 +670,18 @@ function Row({ fx, d, view }: { fx: Fixture; d: DecView; view: Ranking }) {
   )
 }
 
-/** What blocks the merge, as far as the page knows; it never says the merge is clear. */
-function blockersOf(rows: LedgerRow[]): { words: string; need: boolean }[] {
+const NO_BLOCKER = 'No blocker reported. The decision check runs when you merge'
+/** What blocks the merge, as far as the page knows; `read` is whether the decision summary is. It never says the merge is clear. */
+function blockersOf(rows: LedgerRow[], read: boolean): { words: string; need: boolean }[] {
   const by = (label: string) => rows.find((l) => l.label === label)
   const merge = by('Merge')!
-  const need = [merge, by('Checks'), merge.state === 'need' ? undefined : by('Rules')].filter((l) => l?.state === 'need' && !(l.label === 'Rules' && l.word !== 'violated'))
-  if (need.length) return need.map((l) => ({ words: l!.text, need: true }))
-  return [{ words: merge.text.startsWith('GitHub reports no blocker') ? 'No blocker reported. The decision check runs when you merge' : merge.text, need: false }]
+  // the merge row, when it blocks, already says the refusals and the rules
+  const [rules, verdicts] = merge.state === 'need' ? [] : [by('Rules'), by('Verdicts')]
+  const need = [merge, by('Checks'), rules?.word === 'violated' ? rules : undefined, verdicts?.word === 'refused' ? verdicts : undefined]
+    .flatMap((l) => (l?.state === 'need' ? [{ words: l.text, need: true }] : []))
+  const tested = merge.text.startsWith('GitHub reports no blocker')
+  if (merge.state === 'need' || (need.length && tested)) return need
+  return [...need, { words: tested && read ? NO_BLOCKER : merge.text, need: false }]
 }
 
 /** Where "Show it" goes: the row it is about, else its section; `null` when it has no place. */
@@ -679,7 +701,7 @@ function placeOf(x: Risk, m: Model, report: Fixture['report']): string[] | null 
 /** "Risks and blockers": never folded, one closed line per risk (AC-2). */
 function Risks({ fx, view, list, rows }: { fx: Fixture; view: Ranking; list: Risk[]; rows: LedgerRow[] }) {
   const { m, judge } = view
-  const blockers = blockersOf(rows).filter((b) => b.need || !m.owed.length)
+  const blockers = blockersOf(rows, judge.gate.kind === 'read').filter((b) => b.words !== NO_BLOCKER || !m.owed.length)
   return (
     <section data-risks tabIndex={-1} aria-label="Risks and blockers">
       <h2 className="dh first"><span className="runhead">Risks and blockers</span></h2>
@@ -697,7 +719,7 @@ function Risks({ fx, view, list, rows }: { fx: Fixture; view: Ranking; list: Ris
           <li key={x.id}>
             <details className="risk" data-risk={x.id} open={openFolds.has(`${fx.id} risk:${x.id}`)} onToggle={(e) => openFolds[e.currentTarget.open ? 'add' : 'delete'](`${fx.id} risk:${x.id}`)}>
               <summary><Rune id="naudiz" /><span className="rt">{x.words}</span></summary>
-              <p className="rs">{x.names.join('; ')} {place && <button type="button" className="btn quiet" onClick={() => reveal(place)}>Show it</button>}</p>
+              <p className="rs">{x.names.join('; ')} {place && <button type="button" className="btn quiet" onClick={() => (place[0] === '[data-merge]' && proofs.target() && ((opener = null), proofs.inspect(null)), reveal(place))}>Show it</button>}</p>
             </details>
           </li>
         ) })}
@@ -781,8 +803,11 @@ function useReadingFold(): string | null {
     }
     const on = () => void requestAnimationFrame(read)
     ;[fr, main].forEach((x) => x?.addEventListener('scroll', on, { passive: true }))
+    const sized = new ResizeObserver(on) // a fold opened or closed moves the others without a scroll
+    const sheet = document.querySelector('[data-g3] .sheet')
+    if (sheet) sized.observe(sheet)
     read()
-    return () => [fr, main].forEach((x) => x?.removeEventListener('scroll', on))
+    return () => (sized.disconnect(), [fr, main].forEach((x) => x?.removeEventListener('scroll', on)))
   }, [])
   return name
 }
@@ -797,12 +822,13 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
   const d = ds.find((x) => x.id === shown)
   const merge = fx.live ? mergeRow(judge.listed, m.head, judge.gate) : null
   const rows = merge ? [checksRow(judge.listed, m.head), rulesRow(judge.gate), verdictsRow(judge.gate, m.head), merge] : m.ledger
-  const mergeLine = rows.find((l) => l.label === 'Merge')!
   const list = risks(fx.report, fx.comparison, judge.gate, rows[0])
-  const unread = ds.filter((x) => proofs.unread(fx.id, x.id, x.evidence) > 0)
-  if (unread.length) {
+  const failed = (x: { id: string; evidence: EvView[] }) => proofs.unread(fx.id, x.id, x.evidence) > 0
+  const [unread, unseen] = [ds.filter(failed), m.observations.filter(failed)]
+  if (unread.length || unseen.length) {
     const limit = list.findIndex((x) => x.id.startsWith('limit:'))
-    list.splice(limit < 0 ? list.length : limit, 0, { id: 'unreadable', words: `A source of ${plural(unread.length, 'decision')} could not be read`, names: unread.map((x) => x.headline), at: unread.map((x) => x.id) })
+    const of = [unread.length && plural(unread.length, 'decision'), unseen.length && plural(unseen.length, 'observation')].filter(Boolean).join(' and ')
+    list.splice(limit < 0 ? list.length : limit, 0, { id: 'unreadable', words: `A source of ${of} could not be read`, names: [...unread.map((x) => x.headline), ...unseen.map((x) => x.text)], at: [...unread, ...unseen].map((x) => x.id) })
   }
   const head = useRef<HTMLElement>(null)
   const gone = useGone(head, `${fx.id} ${shown}`)
@@ -860,9 +886,11 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
   )
   const only = d && { files: new Set(d.evidence.map((e) => e.path)), scope: d.id }
   const toRisks = () => { if (shown !== null) toSummary(r); reveal(['[data-risks]']) }
+  const blockers = blockersOf(rows, judge.gate.kind === 'read')
+  const blocked = m.owed.length > 0 || blockers.some((b) => b.need)
   const riskLink = (
     <button type="button" className="risklink" onClick={toRisks}>
-      <St rune={mergeLine.state === 'need' ? 'naudiz' : 'perthro'} tone={mergeLine.state === 'need' ? 'need' : 'calm'}>{mergeLine.state === 'need' ? 'blocked' : mergeLine.text.startsWith('GitHub reports no blocker') ? 'no blocker reported' : 'blockers unknown'} · {plural(list.length, 'risk')}</St>
+      <St rune={blocked ? 'naudiz' : 'perthro'} tone={blocked ? 'need' : 'calm'}>{blocked ? 'blocked' : blockers.some((b) => b.words === NO_BLOCKER) ? 'no blocker reported' : 'blockers unknown'} · {plural(list.length, 'risk')}</St>
     </button>
   )
   return (
@@ -881,7 +909,7 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
           <p className="crumb"><span>{m.repo}</span><span className="fixture-note">{fx.live ? 'Live' : 'Fixture · read only'}</span></p>
           <h1>Pull request <span>#{m.pr}</span></h1>
           <p className="why">{visible(fx.label)}</p>
-          {m.bodyUnread && <p className="hintl">The pull request description is not read.</p>}
+          {fx.live && <p className="hintl">The author&apos;s description is <a href={`https://github.com/${m.repo}/pull/${m.pr}`} target="_blank" rel="noreferrer">on GitHub</a>. Anvil does not read it yet.</p>}
         </header>
       )}
       <section className="sheet" aria-label={`Review of pull request ${m.pr}`}>

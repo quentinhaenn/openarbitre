@@ -1,6 +1,7 @@
 // What a Review counts, folds, ranks and warns about (ST-242, .ctdd/stories/ST-242/01_delivery2.md): pure.
-import { baseWords, type GateRead, type LedgerRow } from './gateReads.ts'
+import { baseWords, linkDecisions, verdictsRow, type GateRead, type LedgerRow } from './gateReads.ts'
 import { visible, type Comparison, type Model, type Report } from './renderDecision.ts'
+import { staleBanner } from './review.ts'
 
 type Quoted = NonNullable<Report['declared']>[number]
 type Group<K> = K & { items: Quoted[] }
@@ -116,18 +117,19 @@ export function risks(report: Report, comparison: Comparison | undefined, gate: 
   const s = sorted(report.unaddressed ?? [], comparison)
   const texts = (os: Observation[]) => os.map((o) => visible(o.text))
   const ofObs = (os: Observation[]) => ({ names: texts(os), at: os.map((o) => o.id), fold: 'observations' })
-  const limits = report.limits.filter((l) => l.code !== 'review_fields_unavailable' && l.code !== 'pr_body_unavailable')
+  const limits = report.limits.filter((l) => l.code !== 'pr_body_unavailable')
 
   if (report.status !== 'complete') add('report', available ? 'This report is partial' : 'Anvil cannot say what changed', { names: [visible(report.reason ?? (limits.map((l) => l.text).join('; ') || 'No cause is given.'))], fold: 'report' })
   if (available && !report.analyzers?.length) add('no-analyzer', 'No analyzer ran on this change', { fold: 'report' })
   const items = gate.kind === 'read' && gate.review.kind === 'list' ? gate.review.items : null
-  if (!items) add('decisions', 'The decisions the merge gate reads are not available', { fold: 'other' })
+  if (!items) add('decisions', 'The decisions the merge gate reads are not available', { names: [verdictsRow(gate, report.head).text], fold: 'other' })
 
   const lines = report.residuals?.fragments
   if (lines?.uncited) add('unexplained', `${share(lines)} of this change is in no decision`, { names: [`${lines.uncited} of ${lines.total} changed lines are in no decision.`], fold: 'unexplained' })
   else if (available && !lines) add('unexplained', UNCOUNTED, { fold: 'report' })
 
-  const against = decisions.filter(contradicts)
+  const cited = (d: (typeof decisions)[number]) => all.filter((o) => d.observations?.includes(o.id))
+  const against = decisions.filter((d) => [d, ...cited(d)].some(contradicts))
   const contra = against.length + s.contradicted.length
   if (contra) add('contradicted', contradictedWords(contra), { names: [...against.map((d) => visible(d.after.text)), ...texts(s.contradicted)], at: [...against, ...s.contradicted].map((x) => x.id), fold: 'observations' })
 
@@ -148,13 +150,18 @@ export function risks(report: Report, comparison: Comparison | undefined, gate: 
   if (checks.state === 'unknown') add('no-check', /no check on this head/.test(checks.text) ? 'No check is reported on this head' : 'The checks of this head are not established', { names: [visible(checks.text)], fold: 'merge' })
 
   if (gate.kind === 'read') {
-    const uncovered = (items ?? []).filter((i) => i.coverage === 'uncovered' || i.coverage === 'unknown')
-    const n = gate.rules?.length === 0 ? decisions.length || (items?.length ?? 0) : uncovered.length
-    const at = decisions.slice(0, 1).map((d) => d.id)
+    const bare = (i: { coverage: string }) => i.coverage === 'uncovered' || i.coverage === 'unknown'
+    const { byId, rest } = linkDecisions(report, gate)
+    const none = gate.rules?.length === 0 // then no decision is covered
+    const mine = decisions.filter((d) => none || (byId.has(d.id) && bare(byId.get(d.id)!)))
+    const apart = none && decisions.length ? [] : rest.filter((i) => none || bare(i))
+    const n = none ? decisions.length || (items?.length ?? 0) : (items ?? []).filter(bare).length
     if (!gate.rules) add('no-rule', 'The declared rules could not be read', { fold: 'merge' })
-    else if (n) add('no-rule', n === 1 ? 'No rule covers 1 decision' : `No rule covers these ${n} decisions`, { names: ['The summary ties no declared rule to them.'], at })
+    else if (n) add('no-rule', n === 1 ? 'No rule covers 1 decision' : `No rule covers these ${n} decisions`, { names: [...mine.map((d) => visible(d.after.text)), ...apart.map((i) => visible(i.summary))], at: mine.map((d) => d.id), fold: apart.length ? 'other' : undefined })
     else if (!gate.rules.length) add('no-rule', 'No rule is declared', { fold: 'merge' })
     if (gate.baseRefused !== false) add('base-rules', gate.baseRefused ? 'The rules of the base are refused' : 'Whether the rules of the base were applied is unknown', { names: [baseWords(gate.baseRefused)], fold: 'merge' })
+    const stale = staleBanner(gate.review.stale)
+    if (stale) add('stale-review', visible(stale), { fold: 'other' })
   }
 
   const [removed, lowered] = [of('test-removed'), of('assertions-lowered')]

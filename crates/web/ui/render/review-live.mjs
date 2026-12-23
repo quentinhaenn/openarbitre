@@ -54,6 +54,10 @@ const fresh = () => ({
   truncated: false,
   folds: false, // the report with quotes and a widely used function (ST-242)
   two: false, // a second decision (ST-242 delivery 2)
+  matched: false, // the second decision is also in the decision summary
+  owed: false, // a refusal the report no longer carries
+  noComparison: false,
+  reviewMs: 0,
 })
 let S = fresh()
 const STORY = '.ctdd/stories/ST-01/01_story.md'
@@ -71,9 +75,14 @@ const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', '
 const decisions = () => [
   ...(S.twin ? [{ id: 'config:twin', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'low', coverage: 'uncovered', digest: 'aaaaaaaaaaaaaaaa' }] : []),
   { id: 'config:.config/nextest.toml', category: 'config', summary: S.reworded ? 'the same change in other words' : dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef' },
+  ...(S.matched ? [{ id: 'config:second', category: 'config', summary: 'the second decision in words', files: [dec.evidence[0].path], locations: [], risk: 'low', coverage: 'uncovered', digest: '1111111111111111' }] : []),
   { id: 'module:apart', category: 'module', summary: 'a decision the report does not state', files: ['x.rs'], locations: [], risk: 'low', coverage: 'uncovered', digest: 'fedcba9876543210' },
 ].map((d) => ({ ...d, review: 'to_review', ...S.reviews[d.id] }))
 
+const withState = ({ report: r, comparison: c }) => ({
+  report: S.owed ? { ...r, withdrawn: [{ id: 'gone', last_state: 'rejected', reason: 'no_longer_observed', successors: [], outstanding_rejection: { actor: 'me', at: '2026-12-01T00:00:00Z', reason: 'wrong' } }] } : r,
+  ...(S.noComparison ? {} : { comparison: c }),
+})
 const refuse = (id, message) => ({ ok: false, error: { id, message } })
 const answer = (action, input) => {
   switch (action) {
@@ -87,7 +96,7 @@ const answer = (action, input) => {
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.two ? twoDecisions() : S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.two ? withState(twoDecisions()) : S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
     case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
@@ -129,6 +138,7 @@ const serve = async () => {
       let body = ''
       for await (const c of req) body += c
       if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
+      if (url.pathname === '/api/pilot/diff.review' && S.reviewMs) await new Promise((r) => setTimeout(r, S.reviewMs))
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
       const action = url.pathname.slice(5)
       const input = JSON.parse(body || url.searchParams.get('input') || '{}')
@@ -465,6 +475,129 @@ try {
       await frames()
       assert.equal(await kept(), 'typed and kept', 'across 1280 px')
     })
+    if (w === 1440) {
+      const click2 = (sel) => p.evaluate((s) => document.querySelector(s).click(), sel)
+      const typeIn = (sel, v) => p.evaluate(({ s, v }) => { const i = document.querySelector(s); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })) }, { s: sel, v })
+      const value = (sel) => p.evaluate((s) => document.querySelector(s)?.value ?? null, sel)
+      const goes = async (state, ready) => { S = { ...fresh(), two: true, ...state }; await p.goto(SEL); await wait((s) => !!document.querySelector(s), ready, ready) }
+      const bar = () => text('.dock .risklink')
+      await it('fix 1: a typed reason survives the next decision, and a row of the other decisions too', async () => {
+        await summary()
+        await click2('.other button[aria-label^="Refuse"]')
+        await wait(() => !!document.querySelector('.other .vwhy input'), 'the form')
+        await typeIn('.other .vwhy input', 'kept apart')
+        await row(dec1)
+        await atDecision(dec1)
+        await click2('article button[aria-label^="Refuse"]')
+        await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
+        await typeIn('article .vwhy input', 'kept here')
+        await press('Next')
+        await atDecision('second')
+        await press('Previous')
+        await atDecision(dec1)
+        assert.equal(await value('article .vwhy input'), 'kept here')
+        await press('Back to the summary')
+        await wait(() => !!document.querySelector('.other'), 'back')
+        assert.equal(await value('.other .vwhy input'), 'kept apart')
+      })
+      await it('fix 1: a refusal the server rejects after you moved away is said, and kept', async () => {
+        await summary({ stale: true, reviewMs: 700 })
+        await row(dec1)
+        await atDecision(dec1)
+        await click2('article button[aria-label^="Refuse"]')
+        await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
+        await typeIn('article .vwhy input', 'no')
+        await click2('article button[aria-label^="Record refusal"]')
+        await press('Next')
+        await atDecision('second')
+        await wait(() => /not in the stored summary|review_stale|no longer|changed/i.test(document.body.innerText.replace(document.querySelector('.fr').innerText, '')), 'said outside the page')
+        await press('Previous')
+        await atDecision(dec1)
+        assert.ok(await p.evaluate(() => !!document.querySelector('article .vsay [role=alert]')), 'and on its decision')
+      })
+      await it('fix 2: the bar never reads clear over a failing check, a violated rule or an owed refusal', async () => {
+        await summary({ checks: 'failure', items: [{ name: 'ci', state: 'failure' }] })
+        assert.match(await bar(), /^blocked/)
+        await summary({ rules: [{ name: 'layers', state: 'violated', violations: 1 }], head: 'c'.repeat(40) })
+        assert.match(await bar(), /^blocked/)
+        await summary({ owed: true })
+        assert.match(await bar(), /^blocked/)
+      })
+      await it('fix 3: without the decision summary the page does not speak of the check at merge', async () => {
+        await goes({ noSummary: true }, '[data-risk=decisions]')
+        assert.doesNotMatch(await text('[data-blocker]'), /The decision check runs when you merge/)
+        assert.match(await text('[data-blocker]'), /decision summary is not read/)
+        assert.match(await bar(), /^blockers unknown/)
+      })
+      await it('fix 4: a recorded refusal and a moved head are both among the blockers', async () => {
+        await summary({ head: 'c'.repeat(40), reviews: { 'module:apart': { review: 'rejected', reviewed_head: HEAD, reason: 'no' } } })
+        assert.match(await text('[data-blocker]'), /1 refused.*The list shows head cccccccc/s)
+        assert.match(await bar(), /^blocked/)
+        await summary({ head: 'c'.repeat(40), rules: [{ name: 'layers', state: 'violated', violations: 1 }] })
+        assert.match(await text('[data-blocker]'), /violated.*The list shows head cccccccc/s)
+      })
+      const openObservationSource = async () => {
+        await click2('[data-fold=observations] > summary')
+        await wait(() => !!document.querySelector('[data-observation=obs-calls]'), 'observations')
+        await click2('[data-observation=obs-calls] > summary')
+        await wait(() => !!document.querySelector('[data-observation=obs-calls] .evb'), 'its sources')
+        await click2('[data-observation=obs-calls] .evb')
+      }
+      await it('fix 5: an unreadable source of an observation is a risk', async () => {
+        await summary({ noText: true })
+        await openObservationSource()
+        await wait(() => /1 observation could not be read/.test(document.querySelector('[data-risk=unreadable]')?.textContent ?? ''), 'its line')
+      })
+      await it('fix 6: an unmatched decision shows the importance the report gives', async () => {
+        await summary()
+        assert.match(await text('.purpose a[data-dec=second]'), /Risk unknown · marked low in the report/)
+      })
+      await it('fix 7: a verdict renumbers nothing while the decision is open', async () => {
+        await summary({ matched: true })
+        await row('second')
+        await atDecision('second')
+        await click2('article button[aria-label^="Refuse"]')
+        await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
+        await typeIn('article .vwhy input', 'no')
+        await click2('article button[aria-label^="Record refusal"]')
+        await wait(() => /You refused this decision/.test(document.querySelector('article .verdict')?.textContent), 'recorded')
+        assert.match(await text('article'), /Decision 2 of 2/)
+        await press('Back to the summary')
+        await wait(() => document.querySelector('.purpose a[data-dec]')?.dataset.dec === 'second', 'ranked again on the summary')
+      })
+      await it('fix 8a: two Escapes before the return go back once', async () => {
+        await summary()
+        await row(dec1)
+        await atDecision(dec1)
+        await p.evaluate(() => { for (let i = 0; i < 2; i++) dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
+        await new Promise((r) => setTimeout(r, 500))
+        assert.deepEqual(await p.evaluate(() => [!!document.querySelector('[data-level=summary]'), location.hash.includes('sel=')]), [true, true])
+      })
+      await it('fix 8b: "Show it" towards the merge part closes the open source', async () => {
+        await summary({ checks: 'none', items: [] })
+        await openObservationSource()
+        await wait(() => !!document.querySelector('.ins'), 'a source')
+        await click2('[data-risk=no-check] > summary')
+        await click2('[data-risk=no-check] button')
+        await wait(() => !document.querySelector('.ins') && !!document.activeElement?.closest('[data-merge]'), 'closed, on the merge part')
+      })
+      await it('fix 8c: without a comparison no use is claimed absent', async () => {
+        await summary({ noComparison: true })
+        assert.doesNotMatch(await text('.purpose'), /no other use observed/)
+      })
+      await it('fix 8d: the running head follows a fold opened without a scroll', async () => {
+        await summary()
+        await p.evaluate(() => { document.querySelector('.folio').style.paddingBottom = '2000px'; document.querySelector('[data-fold=quotes] > summary').scrollIntoView({ block: 'start' }) })
+        await wait(() => /for you/.test(document.querySelector('.runner[data-on="true"]')?.textContent ?? ''), 'the summary')
+        await frames()
+        await click2('[data-fold=quotes] > summary')
+        await wait(() => /Commit messages and comments/.test(document.querySelector('.runner[data-on="true"]')?.textContent ?? ''), 'the fold opened')
+      })
+      await it('fix 9: the description is linked on GitHub', async () => {
+        await summary()
+        assert.deepEqual(await p.evaluate(() => { const a = document.querySelector('.hero a[target=_blank]'); return a && [a.href, a.rel, a.parentElement.textContent] }), [`https://github.com/${report.repo}/pull/${report.pr}`, 'noreferrer', 'The author\u2019s description is on GitHub. Anvil does not read it yet.'.replace('\u2019', "'")])
+      })
+    }
     if (w === 390) await it('AC-10 the bar says the blockers and the risks, above the navigation', async () => {
       await summary()
       const r = await p.evaluate(() => { const b = document.querySelector('.mnext .risklink').getBoundingClientRect(), n = document.querySelector('nav[aria-label="Places"]').getBoundingClientRect(); return { bottom: b.bottom, nav: n.top, height: b.height } })

@@ -191,3 +191,28 @@ test('the list keeps the order and the words of the accepted mock-up', () => {
   assert.deepEqual(r.map((x) => x.words), ['97% of this change is in no decision', 'No check is reported on this head', 'No rule covers these 4 decisions', '1 test removed, 2 checking less', 'Widely used code in no decision', '2 decisions without a source'])
 })
 
+
+test('a contradicting observation cited by a decision counts, and points at that decision', () => {
+  const c = comparison([], [obs('o', 'callers', [{ ...at('src/a.rs', 1), role: 'contradicts' }])])
+  const r = folds.risks(report({ decisions: [DEC('one', undefined, ['o'])] }), c, summary(), GREEN)
+  assert.deepEqual([one(r, 'contradicted')?.words, one(r, 'contradicted')?.at], ['1 contradicted by a source', ['one']])
+})
+
+test('no-rule names only the decisions really uncovered; an unmatched one never points at a covered one', () => {
+  const two = report({ decisions: [DEC('one'), DEC('two')] })
+  const covered = sumDec()
+  const bare = sumDec('uncovered', { id: 'two', summary: 'two', files: ['two.rs'] })
+  const linked = one(folds.risks(two, comparison(), summary({ decisions: [covered, bare] }), GREEN), 'no-rule')
+  assert.deepEqual([linked.at, linked.names, linked.fold], [['two'], ['two'], undefined])
+  const apart = one(folds.risks(two, comparison(), summary({ decisions: [covered, sumDec('uncovered', { id: 'z', summary: 'elsewhere' })] }), GREEN), 'no-rule')
+  assert.deepEqual([apart.at, apart.names, apart.fold], [[], ['elsewhere'], 'other'])
+})
+
+test('an unread summary says why, a stale review and unavailable review fields have their lines', () => {
+  assert.deepEqual(one(folds.risks(report(), comparison(), { kind: 'down' }, GREEN), 'decisions').names, ['The service does not answer: the decision summary is not read.'])
+  const r = folds.risks(report(), comparison(), summary({ base_refused: true, stale_reviews: [{ decision: 'one', state: 'accepted', digest: '0123456789abcdef', head: 'abcdef0123' }] }), GREEN)
+  assert.deepEqual(idsOf(r), ['base-rules', 'stale-review'])
+  assert.equal(one(r, 'stale-review').words, 'A review no longer applies: one changed since head abcdef0 (digest 01234567).')
+  const f = folds.risks(report({ limits: [{ code: 'review_fields_unavailable', text: 'review fields are unavailable' }] }), comparison(), summary(), GREEN)
+  assert.deepEqual(idsOf(f), ['limit:review_fields_unavailable'])
+})
