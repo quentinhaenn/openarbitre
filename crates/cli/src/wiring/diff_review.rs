@@ -14,6 +14,7 @@ use anvil_diff::carry::Fate;
 use anvil_diff::lineage::{
     self, Carrier, Lineage, Objection, Outstanding, Resolution, Resolved, objections,
 };
+use anvil_diff::merge::{Bound, Override};
 use anvil_diff::model::{Decision, Fields, parse_fragment_id};
 use anvil_diff::request::{self, Answer, Body, Pointed, Request, Target};
 use anvil_diff::review::{self, Entry, State, Verdict};
@@ -23,6 +24,9 @@ use anvil_diff::{revision, verdict as old_review};
 use super::diff_current::{self, CURRENT, REPORT_LOCK};
 use super::diff_read::Analysis;
 use super::{REVIEW, head_ok, present, refusal};
+
+#[path = "merge_verdict.rs"]
+pub(crate) mod merge_verdict;
 use crate::modules::foundation::{action, list, object, prop, string, text};
 use crate::modules::repo::int;
 use crate::store::{map_apply, map_store};
@@ -90,7 +94,7 @@ enum Record {
     Request(Request),
     Answer(Answer),
     Resolution(Resolution),
-    Override,
+    Override(Override),
 }
 
 fn number(m: &mut Fields, k: &str) -> Result<i64, String> {
@@ -228,12 +232,19 @@ fn parse(category: &str, rest: &str, body: &str) -> Result<(Record, i64), String
             })
         }
         OVERRIDE => {
-            m.text("head")?;
-            m.text("report")?;
-            m.text("reason")?;
-            number(&mut m, "version")?;
-            strings(&mut m, "codes")?;
-            Record::Override
+            let (head, report, reason) = (m.text("head")?, m.text("report")?, m.text("reason")?);
+            let version = number(&mut m, "version")?;
+            let codes = strings(&mut m, "codes")?;
+            let bound = Bound {
+                head,
+                report,
+                version,
+            };
+            Record::Override(Override {
+                bound,
+                codes,
+                reason,
+            })
         }
         _ => return Err("unknown category".into()),
     };
@@ -259,6 +270,8 @@ pub(crate) struct Facts {
     requests: Vec<Request>,
     answers: Vec<Answer>,
     resolutions: Vec<Resolution>,
+    /// The overrides, by time.
+    overrides: Vec<(i64, Override)>,
     /// The `diff.review` records, id and body.
     old: Vec<(String, Vec<u8>)>,
     /// Content of the block each question on lines was asked on, by report and block.
@@ -302,7 +315,7 @@ pub(crate) async fn load<S: Store>(
                 continue;
             };
             f.latest = f.latest.max(at);
-            let counted = !matches!(record, Record::Lineage(_) | Record::Override);
+            let counted = !matches!(record, Record::Lineage(_) | Record::Override(_));
             f.version += i64::from(counted);
             match record {
                 Record::Log(x) => f.log.push(x),
@@ -310,13 +323,14 @@ pub(crate) async fn load<S: Store>(
                 Record::Request(x) => f.requests.push(x),
                 Record::Answer(x) => f.answers.push(x),
                 Record::Resolution(x) => f.resolutions.push(x),
-                Record::Override => {}
+                Record::Override(x) => f.overrides.push((at, x)),
             }
         }
     }
     f.log.sort_by_key(|x| x.entry.at);
     f.requests.sort_by_key(|x| x.at);
     f.answers.sort_by_key(|x| x.at);
+    f.overrides.sort_by_key(|x| x.0);
     let old = old_review::prefix(pr);
     for (id, st) in view.records(REVIEW).await.map_err(map_store)? {
         if let Some(st) = present(Some(st)).filter(|_| id.starts_with(&old)) {
@@ -579,6 +593,10 @@ fn no(id: &str) -> ActionError {
         "review_stale_head" => "not the head of the current report; read diff.reviews again",
         "review_stale_revision" => "the decision changed; read diff.reviews again",
         "review_not_allowed" => "this is not allowed on what you point at now",
+        "report_not_current" => {
+            "the report or the review version is no longer the one you saw; read it again"
+        }
+        "override_not_allowed" => "an override names refusals that exist and that allow it",
         "review_reason_invalid" => {
             "a reason is one line of at most 200 characters, required to reject"
         }

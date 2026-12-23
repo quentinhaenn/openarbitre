@@ -701,6 +701,27 @@ pub(super) async fn load<S: Store>(
     }
 }
 
+/// What the cycle says of a merge of `locator` (ST-223 RG-19): `None` without a work item whose main
+/// review it is, else the refusals of each (a phase not validated).
+pub(crate) async fn cycle_of<S: Store>(
+    view: &ModuleStore<'_, S>,
+    locator: &str,
+) -> Result<Option<Vec<String>>, ActionError> {
+    let mut found: Option<Vec<String>> = None;
+    for (key, _) in view.records(CAT).await.map_err(map_store)? {
+        let Some(st) = load(view, &key).await? else {
+            continue;
+        };
+        if !as_locator(&st.rec.review).eq_ignore_ascii_case(locator) {
+            continue;
+        }
+        let name = key::unscope(&key).1;
+        let refusal = st.rec.gate(name).err().map(|r| r.reason);
+        found.get_or_insert_with(Vec::new).extend(refusal);
+    }
+    Ok(found)
+}
+
 /// The work item stored under `name` as `st` holds it; `None` when it is no work item.
 fn stored_from(name: &str, st: &RecordState) -> Result<Option<Stored>, ActionError> {
     let bad = || {

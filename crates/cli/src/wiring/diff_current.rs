@@ -28,7 +28,7 @@ pub(super) const REPORT: &str = "report";
 pub(super) const CURRENT: &str = "current";
 
 /// The actions that get `data_dir` and `forge`.
-const WITH_FORGE: [&str; 9] = [
+const WITH_FORGE: [&str; 11] = [
     "diff.report",
     "diff.interpret",
     "diff.interpretation.purge",
@@ -38,6 +38,8 @@ const WITH_FORGE: [&str; 9] = [
     "diff.answer",
     "diff.objection.resolve",
     "diff.reviews",
+    "diff.gate",
+    "diff.override",
 ];
 
 /// Adds the directory of the store and what the last `prs.refresh` said of the pull request `pr`
@@ -52,6 +54,7 @@ pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value
     };
     m.remove("data_dir");
     m.remove("forge");
+    m.remove("cycle");
     if let Some(dir) = store.path().parent() {
         m.insert("data_dir".into(), Value::Str(dir.display().to_string()));
     }
@@ -61,6 +64,12 @@ pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value
     };
     if let Some(forge) = pr.and_then(|pr| facts(store, &pr)) {
         m.insert("forge".into(), forge);
+    }
+    if let (true, Some(Value::Str(p))) =
+        (matches!(name, "diff.gate" | "diff.override"), m.get("pr"))
+    {
+        let cycle = diff_review::merge_verdict::cycle_value(store, p);
+        m.insert("cycle".into(), cycle);
     }
     Value::Object(m)
 }

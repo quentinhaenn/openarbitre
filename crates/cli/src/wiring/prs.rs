@@ -153,35 +153,6 @@ fn pr_props() -> Vec<Property> {
     ]
 }
 
-fn decision() -> Vec<Property> {
-    vec![
-        prop(
-            "decision_state",
-            "pass, fail or unreadable; set by the interface's gate, never by the caller.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_rules",
-            "Violated rules, one per line; set by the gate.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_impact",
-            "untouched_callers=<n> tests=<m>; set by the gate, never by the caller.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_warning",
-            "Set by the gate when decisions could not be extracted; never by the caller.",
-            false,
-            string(None),
-        ),
-    ]
-}
-
 fn merge_input() -> Vec<Property> {
     let s = || string(None);
     vec![
@@ -197,13 +168,15 @@ fn merge_input() -> Vec<Property> {
             false,
             s(),
         ),
-        // stub (ST-223 RG-22): not compared yet
-        prop("report", "Id of the report seen.", false, s()),
-        prop("review_version", "Review version seen.", false, int()),
+        // required by the merge verdict, which refuses `report_not_current` without them (ST-223 RG-22)
+        prop("report", "Id of the report the pilot saw.", false, s()),
+        prop(
+            "review_version",
+            "Review version the pilot saw.",
+            false,
+            int(),
+        ),
     ]
-    .into_iter()
-    .chain(decision())
-    .collect()
 }
 
 fn refuse(r: &Refusal) -> ActionError {

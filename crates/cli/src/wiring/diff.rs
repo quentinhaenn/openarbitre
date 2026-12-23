@@ -20,6 +20,7 @@ use anvil_sources::forge::pr_locator;
 
 use super::foundation::{object, prop, string, text};
 use crate::store::{map_apply, map_store};
+pub(crate) use diff_review::merge_verdict;
 
 pub struct Diff;
 
@@ -529,10 +530,8 @@ impl<S: Store> Module<S> for Diff {
                 "diff.answer" => diff_review::pilot_answer(&input, ctx).await,
                 "diff.objection.resolve" => diff_review::resolve_objection(&input, ctx).await,
                 "diff.reviews" => diff_review::reviews(&input, &ctx.store).await,
-                "diff.gate" | "diff.override" => Err(ActionError::tool_error(
-                    "internal_error",
-                    "the merge verdict is not served yet",
-                )),
+                "diff.gate" => merge_verdict::gate(&input, ctx).await,
+                "diff.override" => merge_verdict::overriding(&input, ctx).await,
                 "diff.interpret" => diff_interpret::interpret(&input, ctx).await,
                 "diff.policy.set" => diff_interpret::set_policy(&input, ctx).await,
                 "diff.interpretation.purge" => diff_interpret::purge(&input, ctx).await,

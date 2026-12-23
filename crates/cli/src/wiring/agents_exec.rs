@@ -216,12 +216,25 @@ pub(super) struct Alert(pub String);
 
 impl<R: Repo> Agents<R> {
     /// RG-ST37-1.1, run by the envelope: the lease, the checks in order, `executing`, launch.
+    #[cfg(test)]
     pub(super) async fn take<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         id: &str,
         who: &Ticket,
         store: &Path,
+    ) -> Result<Taking, ActionError> {
+        self.take_with(ctx, id, who, store, &|| Ok(())).await
+    }
+
+    /// `take` with the merge verdict (ST-223 RG-20), asked once ST-208's checks hold.
+    pub(super) async fn take_with<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        id: &str,
+        who: &Ticket,
+        store: &Path,
+        verdict: &dyn Fn() -> Result<(), ActionError>,
     ) -> Result<Taking, ActionError> {
         let log = log_of(store, id)?;
         let g = read(ctx, id).await?;
@@ -240,6 +253,7 @@ impl<R: Repo> Agents<R> {
             return Err(refused(Refusal::new(OUTCOME_RECOVERED, "gesture", why)));
         }
         self.checks(ctx, &g, who).await?;
+        verdict()?;
         #[cfg(any(test, feature = "test-actions"))]
         test_hook::between_check_and_write();
         let now = ctx.clock.now() as i64;
@@ -888,12 +902,80 @@ fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), Act
     let mut tid = String::new();
     let _ = std::io::stdin().lock().read_line(&mut tid);
     let t = crate::store::block_on(exec_ticket::redeem(&ctx.store, tid.trim(), id, clock.now()))??;
-    let taking = crate::store::block_on(agents.take(&ctx, id, &t, store))??;
+    // ST-223 RG-20: a run goes through the merge verdict, which `call::execute` never sees here
+    let lifted = std::cell::RefCell::new(Vec::new());
+    let stopped = std::cell::RefCell::new(None);
+    let verdict = || {
+        crate::modules::merge_verdict::gesture(id, &sqlite, &clock)
+            .map(|used| *lifted.borrow_mut() = used)
+            .inspect_err(|e| *stopped.borrow_mut() = Some(e.clone()))
+    };
+    let taken = crate::store::block_on(agents.take_with(&ctx, id, &t, store, &verdict))?;
+    if let Some(e) = stopped.take() {
+        let _ = crate::store::block_on(record_refusal(&ctx, id, &e));
+    }
+    let taking = taken?;
+    // kept before the requester is told, and again once `finish` has written the outcome of the run
+    let lifted = lifted.take();
+    let keep = || crate::store::block_on(record_overrides(&ctx, id, &lifted));
+    if !lifted.is_empty() {
+        keep()??;
+    }
     line("taken".into());
-    if let Some(Alert(m)) = crate::store::block_on(agents.finish(&ctx, taking))?? {
+    let alert = crate::store::block_on(agents.finish(&ctx, taking))??;
+    if !lifted.is_empty() {
+        keep()??;
+    }
+    if let Some(Alert(m)) = alert {
         let _ = crate::signals::deposit(&sqlite, clock.now(), "agents", &m);
     }
     Ok(())
+}
+
+/// `outcome` with the `extra` keys added; unchanged when it does not decode.
+fn outcome_with(outcome: &str, extra: Vec<(&str, Value)>) -> String {
+    let Some(Value::Object(mut m)) = decode(outcome) else {
+        return outcome.into();
+    };
+    m.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
+    encode(&Value::Object(m))
+}
+
+/// A run the merge verdict stopped: its outcome says why, since the requester stops waiting (ST-223 RG-20).
+async fn record_refusal<S: Store>(
+    ctx: &Context<'_, S>,
+    id: &str,
+    e: &ActionError,
+) -> Result<(), ActionError> {
+    let at = ctx.clock.now() as i64;
+    let failed = encode_outcome(Res::Failure, at, false, Cause::Exited, None);
+    let mut extra = vec![
+        ("refused", Value::Str(e.id().into())),
+        ("message", Value::Str(e.message().into())),
+    ];
+    extra.extend(e.data().map(|d| ("data", d.clone())));
+    let outcome = outcome_with(&failed, extra);
+    write(ctx, &fields(id, vec![("last_outcome", outcome)]), &[]).await
+}
+
+/// The overrides a run merged under, kept in its outcome (ST-223 RG-21).
+async fn record_overrides<S: Store>(
+    ctx: &Context<'_, S>,
+    id: &str,
+    used: &[anvil_diff::merge::Override],
+) -> Result<(), ActionError> {
+    let st = ctx.store.state("gesture", id).await.map_err(map_store)?;
+    let now = st.and_then(|s| s.text("last_outcome")).unwrap_or_default();
+    let one = |o: &anvil_diff::merge::Override| {
+        let codes = o.codes.iter().map(|c| Value::Str(c.clone())).collect();
+        object([
+            ("reason", Value::Str(o.reason.clone())),
+            ("codes", Value::List(codes)),
+        ])
+    };
+    let kept = Value::List(used.iter().map(one).collect());
+    let outcome = outcome_with(&now, vec![("override", kept)]);
+    write(ctx, &fields(id, vec![("last_outcome", outcome)]), &[]).await
 }
 
 /// A pause for tests between the check and the `executing` write (PROP-ST37-9).
