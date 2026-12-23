@@ -594,4 +594,97 @@ mod tests {
         });
         assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
+
+    /// 2026-12-13T12:00:00Z and the next day.
+    const D13: u64 = 1_797_163_200_000;
+    const D14: u64 = 1_797_249_600_000;
+
+    fn dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("anvil-tick-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn copies(d: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".bak"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn each_new_day_gets_one_copy_while_serving() {
+        let d = dir("days");
+        let st = store::open(&d.join("anvil.db")).expect("store");
+        let mut last = None;
+        assert_eq!(backup_step(&st, D13, &mut last), None);
+        assert_eq!(backup_step(&st, D13 + 30_000, &mut last), None);
+        assert_eq!(copies(&d), ["anvil.db.2026-12-13.bak"]);
+        assert_eq!(backup_step(&st, D14, &mut last), None);
+        assert_eq!(
+            copies(&d),
+            ["anvil.db.2026-12-13.bak", "anvil.db.2026-12-14.bak"]
+        );
+    }
+
+    #[test]
+    fn a_failed_backup_is_said_once_and_retried() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = dir("failing");
+        let st = store::open(&d.join("anvil.db")).expect("store");
+        let mode = |m| std::fs::set_permissions(&d, std::fs::Permissions::from_mode(m)).unwrap();
+        let mut last = None;
+        mode(0o555);
+        let why = crate::backup::at_start(&st, D13).map_err(|e| e.message().to_string());
+        let first = backup_step(&st, D13, &mut last);
+        let second = backup_step(&st, D13, &mut last);
+        mode(0o755);
+        assert_eq!(first, Some(why.expect_err("read-only directory")));
+        assert_eq!(second, None);
+        assert_eq!(backup_step(&st, D13, &mut last), None);
+        assert_eq!(copies(&d), ["anvil.db.2026-12-13.bak"]);
+        assert_eq!(last, None, "cleared: the next failure is said again");
+    }
+
+    #[test]
+    fn a_copy_of_a_store_gets_no_backup() {
+        let (home, away) = (dir("home"), dir("away"));
+        drop(store::open(&home.join("anvil.db")).expect("store"));
+        for name in ["anvil.db", "anvil.db.home"] {
+            std::fs::copy(home.join(name), away.join(name)).unwrap();
+        }
+        let st = store::open_existing(&away.join("anvil.db"))
+            .expect("readable")
+            .expect("a store");
+        assert_eq!(backup_step(&st, D13, &mut None), None);
+        assert_eq!(copies(&away), Vec::<String>::new());
+        // the same call on the store at its place does copy
+        let st = store::open(&home.join("anvil.db")).expect("store");
+        assert_eq!(backup_step(&st, D13, &mut None), None);
+        assert_eq!(copies(&home), ["anvil.db.2026-12-13.bak"]);
+    }
+
+    #[test]
+    fn one_wake_up_leaves_the_copy_of_today() {
+        let d = dir("wake");
+        let path = d.join("anvil.db");
+        drop(store::open(&path).expect("store"));
+        let day = || {
+            let now = anvil_core::Clock::now(&crate::clock::SystemClock);
+            crate::backup::day_of(now)
+        };
+        let before = day();
+        wake(&path, &modules::all(), Instant::now(), &mut None);
+        let name = |day| format!("anvil.db.{day}.bak");
+        let got = copies(&d);
+        // the day may turn during the call
+        assert!(
+            got == [name(before)] || got == [name(day())],
+            "today's copy, once: {got:?}"
+        );
+    }
 }
