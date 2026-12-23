@@ -50,7 +50,7 @@ risks(report: Report, comparison: Comparison | undefined, gate: GateRead, checks
 - T-2 `src/folds.ts`: `rankDecisions`, `risks`, shared with `observationWarnings`. `reading()` and its test go. AC-2, 3, 4.
 - T-3 `ReviewG3.tsx`: the two levels, the route, the banner, the keys. Reuse `Lazy`, `Head`, `Evidence`, `Unexplained`, `Quotes`, `FullDiff`, `Decision`, `linkDecisions`, `mergeRow`, `visible()` on every quoted text. AC-1, 5 to 11.
 - T-4 `g3.css`. AC-8, 10.
-- Neighbour streams: keep the diff on `MergeBox.tsx` and `GateReads.tsx` at zero and on `gateReads.ts` to the one field.
+- Neighbour streams: `MergeBox.tsx` untouched; `gateReads.ts` gains the one field; `GateReads.tsx` changes only where the review asked it (what a verdict well holds outlives it).
 
 ## Tests
 
