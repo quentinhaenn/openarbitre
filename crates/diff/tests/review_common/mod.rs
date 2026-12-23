@@ -61,6 +61,7 @@ pub fn entry(decision: &str, verdict: Verdict, revision: &str) -> Entry {
         decision: decision.into(),
         verdict,
         review_revision: revision.into(),
+        contents: Default::default(),
         at: 10,
     }
 }

@@ -1547,7 +1547,10 @@ fn a_go_given_before_the_origin_was_sealed_runs_nothing_until_deposited_again() 
 
 // ---- the merge of a pull request (ST-208 N-a) ----
 
+/// Stands for the head of the reviewed branch in what the fixture writes and reads back.
 const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+/// The same for the commit of `main` it forks from.
+const BASE: &str = "cccccccccccccccccccccccccccccccccccccccc";
 const MOVED: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 /// A `gh` that never reaches GitHub. It reads the pull request from `pull.json`, logs each merge
@@ -1585,14 +1588,19 @@ fn rules(mergeable: &str, checks: &str, state: &str) -> String {
 }
 
 fn rules_of(pr: &str, base: &str, mergeable: &str, checks: &str, state: &str) -> String {
-    json!({"data": {"repository": {"pullRequest": {
+    let node = json!({
         "number": 36, "title": "t", "state": pr, "isDraft": false, "isCrossRepository": false,
         "additions": 1, "deletions": 1, "updatedAt": "x", "headRefName": "h", "headRefOid": HEAD,
-        "baseRefName": base, "mergeable": mergeable, "mergeStateStatus": state,
-        "reviewDecision": null, "author": null, "repository": {"nameWithOwner": "acme/app"},
-        "mergeCommit": null,
+        "baseRefName": base, "baseRefOid": BASE, "body": "b", "mergeable": mergeable,
+        "mergeStateStatus": state, "reviewDecision": null, "author": null,
+        "repository": {"nameWithOwner": "acme/app"}, "mergeCommit": null,
+        "files": {"nodes": []}, "changedFiles": 0,
         "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": checks}}}]}
-    }}}})
+    });
+    // one answer for the read of the pull request and for the listing of `prs.refresh`
+    let none = json!({"issueCount": 0, "nodes": []});
+    json!({"data": {"viewer": {"login": "alice"}, "a": {"issueCount": 1, "nodes": [node]},
+        "r": none, "m": none, "repository": {"pullRequest": node}}})
     .to_string()
 }
 
@@ -1602,27 +1610,62 @@ struct Merge {
     id: String,
     gh: std::path::PathBuf,
     path: String,
+    /// The commits `HEAD` and `BASE` stand for.
+    head: String,
+    base: String,
 }
 
 impl Merge {
+    /// Pull request 36 changes `a.txt` to `two`, reviewed and reported.
     fn new(tag: &str) -> Self {
+        Self::on(tag, "a.txt", "two\n")
+    }
+
+    /// The same, the branch writing `text` in `file`.
+    fn on(tag: &str, file: &str, text: &str) -> Self {
         let c = ctx(tag);
         c.own_repo();
         let gh = c.store.parent().unwrap().join("bin");
         std::fs::create_dir_all(&gh).unwrap();
         write_exec(&gh.join("gh"), FAKE_GH, &[]);
         let path = std::env::var("PATH").unwrap_or_default();
+        let rev = |at: &str| {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(&c.copy)
+                .args(["rev-parse", at])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let base = rev("HEAD");
+        let origin = "https://github.com/acme/app";
+        git(&c.copy, &["remote", "add", "origin", origin]);
+        git(&c.copy, &["switch", "-q", "-c", "h"]);
+        std::fs::write(c.copy.join(file), text).unwrap();
+        git(&c.copy, &["add", file]);
+        git(&c.copy, &["commit", "-qm", "two"]);
+        let head = rev("HEAD");
+        for module in ["prs", "diff"] {
+            c.ok(&["module", "enable", "--module", module]);
+        }
         let m = Merge {
             path: format!("{}:{path}", gh.display()),
             id: String::new(),
             c,
             gh,
+            head,
+            base,
         };
         m.put_prs("account", &[("login", "alice")]);
         m.file("pull.json", &pull("open", HEAD, "main"));
         m.file("rules.json", &rules("MERGEABLE", "SUCCESS", "CLEAN"));
         m.file("code", "0");
-        let copy = m.c.copy();
+        let real = std::fs::canonicalize(&m.c.copy).unwrap();
+        let copy = real.to_string_lossy().into_owned();
+        m.put("diff", "clone", "acme/app", "path", &copy);
+        m.cli(&["prs", "refresh", "--environment", "employer"]);
+        m.cli(&["diff", "report", "--pr", PR36, "--head", &m.head]);
         let args = [
             &["agents", "gesture", "authorize", "--tool", "claude"][..],
             &["--repo", &copy, "--copy", &copy, "--scope", "merge"],
@@ -1635,23 +1678,42 @@ impl Merge {
         Merge { id: id_of(&d), ..m }
     }
 
+    fn real(&self, text: &str) -> String {
+        text.replace(HEAD, &self.head).replace(BASE, &self.base)
+    }
+
     fn file(&self, name: &str, text: &str) {
-        std::fs::write(self.gh.join(name), text).unwrap();
+        std::fs::write(self.gh.join(name), self.real(text)).unwrap();
+    }
+
+    fn put(&self, module: &str, category: &str, id: &str, field: &str, value: &str) {
+        let lc = LocalChange {
+            record: RecordId {
+                module: module.into(),
+                category: category.into(),
+                id: id.into(),
+            },
+            change: Change::field(field, self.real(value).as_bytes()),
+            author: Author::UiUser,
+        };
+        ready(self.c.store_handle().apply_local(NOW, &[lc])).expect("put");
+    }
+
+    /// A command of the CLI on the fake GitHub; its data.
+    fn cli(&self, args: &[&str]) -> Json {
+        let vars = [
+            ("PATH", self.path.as_str()),
+            ("FAKE_GH_DIR", self.gh.to_str().unwrap()),
+        ];
+        let (code, d) = self.c.with(args, &vars);
+        assert_eq!(code, 0, "{args:?}: {d}");
+        d
     }
 
     /// Fields of the record `prs/<category>/employer`.
     fn put_prs(&self, category: &str, fields: &[(&str, &str)]) {
         for (k, v) in fields {
-            let lc = LocalChange {
-                record: RecordId {
-                    module: "prs".into(),
-                    category: category.into(),
-                    id: "employer".into(),
-                },
-                change: Change::field(k, v.as_bytes()),
-                author: Author::UiUser,
-            };
-            ready(self.c.store_handle().apply_local(NOW, &[lc])).expect("put");
+            self.put("prs", category, "employer", k, v);
         }
     }
 
@@ -1662,6 +1724,7 @@ impl Merge {
 
     fn grant_head(&self, head: &str) {
         let fp = self.c.field(&self.id, "fingerprint");
+        let head = self.real(head);
         let a = json!({"at": 1, "fingerprint": fp, "head": head, "target_branch": "main"});
         self.c.put(&self.id, "authorized", &a.to_string());
     }
@@ -1687,13 +1750,17 @@ impl Merge {
     }
 
     fn merges(&self) -> String {
-        std::fs::read_to_string(self.gh.join("merges")).unwrap_or_default()
+        let all = std::fs::read_to_string(self.gh.join("merges")).unwrap_or_default();
+        all.replace(&self.head, HEAD)
     }
 
     fn show(&self) -> Json {
-        self.c.ok(&["agents", "gesture", "show", "--id", &self.id])
+        let d = self.c.ok(&["agents", "gesture", "show", "--id", &self.id]);
+        serde_json::from_str(&d.to_string().replace(&self.head, HEAD)).unwrap()
     }
 }
+
+const PR36: &str = "acme/app#36";
 
 const PUT: &str = "api -X PUT repos/acme/app/pulls/36/merge -f merge_method=merge -f sha=";
 
@@ -1932,6 +1999,12 @@ fn a_merge_gesture_shows_what_its_go_is_for() {
     let m = Merge::new("merge-show");
     std::fs::remove_file(m.gh.join("pull.json")).unwrap();
     let read = |d: &Json| ["target_branch", "head", "command"].map(|k| d[k].clone());
+    // the fixture refreshed once for its report: start from a list without this pull request
+    let none = json!({"prs": [], "truncated": false, "viewer": "alice"}).to_string();
+    m.put_prs(
+        "snapshot",
+        &[("body", &none), ("account", "alice"), ("fetched_at", "1")],
+    );
     assert_eq!(read(&m.show()), [Json::Null, Json::Null, Json::Null]);
     let row = |n: u32, head: &str, base: &str| json!({"locator": format!("acme/app#{n}"), "head": head, "base": base, "state": "open"});
     let rows = json!([row(35, HEAD, "main"), row(36, MOVED, "release")]);
@@ -1982,4 +2055,94 @@ fn a_pull_request_named_in_another_case_is_found_in_the_last_refresh() {
     m.c.settled(&m.id);
     assert_eq!(m.c.status(&m.id), "done");
     assert_eq!(m.show()["head"], Json::Null);
+}
+
+// ---- ST-223: the merge verdict on the gesture run (RG-20 b, RG-21, RG-23)
+
+/// The refused run: nothing merged, and the outcome of the gesture says why.
+fn refused_run(m: &Merge, id: &str) -> Json {
+    let (code, d) = m.run();
+    assert_eq!(code, 1, "{d}");
+    assert_eq!(failure(&d).2, id, "{d}");
+    assert_eq!(m.merges(), "");
+    let outcome = m.c.field(&m.id, "last_outcome");
+    assert!(outcome.contains(id), "outcome: {outcome:?}");
+    d
+}
+
+#[test]
+fn a_refusal_given_between_the_go_and_the_run_stops_the_run() {
+    let m = Merge::new("merge-late-refusal");
+    m.grant();
+    let old = anvil_diff::verdict::Review {
+        decision: "d-old".into(),
+        state: anvil_diff::verdict::State::Rejected,
+        reason: None,
+        head: m.head.clone(),
+        digest: "x".into(),
+        summary: "Old".into(),
+        at: 5,
+    };
+    let body = String::from_utf8(old.to_body()).unwrap();
+    let key = anvil_diff::verdict::key(PR36, "d-old");
+    m.put("diff", "review", &key, "body", &body);
+    let d = refused_run(&m, "merge_refused");
+    let text = d.to_string();
+    assert!(text.contains("objection_open"), "{text}");
+}
+
+#[test]
+fn a_run_with_review_switched_off_merges_nothing() {
+    let m = Merge::new("merge-diff-off");
+    m.grant();
+    m.c.ok(&["module", "disable", "--module", "diff"]);
+    refused_run(&m, "diff_module_off");
+}
+
+#[test]
+fn an_overridden_refusal_lets_the_run_merge_and_is_kept_with_its_outcome() {
+    // too large to analyse: the analysis row alone refuses, and may be overridden
+    let big: String = (0..60_000).map(|i| format!("row {i}\n")).collect();
+    let m = Merge::on("merge-run-over", "a.txt", &big);
+    m.file("after.json", &pull("merged", HEAD, "main"));
+    m.grant();
+    refused_run(&m, "merge_refused");
+    let gate = m.cli(&["diff", "gate", "--pr", PR36, "--head", &m.head]);
+    let rows = gate["rows"].as_array().expect("rows");
+    let refused: Vec<&Json> = rows.iter().filter(|r| r["state"] == "refused").collect();
+    assert_eq!(refused.len(), 1, "{gate}");
+    assert_eq!(refused[0]["dimension"], "analysis");
+    let code = refused[0]["reasons"][0]["code"].as_str().unwrap();
+    let seen = m.cli(&["diff", "reviews", "--pr", PR36]);
+    // the record of `diff.override`, a pilot action no CLI can call
+    let body = json!({"at": NOW, "codes": [code], "head": m.head, "reason": "read by hand",
+        "report": seen["report"], "version": seen["review_version"]});
+    let id = format!("{PR36}/{NOW}");
+    m.put("diff", "override", &id, "body", &body.to_string());
+    m.grant();
+    let (code_, d) = m.run();
+    assert_eq!(code_, 0, "{d}");
+    assert_eq!(m.merges(), format!("tok-alice||{PUT}{HEAD}\n"));
+    let outcome = m.c.field(&m.id, "last_outcome");
+    assert!(outcome.contains("read by hand"), "outcome: {outcome:?}");
+}
+
+#[test]
+fn a_decision_the_pilot_rejects_after_the_go_stops_the_run() {
+    let toml = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\nserde = \"1\"\n";
+    let m = Merge::on("merge-late-verdict", "Cargo.toml", toml);
+    m.grant();
+    let seen = m.cli(&["diff", "reviews", "--pr", PR36]);
+    let decision = &seen["decisions"][0];
+    let id = decision["id"].as_str().expect("a decision of the report");
+    // the record of `diff.verdict`, a pilot action no CLI can call
+    let body = json!({"at": NOW, "contents": [], "decision": id, "head": m.head, "reason": "no",
+        "report": seen["report"], "review_revision": decision["review_revision"],
+        "snapshot": {}, "verdict": "rejected"});
+    let key = format!("{PR36}/{id}/{NOW}");
+    m.put("diff", "review-log", &key, "body", &body.to_string());
+    let owed = m.cli(&["diff", "reviews", "--pr", PR36]);
+    assert_eq!(owed["rejections"]["carriers"][0]["id"], id, "{owed}");
+    let text = refused_run(&m, "merge_refused").to_string();
+    assert!(text.contains("rejection_outstanding"), "{text}");
 }

@@ -136,6 +136,7 @@ fn pr_props() -> Vec<Property> {
             Schema::Boolean,
         ),
         prop("base_oid", "Base branch commit.", true, s()),
+        prop("body_hash", "sha256 of the description.", false, s()),
         prop("group", "Sort group, 1 to 4.", false, int()),
         prop("zone", "full, std, unknown or gen.", false, s()),
         prop("impact", "high, medium, unknown or low.", false, s()),
@@ -149,35 +150,6 @@ fn pr_props() -> Vec<Property> {
         prop("crates_touched", "Distinct crates touched.", false, int()),
         prop("blocker", "Why it cannot be merged now.", false, s()),
         prop("blocker_message", "The same, in words.", false, s()),
-    ]
-}
-
-fn decision() -> Vec<Property> {
-    vec![
-        prop(
-            "decision_state",
-            "pass, fail or unreadable; set by the interface's gate, never by the caller.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_rules",
-            "Violated rules, one per line; set by the gate.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_impact",
-            "untouched_callers=<n> tests=<m>; set by the gate, never by the caller.",
-            false,
-            string(None),
-        ),
-        prop(
-            "decision_warning",
-            "Set by the gate when decisions could not be extracted; never by the caller.",
-            false,
-            string(None),
-        ),
     ]
 }
 
@@ -196,10 +168,15 @@ fn merge_input() -> Vec<Property> {
             false,
             s(),
         ),
+        // required by the merge verdict, which refuses `report_not_current` without them (ST-223 RG-22)
+        prop("report", "Id of the report the pilot saw.", false, s()),
+        prop(
+            "review_version",
+            "Review version the pilot saw.",
+            false,
+            int(),
+        ),
     ]
-    .into_iter()
-    .chain(decision())
-    .collect()
 }
 
 fn refuse(r: &Refusal) -> ActionError {
@@ -279,6 +256,7 @@ fn pr_value(pr: &anvil_prs::Pr) -> Value {
         ("changed_files", n(pr.changed_files)),
         ("paths_truncated", Value::Bool(pr.paths_truncated)),
         ("base_oid", s(&pr.base_oid)),
+        ("body_hash", s(&pr.body_hash)),
     ];
     if pr.state == anvil_prs::PrState::Open
         && let Some(b) = blocker(pr)

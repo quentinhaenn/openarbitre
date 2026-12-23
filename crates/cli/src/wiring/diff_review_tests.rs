@@ -1,13 +1,14 @@
-//! ST-149 T-2, T-3: `diff.review` records the pilot's judgement of one decision; `diff.summary`
-//! resolves it. The stored summary stands in for the clone (`diff.summary` reads it first).
+//! ST-149, ST-223 RG-18: the records of the retired `diff.review` are still read by
+//! `diff.summary`. The writes are `diff.verdict` (`diff_verdict_tests.rs`). The stored summary
+//! stands in for the clone (`diff.summary` reads it first).
 
-use anvil_core::{ActionError, Author, Context, Module, ModuleStore, RecordId, SimClock, Store};
+use anvil_core::{Author, Context, Module, ModuleStore, SimClock};
 use anvil_diff::extract::{Category, Coverage, Risk};
 use anvil_diff::summary::{Summary, SummaryDecision};
 use anvil_diff::verdict::{Review, State, key};
 
 use super::*;
-use crate::store::{block_on, wait};
+use crate::store::block_on;
 
 const PR: &str = "acme/app#7";
 const HEAD: &str = "2222222222222222222222222222222222222222";
@@ -87,7 +88,23 @@ impl Fx {
         block_on(store(&self.view(), s)).unwrap().unwrap();
     }
 
-    fn call(&self, action: &str, input: Value) -> Result<Value, ActionError> {
+    /// A record `diff.review` wrote, on the summary of `HEAD`.
+    fn plant(&self, pr: &str, decision: &str, state: State, reason: Option<&str>) {
+        let r = Review {
+            decision: decision.into(),
+            state,
+            reason: reason.map(Into::into),
+            head: HEAD.into(),
+            digest: digest_of(&summary(HEAD, "New endpoint"), decision),
+            summary: "as read".into(),
+            at: NOW as i64,
+        };
+        let change = anvil_core::Change::field("body", &r.to_body());
+        let write = ("review".to_string(), key(pr, decision), change);
+        block_on(self.view().apply(&[write])).unwrap().unwrap();
+    }
+
+    fn read(&self, pr: &str, head: &str) -> Value {
         let ctx = Context {
             projects: &[],
             author: Author::UiUser,
@@ -96,50 +113,15 @@ impl Fx {
             ai: None,
             principal: anvil_core::Principal::Pilot,
         };
+        let input = obj(&[("pr", pr), ("head", head)]);
         block_on(Module::<anvil_sqlite::SqliteStore>::execute(
-            &Diff, action, input, &ctx,
+            &Diff,
+            "diff.summary",
+            input,
+            &ctx,
         ))
         .expect("store")
-    }
-
-    fn review(
-        &self,
-        pr: &str,
-        head: &str,
-        decision: &str,
-        digest: &str,
-        state: &str,
-        reason: Option<&str>,
-    ) -> Result<Value, ActionError> {
-        let mut kv = vec![
-            ("pr", pr),
-            ("head", head),
-            ("decision", decision),
-            ("digest", digest),
-            ("state", state),
-        ];
-        kv.extend(reason.map(|r| ("reason", r)));
-        self.call("diff.review", obj(&kv))
-    }
-
-    fn read(&self, pr: &str, head: &str) -> Value {
-        self.call("diff.summary", obj(&[("pr", pr), ("head", head)]))
-            .expect("summary")
-    }
-
-    fn body(&self, pr: &str, decision: &str) -> Option<String> {
-        let rec = RecordId {
-            module: "diff".into(),
-            category: "review".into(),
-            id: key(pr, decision),
-        };
-        wait(self.store.state(&rec))
-            .unwrap()
-            .and_then(|s| s.text("body"))
-    }
-
-    fn records(&self) -> usize {
-        wait(self.store.records("diff", "review")).unwrap().len()
+        .expect("summary")
     }
 }
 
@@ -157,162 +139,29 @@ fn decision_row<'a>(v: &'a Value, id: &str) -> &'a Value {
     ds.iter().find(|d| s(d, "id") == Some(id)).expect(id)
 }
 
-fn d_api() -> String {
-    digest_of(&summary(HEAD, "New endpoint"), API)
-}
-
-#[test]
-fn review_is_stored_and_read_back() {
-    let f = fx("stored");
-    let out = f
-        .review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
-        .expect("review");
-    assert_eq!(
-        (s(&out, "decision"), s(&out, "state")),
-        (Some(API), Some("rejected"))
-    );
-    let body = f.body(PR, API).expect("a record");
-    let got = Review::from_body(&key(PR, API), body.as_bytes()).expect("decodes");
-    assert_eq!(
-        got,
-        Review {
-            decision: API.into(),
-            state: State::Rejected,
-            reason: Some("too wide".into()),
-            head: HEAD.into(),
-            digest: d_api(),
-            summary: "New endpoint".into(),
-            at: NOW as i64,
-            analysis: Some(anvil_diff::analyzers::indexed_version().into()),
-        }
-    );
-}
-
-#[test]
-fn review_of_an_unknown_decision_is_stale() {
-    let f = fx("unknown");
-    let e = f
-        .review(
-            PR,
-            HEAD,
-            "public_api:src/zzz.rs",
-            &d_api(),
-            "accepted",
-            None,
-        )
-        .unwrap_err();
-    assert_eq!(e.id(), "review_stale");
-    assert_eq!(f.records(), 0);
-}
-
-#[test]
-fn review_with_old_digest_is_stale() {
-    // CASE-149-2: the decision changed since the pilot read it.
-    let f = fx("old-digest");
-    let e = f
-        .review(PR, HEAD, API, "0000000000000000", "rejected", Some("x"))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_stale");
-    assert_eq!(f.records(), 0);
-}
-
-#[test]
-fn review_of_a_head_without_a_stored_summary_is_stale() {
-    let f = fx("no-head");
-    let e = f
-        .review(PR, HEAD2, API, &d_api(), "accepted", None)
-        .unwrap_err();
-    assert_eq!(e.id(), "review_stale");
-}
-
-#[test]
-fn to_review_with_a_reason_is_refused() {
-    // CASE-149-3.
-    let f = fx("reset-reason");
-    let e = f
-        .review(PR, HEAD, API, &d_api(), "to_review", Some("why"))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_reason_invalid");
-    assert_eq!(f.records(), 0);
-}
-
-#[test]
-fn a_reason_of_201_characters_is_refused_and_200_is_kept() {
-    // CASE-149-4.
-    let f = fx("reason-len");
-    let long = "x".repeat(201);
-    let e = f
-        .review(PR, HEAD, API, &d_api(), "rejected", Some(&long))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_reason_invalid");
-    assert_eq!(f.records(), 0);
-    let edge = "x".repeat(200);
-    f.review(PR, HEAD, API, &d_api(), "rejected", Some(&edge))
-        .expect("200 characters");
-    assert_eq!(f.records(), 1);
-}
-
-#[test]
-fn a_reason_with_a_control_character_is_refused() {
-    let f = fx("reason-ctl");
-    let e = f
-        .review(PR, HEAD, API, &d_api(), "rejected", Some("two\nlines"))
-        .unwrap_err();
-    assert_eq!(e.id(), "review_reason_invalid");
-}
-
-#[test]
-fn last_review_wins() {
-    let f = fx("last");
-    f.review(PR, HEAD, API, &d_api(), "accepted", None).unwrap();
-    f.review(
-        PR,
-        HEAD,
-        API,
-        &d_api(),
-        "rejected",
-        Some("on second thought"),
-    )
-    .unwrap();
-    assert_eq!(f.records(), 1);
-    let row = f.read(PR, HEAD);
-    let api = decision_row(&row, API);
-    assert_eq!(s(api, "review"), Some("rejected"));
-    assert_eq!(s(api, "reason"), Some("on second thought"));
-}
-
-#[test]
-fn diff_review_is_pilot_only_and_mutating() {
-    let all = <Diff as Module<anvil_sqlite::SqliteStore>>::actions(&Diff);
-    let d = all
-        .iter()
-        .find(|a| a.name == "diff.review")
-        .expect("diff.review");
-    assert_eq!((d.mutating, d.pilot_only), (true, true));
-    let read = all.iter().find(|a| a.name == "diff.summary").unwrap();
-    assert_eq!((read.mutating, read.pilot_only), (false, false));
-}
-
 #[test]
 fn summary_lists_the_review_of_each_decision() {
     let f = fx("lists");
-    f.review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
-        .unwrap();
+    f.plant(PR, API, State::Rejected, Some("too wide"));
     let row = f.read(PR, HEAD);
     let (api, dep) = (decision_row(&row, API), decision_row(&row, DEP));
     assert_eq!(s(api, "review"), Some("rejected"));
+    assert_eq!(s(api, "reason"), Some("too wide"));
     assert_eq!(s(api, "reviewed_head"), Some(HEAD));
-    assert_eq!(s(api, "digest"), Some(d_api().as_str()));
+    let digest = digest_of(&summary(HEAD, "New endpoint"), API);
+    assert_eq!(s(api, "digest"), Some(digest.as_str()));
     assert_eq!(s(dep, "review"), Some("to_review"));
     assert!(text(dep, "reviewed_head").is_none());
+    let read = <Diff as Module<anvil_sqlite::SqliteStore>>::actions(&Diff);
+    let read = read.iter().find(|a| a.name == "diff.summary").unwrap();
+    assert_eq!((read.mutating, read.pilot_only), (false, false));
 }
 
 #[test]
 fn stale_reviews_are_listed_apart() {
     // The head moved and the decision's text changed: its review no longer applies.
     let f = fx("stale");
-    f.review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
-        .unwrap();
+    f.plant(PR, API, State::Rejected, Some("too wide"));
     f.keep(&summary(HEAD2, "New route"));
     let row = f.read(PR, HEAD2);
     assert_eq!(s(decision_row(&row, API), "review"), Some("to_review"));
@@ -329,21 +178,12 @@ fn stale_reviews_are_listed_apart() {
 fn a_review_of_another_pr_does_not_apply() {
     // `#1` and `#12`: the prefix keeps them apart, in both directions.
     let f = fx("prs");
-    f.review("acme/app#12", HEAD, API, &d_api(), "rejected", Some("x"))
-        .unwrap();
+    f.plant("acme/app#12", API, State::Rejected, Some("x"));
     let row = f.read("acme/app#1", HEAD);
     assert_eq!(s(decision_row(&row, API), "review"), Some("to_review"));
     let Value::Object(m) = &row else { panic!() };
     assert!(m.get("stale_reviews").is_none());
-    f.review(
-        "acme/app#1",
-        HEAD,
-        DEP,
-        &digest_of(&summary(HEAD, "New endpoint"), DEP),
-        "accepted",
-        None,
-    )
-    .unwrap();
+    f.plant("acme/app#1", DEP, State::Accepted, None);
     let row = f.read("acme/app#12", HEAD);
     assert_eq!(s(decision_row(&row, DEP), "review"), Some("to_review"));
     assert_eq!(s(decision_row(&row, API), "review"), Some("rejected"));

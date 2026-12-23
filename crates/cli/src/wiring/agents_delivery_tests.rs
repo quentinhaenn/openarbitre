@@ -1,0 +1,630 @@
+//! ST-244: the questions of the pilot reach the session of the change, on a real store. The tick is
+//! `agents.session.refresh`; Review is played by `Sim` (the real reader: `diff_port_tests.rs`).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use anvil_agents::delivery::{Asked, Reply};
+use anvil_agents::launcher::SimLauncher;
+use anvil_core::{Author, Module, ModuleStore, Principal, ProjectRef, SimForge, SimRepo, conforms};
+
+use super::super::chantier::tests::{Fx, STD_X, fx, fx_builtin, refused, txt, val};
+use super::super::wake::pushes;
+use super::super::work::tests::prove;
+use super::super::*;
+use super::ANSWER;
+use crate::modules::review_port::{Answered, Answering, OfPr, Reviews, StoreReviews};
+use crate::store::block_on;
+
+const PR: &str = "acme/app#7";
+const LISTED: &str = "agents.chantier.list";
+const SHOWN: &str = "agents.chantier.show";
+
+/// What Review holds, played by the test.
+#[derive(Clone, Default)]
+struct Sim(Rc<RefCell<Held>>);
+
+#[derive(Default)]
+struct Held {
+    prs: Vec<(String, OfPr)>,
+    broken: bool,
+    /// `pr request event responder`.
+    answers: Vec<String>,
+}
+
+impl Reviews for Sim {
+    fn prs(&self) -> Result<Vec<String>, String> {
+        let h = self.0.borrow();
+        if h.broken {
+            return Err("review-log cannot be read".into());
+        }
+        Ok(h.prs.iter().map(|p| p.0.clone()).collect())
+    }
+
+    fn of(&self, pr: &str) -> Result<OfPr, String> {
+        let h = self.0.borrow();
+        if h.broken {
+            return Err("review-log cannot be read".into());
+        }
+        let hit = h.prs.iter().find(|p| p.0.eq_ignore_ascii_case(pr));
+        Ok(hit.map(|p| p.1.clone()).unwrap_or_default())
+    }
+
+    fn answer(&self, a: &Answering<'_>) -> Result<Answered, ActionError> {
+        let mut h = self.0.borrow_mut();
+        if !h
+            .prs
+            .iter()
+            .any(|p| p.1.known.contains(&a.request.to_string()))
+        {
+            return Err(ActionError::refusal("request_not_found", "no such request"));
+        }
+        let line = format!("{} {} {} {}", a.pr, a.request, a.event, a.responder);
+        let already = h.answers.contains(&line);
+        if !already {
+            h.answers.push(line);
+        }
+        Ok(Answered {
+            already,
+            applicable: true,
+        })
+    }
+}
+
+impl Sim {
+    fn ask(&self, pr: &str, id: &str) {
+        let mut h = self.0.borrow_mut();
+        let at = match h.prs.iter().position(|p| p.0 == pr) {
+            Some(n) => n,
+            None => {
+                h.prs.push((pr.into(), OfPr::default()));
+                h.prs.len() - 1
+            }
+        };
+        let of = &mut h.prs[at].1;
+        of.known.push(id.into());
+        of.asked.push(Asked {
+            pr: pr.into(),
+            id: id.into(),
+            question: "Why this bound?".into(),
+            about: "decision d-five".into(),
+            files: vec!["src/a.rs".into()],
+            at: 7,
+        });
+    }
+
+    fn change(&self, pr: &str, f: impl FnOnce(&mut OfPr)) {
+        let mut h = self.0.borrow_mut();
+        f(&mut h.prs.iter_mut().find(|p| p.0 == pr).unwrap().1);
+    }
+}
+
+/// The reader of Review is the test's; nothing may reach another store than this one.
+fn played(mut f: Fx) -> (Fx, Sim) {
+    let db = f.dir.join("s.db");
+    // nextest runs each test in its own process
+    unsafe { std::env::set_var("ANVIL_STORE", db) };
+    let sim = Sim::default();
+    let spare = Agents::new(SimRepo::default(), SimForge::default());
+    let agents = std::mem::replace(&mut f.agents, spare);
+    f.agents = agents.with_reviews(Box::new(sim.clone()));
+    (f, sim)
+}
+
+/// Work item `c` on `acme/app#7`, held by the running session `s-1`.
+fn scene(tag: &str) -> (Fx, Sim) {
+    let (f, sim) = played(fx(tag));
+    held(&f, "c", "s-1", PR);
+    (f, sim)
+}
+
+fn held(f: &Fx, c: &str, session: &str, pr: &str) {
+    f.open(c, "story-writer").unwrap();
+    let mut rec = f.get(c);
+    rec.review = pr.into();
+    f.put(c, &rec);
+    f.session(session, c, "story-writer");
+    let attempt = f.get(c).attempt().to_string();
+    f.put_field("session", session, "attempt", &attempt);
+    let copy = f.wt(c, session).display().to_string();
+    f.put_field("session", session, "copy", &copy);
+}
+
+/// The refresh tick, where the questions are delivered (RG-8).
+fn round(f: &Fx) {
+    f.run("agents.session.refresh", &[], &[]).unwrap();
+}
+
+/// `kind session state` of the pushes, in order.
+fn sent(f: &Fx) -> Vec<String> {
+    let ctx = f.ctx(None);
+    let all = block_on(pushes(&ctx.store)).unwrap().unwrap();
+    all.iter()
+        .map(|p| {
+            let kind = f.field("push", &p.id, "kind");
+            format!("{kind} {} {}", p.session, p.state)
+        })
+        .collect()
+}
+
+fn condition(f: &Fx, c: &str) -> String {
+    let v = f.run(SHOWN, &[("chantier", c)], &[]).unwrap();
+    let Value::Object(o) = &v else { panic!() };
+    o.get("blocking")
+        .map(|b| txt(b, "condition"))
+        .unwrap_or_default()
+}
+
+/// `agents.request.answer` through the module, as the dispatch calls it for `who`.
+fn answer(f: &Fx, who: Principal, input: Value) -> Result<Value, ActionError> {
+    let d = answer_descriptor(f);
+    assert_eq!(conforms(&d.input, &input), Ok(()));
+    let mut ctx = f.ctx(None);
+    ctx.principal = who;
+    let out = block_on(f.agents.execute(ANSWER, input, &ctx)).expect("store");
+    if let Ok(v) = &out {
+        assert_eq!(conforms(&d.output, v), Ok(()));
+    }
+    out
+}
+
+fn answer_descriptor(f: &Fx) -> anvil_core::ActionDescriptor {
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
+    all.into_iter().find(|d| d.name == ANSWER).unwrap()
+}
+
+fn session(id: &str) -> Principal {
+    Principal::Agent {
+        session: Some(id.into()),
+    }
+}
+
+// ---- delivery
+
+#[test]
+fn a_question_is_queued_once_for_the_session_of_the_change() {
+    let (f, sim) = scene("dlv-once");
+    sim.ask(PR, "q-1");
+    round(&f);
+    round(&f);
+    assert_eq!(sent(&f), ["request s-1 pending"]);
+    let key = format!("{PR}/q-1");
+    assert_eq!(f.field("delivery", &key, "delivered_to"), "s-1");
+    assert_eq!(f.field("delivery", &key, "work_item"), "c");
+    assert_eq!(f.field("delivery", &key, "project"), "p");
+    assert!(!f.field("delivery", &key, "push").is_empty());
+    let attempt = f.get("c").attempt().to_string();
+    assert_eq!(f.field("delivery", &key, "attempt"), attempt);
+    assert!(!f.field("delivery", &key, "at").is_empty());
+}
+
+#[test]
+fn two_active_stories_get_only_their_own_questions() {
+    let (f, sim) = scene("dlv-two");
+    held(&f, "d", "s-2", "acme/app#8");
+    sim.ask("acme/app#8", "q-1");
+    round(&f);
+    assert_eq!(sent(&f), ["request s-2 pending"]);
+    sim.ask(PR, "q-1");
+    round(&f);
+    assert_eq!(sent(&f).len(), 2);
+    assert!(sent(&f).contains(&"request s-1 pending".to_string()));
+}
+
+#[test]
+fn a_session_of_an_old_attempt_or_a_released_one_gets_nothing_and_the_question_waits_in_sight() {
+    let cases = [
+        ("attempt", "999"),
+        ("released", "1"),
+        ("state", "not_found"),
+    ];
+    for (field, value) in cases {
+        let (f, sim) = scene(&format!("dlv-old-{field}"));
+        f.put_field("session", "s-1", field, value);
+        sim.ask(PR, "q-1");
+        round(&f);
+        assert_eq!(sent(&f), [""; 0], "{field}");
+        let v = f.run(SHOWN, &[("chantier", "c")], &[]).unwrap();
+        let text = anvil_core::encode(&v);
+        assert!(text.contains("request_open"), "{field}: {text}");
+    }
+}
+
+#[test]
+fn a_question_answered_before_it_left_is_withdrawn() {
+    let (f, sim) = scene("dlv-skip");
+    sim.ask(PR, "q-1");
+    round(&f);
+    sim.change(PR, |of| of.asked.clear());
+    round(&f);
+    assert_eq!(sent(&f), ["request s-1 skipped"]);
+    let key = format!("{PR}/q-1");
+    assert_eq!(f.field("delivery", &key, "delivered_to"), "s-1", "kept");
+}
+
+#[test]
+fn an_answer_of_the_pilot_is_delivered_to_the_session_that_was_asked() {
+    let (f, sim) = scene("dlv-reply");
+    sim.ask(PR, "q-1");
+    round(&f);
+    sim.change(PR, |of| {
+        of.asked.clear();
+        of.replies.push(Reply {
+            pr: PR.into(),
+            request: "q-1".into(),
+            event: "e-1".into(),
+            text: "Keep it.".into(),
+        });
+    });
+    round(&f);
+    round(&f);
+    let all = sent(&f);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(all.contains(&"answer s-1 pending".to_string()), "{all:?}");
+}
+
+#[test]
+fn a_store_that_does_not_read_delivers_nothing_and_withdraws_nothing() {
+    let (f, sim) = scene("dlv-broken");
+    sim.ask(PR, "q-1");
+    round(&f);
+    sim.0.borrow_mut().broken = true;
+    round(&f);
+    assert_eq!(sent(&f), ["request s-1 pending"]);
+    let v = f.run(SHOWN, &[("chantier", "c")], &[]).unwrap();
+    assert!(anvil_core::encode(&v).contains("rejection_unknown"));
+}
+
+#[test]
+fn a_question_without_one_work_item_is_listed_for_the_pilot_never_guessed() {
+    let (f, sim) = scene("dlv-unrouted");
+    sim.ask("acme/app#99", "q-1");
+    round(&f);
+    assert_eq!(sent(&f), [""; 0]);
+    let v = f.run(LISTED, &[], &[]).unwrap();
+    let Value::Object(o) = &v else { panic!() };
+    let Some(Value::List(l)) = o.get("unrouted") else {
+        panic!("{v:?}")
+    };
+    assert_eq!(l.len(), 1);
+    assert_eq!(
+        (txt(&l[0], "pr"), txt(&l[0], "request")),
+        ("acme/app#99".into(), "q-1".into())
+    );
+    assert!(!anvil_core::encode(&l[0]).contains("bound"), "not its text");
+    // two work items claim one pull request: nobody gets it
+    held(&f, "d", "s-2", PR);
+    sim.ask(PR, "q-2");
+    round(&f);
+    assert_eq!(sent(&f), [""; 0]);
+}
+
+#[test]
+fn a_stopped_session_of_the_current_attempt_is_woken_for_the_question() {
+    let (f, sim) = scene("dlv-stopped");
+    f.put_field("session", "s-1", "state", "stopped");
+    sim.ask(PR, "q-1");
+    round(&f);
+    let all = sent(&f);
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert!(all[0].starts_with("request s-1 "), "{all:?}");
+}
+
+#[test]
+fn a_session_of_another_project_never_gets_it() {
+    let (mut f, sim) = scene("dlv-project");
+    let one = |name: &str, repo: &str| ProjectRef {
+        name: name.into(),
+        repos: vec![repo.into()],
+    };
+    f.projects = vec![one("p", "/r"), one("q", "/q")];
+    // a session of project q on a work item of the same name
+    f.session("s-q", "c", "story-writer");
+    f.put_field("session", "s-q", "repo", "/q");
+    let attempt = f.get("c").attempt().to_string();
+    f.put_field("session", "s-q", "attempt", &attempt);
+    sim.ask(PR, "q-1");
+    round(&f);
+    assert_eq!(sent(&f), ["request s-1 pending"]);
+    f.put_field("session", "s-1", "released", "1");
+    sim.ask(PR, "q-2");
+    round(&f);
+    assert!(
+        !sent(&f).iter().any(|p| p.contains("s-q")),
+        "{:?}",
+        sent(&f)
+    );
+}
+
+#[test]
+fn reconcile_delivers_too() {
+    let (f, sim) = scene("dlv-reconcile");
+    sim.ask(PR, "q-1");
+    f.run("agents.reconcile", &[], &[]).unwrap();
+    assert_eq!(sent(&f), ["request s-1 pending"]);
+}
+
+// ---- what the work item shows
+
+#[test]
+fn a_refusal_stays_on_the_work_item_until_review_lifts_it() {
+    let (f, sim) = scene("dlv-refusal");
+    sim.ask(PR, "q-1");
+    sim.change(PR, |of| {
+        of.asked.clear();
+        of.rejections = Ok((vec!["d-five".into()], Some(3)));
+    });
+    assert_eq!(condition(&f, "c"), "rejection_outstanding");
+    round(&f);
+    assert_eq!(sent(&f), [""; 0], "a refusal launches and sends nothing");
+    assert_eq!(f.sim.launched().len(), 0);
+    // a new attempt of the work item: the refusal is still there
+    let before = f.get("c").attempt();
+    f.put_field("session", "s-1", "tool_ref", "t");
+    f.put_field("session", "s-1", "state", "stopped");
+    let kv = [("chantier", "c"), ("option", "resume"), ("note", "again")];
+    f.run("agents.chantier.decide", &kv, &[("cites", &[])])
+        .unwrap();
+    assert_ne!(f.get("c").attempt(), before);
+    assert_eq!(condition(&f, "c"), "rejection_outstanding");
+    sim.change(PR, |of| {
+        of.rejections = Err("a record cannot be read".into())
+    });
+    assert_eq!(condition(&f, "c"), "rejection_unknown");
+    sim.change(PR, |of| of.rejections = Ok((vec![], None)));
+    assert_ne!(condition(&f, "c"), "rejection_outstanding");
+}
+
+#[test]
+fn a_delivery_that_failed_is_shown() {
+    let (f, sim) = scene("dlv-failed");
+    sim.ask(PR, "q-1");
+    round(&f);
+    let key = f.field("delivery", &format!("{PR}/q-1"), "push");
+    assert!(!key.is_empty(), "no delivery was recorded");
+    for state in ["failed", "unconfirmed"] {
+        f.put_field("push", &key, "state", state);
+        let v = f.run(SHOWN, &[("chantier", "c")], &[]).unwrap();
+        assert!(
+            anvil_core::encode(&v).contains("delivery_failed"),
+            "{state}"
+        );
+    }
+}
+
+// ---- answers of a session
+
+fn input(request: &str, event: &str) -> Value {
+    val(
+        &[("request", request), ("event", event), ("text", "Because.")],
+        &[],
+    )
+}
+
+#[test]
+fn the_session_of_the_change_answers_under_its_own_name() {
+    let (f, sim) = scene("ans-ok");
+    sim.ask(PR, "q-1");
+    prove(&f, "s-1");
+    let out = answer(&f, session("s-1"), input("q-1", "e-1")).unwrap();
+    assert_eq!(txt(&out, "result"), "recorded");
+    let again = answer(&f, session("s-1"), input("q-1", "e-1")).unwrap();
+    assert_eq!(txt(&again, "result"), "already");
+    let want = format!("{PR} q-1 e-1 session:s-1");
+    assert_eq!(sim.0.borrow().answers, [want]);
+}
+
+#[test]
+fn nobody_else_answers_for_it() {
+    let (f, sim) = scene("ans-no");
+    held(&f, "d", "s-2", "acme/app#8");
+    sim.ask(PR, "q-1");
+    sim.ask("acme/app#8", "q-8");
+    prove(&f, "s-1");
+    prove(&f, "s-2");
+    let no = |who, i: Value| refused(answer(&f, who, i));
+    for who in [
+        Principal::Pilot,
+        Principal::LocalCli,
+        Principal::Agent { session: None },
+        session("ghost"),
+    ] {
+        assert_eq!(no(who, input("q-1", "e")), "identity_mismatch");
+    }
+    // the name of the session with a token that is not its own
+    unsafe { std::env::set_var("ANVIL_SESSION_TOKEN", "another") };
+    assert_eq!(no(session("s-1"), input("q-1", "e")), "identity_mismatch");
+    prove(&f, "s-1");
+    // the question of another story, then one that does not exist
+    assert_eq!(no(session("s-2"), input("q-1", "e")), "request_other_story");
+    assert_eq!(
+        no(session("s-1"), input("q-none", "e")),
+        "request_not_found"
+    );
+    f.put_field("session", "s-1", "attempt", "999");
+    assert_eq!(no(session("s-1"), input("q-1", "e")), "session_fenced");
+    assert_eq!(sim.0.borrow().answers, [""; 0]);
+    // no pull request on its work item
+    let mut rec = f.get("d");
+    rec.review = String::new();
+    f.put("d", &rec);
+    assert_eq!(no(session("s-2"), input("q-8", "e")), "review_unmapped");
+}
+
+#[test]
+fn an_answer_is_a_text_or_a_head_and_names_no_responder() {
+    let (f, sim) = scene("ans-form");
+    sim.ask(PR, "q-1");
+    prove(&f, "s-1");
+    let no = |i: Value| refused(answer(&f, session("s-1"), i));
+    assert_eq!(
+        no(val(&[("request", "q-1"), ("event", "e")], &[])),
+        "input_invalid"
+    );
+    let head = "a".repeat(40);
+    let both = [
+        ("request", "q-1"),
+        ("event", "e"),
+        ("text", "x"),
+        ("head", &head),
+    ];
+    assert_eq!(no(val(&both, &[])), "input_invalid");
+    let bad = [("request", "q-1"), ("event", "e"), ("head", "HEAD")];
+    assert_eq!(no(val(&bad, &[])), "input_invalid");
+    let d = answer_descriptor(&f);
+    let forged = val(
+        &[
+            ("request", "q-1"),
+            ("event", "e"),
+            ("text", "x"),
+            ("responder", "pilot"),
+        ],
+        &[],
+    );
+    assert!(conforms(&d.input, &forged).is_err());
+    assert!(!d.pilot_only && d.mutating);
+}
+
+// ---- citations and the launch
+
+#[test]
+fn a_correction_request_cites_what_review_knows() {
+    let (f, sim) = scene("cite");
+    sim.ask(PR, "q-1");
+    sim.change(PR, |of| {
+        of.revisions = [("d-five".to_string(), "r-now".to_string())].into();
+    });
+    let line =
+        |d: &str, r: &str| format!(r#"{{"decision":"{d}","pr":"{PR}","review_revision":"{r}"}}"#);
+    let resume = |cite: &str| {
+        f.run(
+            "agents.chantier.decide",
+            &[("chantier", "c"), ("option", "resume"), ("note", "fix it")],
+            &[("cites", &[cite])],
+        )
+    };
+    f.put_field("session", "s-1", "tool_ref", "t");
+    f.put_field("session", "s-1", "state", "stopped");
+    assert_eq!(refused(resume(&line("d-none", "r-now"))), "cite_invalid");
+    let stale = resume(&line("d-five", "r-old")).unwrap_err();
+    assert_eq!(stale.id(), "cite_stale");
+    assert_eq!(txt(stale.data().unwrap(), "review_revision"), "r-now");
+}
+
+fn cite(decision: &str, revision: &str) -> String {
+    format!(r#"{{"decision":"{decision}","pr":"{PR}","review_revision":"{revision}"}}"#)
+}
+
+fn on_pr(f: &Fx) {
+    let mut rec = f.get("st-9");
+    rec.review = PR.into();
+    f.put("st-9", &rec);
+}
+
+#[test]
+fn a_session_launched_by_hand_starts_with_the_open_questions() {
+    let (f, sim) = played(fx_builtin("launch-hand"));
+    f.packed_full();
+    on_pr(&f);
+    sim.ask(PR, "q-1");
+    let root = f.root();
+    let kv = [
+        ("chantier", "st-9"),
+        ("repo", root.as_str()),
+        ("role", "codeur"),
+        ("prompt", "Go.\n"),
+    ];
+    f.run("agents.session.launch", &kv, &[]).unwrap();
+    let prompt = f.sent_prompt().expect("a launch");
+    for part in ["q-1", "Why this bound?", "d-five", "src/a.rs", ANSWER] {
+        assert!(prompt.contains(part), "{part}: {prompt}");
+    }
+}
+
+#[test]
+fn the_launch_after_a_correction_request_carries_the_note_then_the_citations() {
+    let (f, sim) = played(fx_builtin("launch-back"));
+    f.validated(STD_X, "light");
+    on_pr(&f);
+    sim.ask(PR, "q-1");
+    sim.change(PR, |of| {
+        of.revisions = [("d-five".to_string(), "r-now".to_string())].into();
+    });
+    let mut rec = f.get("st-9");
+    rec = rec.submit_with("codeur", "s-2", "c4", &[], 9).unwrap().next;
+    rec = rec.decide("validate", 10).unwrap().next;
+    let next = rec.submit_with("reviewer", "s-3", "c5", &[], 11);
+    f.put("st-9", &next.unwrap().next);
+    let kv = [
+        ("chantier", "st-9"),
+        ("option", "back-code"),
+        ("note", "cover the edge"),
+    ];
+    let line = cite("d-five", "r-now");
+    f.run("agents.chantier.decide", &kv, &[("cites", &[&line])])
+        .unwrap();
+    let prompt = f.sent_prompt().expect("a launch");
+    let note = prompt.find("cover the edge").expect("the note");
+    let cited = prompt.find("r-now").unwrap_or_else(|| panic!("{prompt}"));
+    assert!(
+        note < cited && prompt[note..].contains("d-five"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("Why this bound?"), "{prompt}");
+}
+
+#[test]
+fn a_launch_goes_on_when_review_cannot_be_read_and_says_so() {
+    let (f, sim) = played(fx_builtin("launch-blind"));
+    f.packed_full();
+    on_pr(&f);
+    sim.0.borrow_mut().broken = true;
+    let root = f.root();
+    let kv = [
+        ("chantier", "st-9"),
+        ("repo", root.as_str()),
+        ("role", "codeur"),
+    ];
+    f.run("agents.session.launch", &kv, &[]).unwrap();
+    let prompt = f.sent_prompt().expect("a launch");
+    assert!(prompt.contains("could not be read"), "{prompt}");
+}
+
+// ---- the module as it is built
+
+#[test]
+fn the_built_module_reads_a_refusal_recorded_in_the_store() {
+    let f = fx("real-records");
+    let db = f.dir.join("s.db");
+    // nothing here may reach another store
+    unsafe { std::env::set_var("ANVIL_STORE", &db) };
+    held(&f, "c", "s-1", PR);
+    let old = anvil_diff::verdict::Review {
+        decision: "d-old".into(),
+        state: anvil_diff::verdict::State::Rejected,
+        reason: None,
+        head: "a".repeat(40),
+        digest: "x".into(),
+        summary: "Old".into(),
+        at: 5,
+    };
+    let diff = ModuleStore::new(&f.store, "diff", Author::UiUser, &f.clock);
+    let change = anvil_core::Change::field("body", &old.to_body());
+    let key = anvil_diff::verdict::key(PR, "d-old");
+    block_on(diff.apply(&[("review".into(), key, change)]))
+        .unwrap()
+        .unwrap();
+    let reads = StoreReviews::at(db).of(PR).unwrap().rejections.unwrap();
+    assert_eq!(reads.0, ["d-old"]);
+    // the module built for production, not the one with a reader set by the test
+    let built = Agents::new(SimRepo::default(), SimForge::default())
+        .with_launcher(SimLauncher::new())
+        .with_data(f.dir.clone());
+    let ctx = f.ctx(None);
+    let input = val(&[("chantier", "c")], &[]);
+    let v = block_on(built.execute(SHOWN, input, &ctx))
+        .unwrap()
+        .unwrap();
+    let text = anvil_core::encode(&v);
+    assert!(text.contains("rejection_outstanding"), "{text}");
+}

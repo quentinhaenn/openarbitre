@@ -332,6 +332,7 @@ fn input_invalid(m: &str) -> ActionError {
 pub(super) async fn report<S: Store>(
     input: &Value,
     view: &ModuleStore<'_, S>,
+    now: u64,
 ) -> Result<Output, ActionError> {
     let (owner, repo_name, n) = text(input, "pr")
         .and_then(pr_locator)
@@ -418,7 +419,10 @@ pub(super) async fn report<S: Store>(
         Outcome::Unavailable { reason } => {
             let r = account::unavailable(&pr, &versions, (&oid, head), reason);
             match data {
-                Some(data) => diff_current::unavailable(view, &data, r, seen.as_ref()).await,
+                Some(data) => {
+                    let body = diff_current::forge(input, "body_hash");
+                    diff_current::unavailable(view, &data, r, seen.as_ref(), body).await
+                }
                 None => Ok(object([("report", r.to_value())])),
             }
         }
@@ -433,7 +437,9 @@ pub(super) async fn report<S: Store>(
             }
             let a = Analysis::new(root, c, pr);
             if let Some(data) = data {
-                return diff_current::built(view, &data, &a, seen.as_ref()).await;
+                let body = diff_current::forge(input, "body_hash");
+                let at = (body, i64::try_from(now).unwrap_or(i64::MAX));
+                return diff_current::built(view, &data, &a, seen.as_ref(), at).await;
             }
             let r = compose::report(&a.inputs(), &a.pr, Carry::default(), None);
             Ok(object([

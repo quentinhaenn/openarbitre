@@ -52,7 +52,7 @@ pub(crate) fn environment_of(repo: &str, projects: &[Project]) -> Option<&'stati
 }
 
 /// The `gh` token of the account bound to `env` (`gh auth token --user` per call).
-fn gh_token(store: &SqliteStore, env: &str, timeout_ms: u64) -> Option<String> {
+pub(crate) fn gh_token(store: &SqliteStore, env: &str, timeout_ms: u64) -> Option<String> {
     account_token(store, env, &|login| {
         use super::pulls::GhPulls;
         use anvil_prs::PullForge;

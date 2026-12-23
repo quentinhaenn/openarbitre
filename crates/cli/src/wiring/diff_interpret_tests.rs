@@ -25,7 +25,7 @@ use fake_claude::{Fake as Claude, MODEL_ID, Mode};
 
 const DAY: u64 = 86_400_000;
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(super) fn git(dir: &Path, args: &[&str]) -> String {
     let o = Command::new("git")
         .current_dir(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -37,7 +37,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
-fn commit(dir: &Path, files: &[(&str, &str)]) -> String {
+pub(super) fn commit(dir: &Path, files: &[(&str, &str)]) -> String {
     for (p, text) in files {
         let p = dir.join(p);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -49,7 +49,7 @@ fn commit(dir: &Path, files: &[(&str, &str)]) -> String {
 }
 
 /// 40 lines, two of them replaced.
-fn text(five: &str, thirty: &str) -> String {
+pub(super) fn text(five: &str, thirty: &str) -> String {
     (1..=40)
         .map(|i| match i {
             5 => format!("{five}\n"),
@@ -59,66 +59,67 @@ fn text(five: &str, thirty: &str) -> String {
         .collect()
 }
 
-fn s(x: &str) -> Value {
+pub(super) fn s(x: &str) -> Value {
     Value::Str(x.into())
 }
 
-fn obj(kv: &[(&str, Value)]) -> Value {
+pub(super) fn obj(kv: &[(&str, Value)]) -> Value {
     Value::Object(kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
 }
 
 /// `v.a.b`; panics when absent.
-fn at<'a>(v: &'a Value, path: &str) -> &'a Value {
+pub(super) fn at<'a>(v: &'a Value, path: &str) -> &'a Value {
     opt(v, path).unwrap_or_else(|| panic!("no {path}"))
 }
 
-fn opt<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
+pub(super) fn opt<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.').try_fold(v, |v, k| match v {
         Value::Object(m) => m.get(k),
         _ => None,
     })
 }
 
-fn txt(v: &Value, path: &str) -> String {
+pub(super) fn txt(v: &Value, path: &str) -> String {
     match at(v, path) {
         Value::Str(x) => x.clone(),
         other => panic!("{path}: {other:?}"),
     }
 }
 
-fn list<'a>(v: &'a Value, path: &str) -> &'a [Value] {
+pub(super) fn list<'a>(v: &'a Value, path: &str) -> &'a [Value] {
     match at(v, path) {
         Value::List(l) => l,
         other => panic!("{path}: {other:?}"),
     }
 }
 
-fn decisions(v: &Value) -> Vec<String> {
+pub(super) fn decisions(v: &Value) -> Vec<String> {
     let l = list(v, "report.decisions");
     l.iter().map(|d| txt(d, "id")).collect()
 }
 
 /// What the forge last said of the pull request (the wiring reads it from the snapshot).
 #[derive(Clone)]
-struct Forge {
-    head: String,
-    base: String,
-    base_ref: String,
+pub(super) struct Forge {
+    pub(super) head: String,
+    pub(super) base: String,
+    pub(super) base_ref: String,
+    pub(super) body_hash: String,
 }
 
-struct Fx {
-    dir: PathBuf,
-    repo: PathBuf,
-    store: SqliteStore,
-    clock: SimClock,
-    base: String,
-    h1: String,
-    h2: String,
-    forge: RefCell<Option<Forge>>,
+pub(super) struct Fx {
+    pub(super) dir: PathBuf,
+    pub(super) repo: PathBuf,
+    pub(super) store: SqliteStore,
+    pub(super) clock: SimClock,
+    pub(super) base: String,
+    pub(super) h1: String,
+    pub(super) h2: String,
+    pub(super) forge: RefCell<Option<Forge>>,
 }
 
 /// `H1` changes lines 5 and 30 of `src/a.txt`; `H2` changes line 30 again.
-fn fixture(tag: &str) -> Fx {
+pub(super) fn fixture(tag: &str) -> Fx {
     let dir = std::env::temp_dir().join(format!("anvil-t13-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let repo = dir.join("clone");
@@ -139,6 +140,7 @@ fn fixture(tag: &str) -> Fx {
             head: h1.clone(),
             base: base.clone(),
             base_ref: "main".into(),
+            body_hash: "b1".into(),
         })),
         clock: SimClock::new(1_000_000),
         dir,
@@ -154,23 +156,28 @@ fn fixture(tag: &str) -> Fx {
 }
 
 impl Fx {
-    fn view(&self) -> ModuleStore<'_, SqliteStore> {
+    pub(super) fn view(&self) -> ModuleStore<'_, SqliteStore> {
         ModuleStore::new(&self.store, "diff", Author::UiUser, &self.clock)
     }
 
-    fn write(&self, category: &str, id: &str, field: &str, text: &str) {
+    pub(super) fn write(&self, category: &str, id: &str, field: &str, text: &str) {
         let change = Change::field(field, text.as_bytes());
         block_on(self.view().apply(&[(category.into(), id.into(), change)]))
             .unwrap()
             .unwrap();
     }
 
-    fn move_to(&self, head: &str) {
+    pub(super) fn move_to(&self, head: &str) {
         self.forge.borrow_mut().as_mut().unwrap().head = head.into();
     }
 
     /// The action as the dispatch calls it: `data_dir` and `forge` are added by the wiring.
-    fn call(&self, name: &str, input: Value, ai: Option<&dyn Ai>) -> Result<Value, ActionError> {
+    pub(super) fn call(
+        &self,
+        name: &str,
+        input: Value,
+        ai: Option<&dyn Ai>,
+    ) -> Result<Value, ActionError> {
         let Value::Object(mut m) = input else {
             panic!()
         };
@@ -180,6 +187,7 @@ impl Fx {
                 ("head", s(&f.head)),
                 ("base_ref", s(&f.base_ref)),
                 ("base_oid", s(&f.base)),
+                ("body_hash", s(&f.body_hash)),
             ];
             m.insert("forge".into(), obj(&facts));
         }
@@ -194,12 +202,12 @@ impl Fx {
         block_on(Diff.execute(name, Value::Object(m), &ctx)).unwrap()
     }
 
-    fn report_of(&self, pr: &str, head: &str) -> Value {
+    pub(super) fn report_of(&self, pr: &str, head: &str) -> Value {
         let input = obj(&[("pr", s(pr)), ("head", s(head))]);
         self.call("diff.report", input, None).unwrap()
     }
 
-    fn report(&self, head: &str) -> Value {
+    pub(super) fn report(&self, head: &str) -> Value {
         self.report_of("o/r#7", head)
     }
 
@@ -213,33 +221,33 @@ impl Fx {
     }
 
     /// `(id, body or fields as text)` of the present records of a category.
-    fn records(&self, category: &str) -> Vec<(String, anvil_core::RecordState)> {
+    pub(super) fn records(&self, category: &str) -> Vec<(String, anvil_core::RecordState)> {
         let all = wait(self.view().records(category)).unwrap();
         all.into_iter()
             .filter(|(_, st)| matches!(st.status, anvil_core::Status::Present))
             .collect()
     }
 
-    fn current(&self) -> Option<String> {
+    pub(super) fn current(&self) -> Option<String> {
         let all = self.records("current");
         assert!(all.len() <= 1, "{all:?}");
         all.first().and_then(|(_, st)| st.text("report"))
     }
 
-    fn writes(&self) -> usize {
+    pub(super) fn writes(&self) -> usize {
         wait(self.store.writes_since(Position::START))
             .unwrap()
             .len()
     }
 
-    fn runs(&self) -> Vec<Value> {
+    pub(super) fn runs(&self) -> Vec<Value> {
         let all = self.records("interpretation-run");
         all.iter()
             .map(|(_, st)| decode(&st.text("body").unwrap()).unwrap())
             .collect()
     }
 
-    fn requests(&self) -> Vec<PathBuf> {
+    pub(super) fn requests(&self) -> Vec<PathBuf> {
         let Ok(dir) = std::fs::read_dir(self.dir.join("interpretation")) else {
             return vec![];
         };
@@ -648,6 +656,7 @@ fn a_slow_report_of_another_head_does_not_replace_a_newer_one() {
                     head: third.clone(),
                     base: base.clone(),
                     base_ref: "main".into(),
+                    body_hash: "b1".into(),
                 })),
                 h1: String::new(),
                 h2: String::new(),
@@ -706,6 +715,7 @@ fn a_report_waits_for_the_lock_of_another_process() {
                     head: h1.clone(),
                     base: base.clone(),
                     base_ref: "main".into(),
+                    body_hash: "b1".into(),
                 })),
                 h2: String::new(),
                 dir,

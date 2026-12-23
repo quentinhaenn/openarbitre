@@ -29,7 +29,10 @@ mod law;
 
 #[path = "wiring/diff.rs"]
 mod diff;
-pub(crate) use diff::with_forge;
+pub(crate) use diff::{merge_verdict, with_forge};
+
+#[path = "wiring/review_port.rs"]
+pub(crate) mod review_port;
 
 #[path = "wiring/repo.rs"]
 pub(crate) mod repo;

@@ -6,7 +6,9 @@ use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use anvil_core::{ActionError, Author, Change, ModuleStore, Output, Store, Value, decode, encode};
+use anvil_diff::account::PrContext;
 use anvil_diff::carry::{self, Carry};
+use anvil_diff::comparison;
 use anvil_diff::compose;
 use anvil_diff::model::{Comparison, Report, ReportLimit, Status};
 use anvil_diff::stored::{self, Stored};
@@ -15,7 +17,7 @@ use anvil_sqlite::SqliteStore;
 
 use super::diff_prepared;
 use super::diff_read::{Analysis, stored_comparison};
-use super::present;
+use super::{clone_of, diff_review, present, refusal};
 use crate::clock::SystemClock;
 use crate::modules::foundation::{object, text};
 use crate::modules::{prs, snapshot};
@@ -27,11 +29,23 @@ pub(super) const REPORT: &str = "report";
 pub(super) const CURRENT: &str = "current";
 
 /// The actions that get `data_dir` and `forge`.
-const WITH_FORGE: [&str; 3] = ["diff.report", "diff.interpret", "diff.interpretation.purge"];
+const WITH_FORGE: [&str; 11] = [
+    "diff.report",
+    "diff.interpret",
+    "diff.interpretation.purge",
+    "diff.summarize",
+    "diff.verdict",
+    "diff.ask",
+    "diff.answer",
+    "diff.objection.resolve",
+    "diff.reviews",
+    "diff.gate",
+    "diff.override",
+];
 
 /// Adds the directory of the store and what the last `prs.refresh` said of the pull request `pr`
-/// (`forge`: `head`, `base_ref`, `base_oid`; absent when unknown), and for `diff.report` of the open ones
-/// (`prepared`), replacing what the caller sent.
+/// (`forge`: `head`, `base_ref`, `base_oid`, `body_hash`; absent when unknown), and for
+/// `diff.report` of the open ones (`prepared`), replacing what the caller sent.
 pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value {
     if !WITH_FORGE.contains(&name) {
         return input;
@@ -42,6 +56,7 @@ pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value
     m.remove("data_dir");
     m.remove("forge");
     m.remove("prepared");
+    m.remove("cycle");
     if name == "diff.report"
         && let Some(listed) = diff_prepared::listed(store)
     {
@@ -56,6 +71,12 @@ pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value
     };
     if let Some(forge) = pr.and_then(|pr| facts(store, &pr)) {
         m.insert("forge".into(), forge);
+    }
+    if let (true, Some(Value::Str(p))) =
+        (matches!(name, "diff.gate" | "diff.override"), m.get("pr"))
+    {
+        let cycle = diff_review::merge_verdict::cycle_value(store, p);
+        m.insert("cycle".into(), cycle);
     }
     Value::Object(m)
 }
@@ -101,12 +122,56 @@ fn row(body: &str, pr: &str) -> Option<Value> {
     list_of(body)?.0.iter().find_map(|r| {
         text(r, "locator").filter(|l| l.eq_ignore_ascii_case(pr))?;
         let fact = |k| Some(Value::Str(text(r, k)?.into()));
-        Some(object([
+        let mut facts = vec![
             ("head", fact("head")?),
             ("base_ref", fact("base")?),
             ("base_oid", fact("base_oid")?),
-        ]))
+        ];
+        let body = text(r, "body_hash").filter(|h| !h.is_empty());
+        facts.extend(body.map(|h| ("body_hash", Value::Str(h.into()))));
+        Some(object(facts))
     })
+}
+
+/// What the forge last said of `key`, if `input` carries it.
+pub(super) fn forge<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
+    let Value::Object(m) = input else {
+        return None;
+    };
+    text(m.get("forge")?, key)
+}
+
+/// The data directory `with_forge` added.
+pub(super) fn data_dir(input: &Value) -> Result<PathBuf, ActionError> {
+    let dir = text(input, "data_dir").map(PathBuf::from);
+    dir.ok_or_else(|| ActionError::tool_error("report_lock_failed", "the store has no directory"))
+}
+
+/// What the analysis of the stored report `id` is composed from.
+pub(super) async fn analysis_of<S: Store>(
+    view: &ModuleStore<'_, S>,
+    id: &str,
+    stored: &Stored,
+) -> Result<Analysis, ActionError> {
+    let report = &stored.report;
+    let (owner, repo) = report
+        .repo
+        .split_once('/')
+        .ok_or_else(|| report_unreadable(id))?;
+    let root = clone_of(view, owner, repo).await?;
+    comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
+    let kept = comparison_of(view, id, stored).await?;
+    let pr = PrContext {
+        repo: report.repo.clone(),
+        pr: report.pr,
+        requested_ref: report.base.requested_ref.clone(),
+    };
+    Ok(Analysis::new(root, kept, pr))
+}
+
+/// Built with the pull request body the forge gives now, and with its block contents.
+fn fresh(s: &Stored, body: Option<&str>) -> bool {
+    s.contents.is_some() && body.is_none_or(|b| s.body.as_deref() == Some(b))
 }
 
 /// `<owner/repo#n>` in lower case.
@@ -358,10 +423,11 @@ pub(super) async fn built<S: Store>(
     data: &Path,
     a: &Analysis,
     seen: Option<&Current>,
+    (body, now): (Option<&str>, i64),
 ) -> Result<Output, ActionError> {
     let pr = key_of(&a.pr.repo, a.pr.pr);
     let _lock = lock(data, REPORT_LOCK)?;
-    let why = match current_of(view, &pr, a, seen).await {
+    let why = match current_of(view, &pr, a, seen, (body, now)).await {
         Ok(Some(answer)) => return Ok(answer),
         Ok(None) => None,
         Err(e) if e.id() == UNREADABLE => Some(e),
@@ -377,6 +443,7 @@ async fn current_of<S: Store>(
     pr: &str,
     a: &Analysis,
     seen: Option<&Current>,
+    (body, clock): (Option<&str>, i64),
 ) -> Result<Option<Output>, ActionError> {
     let now = current(view, pr).await?;
     if overtaken(view, pr, (seen, now.as_ref()), &a.comparison.head).await? {
@@ -392,24 +459,30 @@ async fn current_of<S: Store>(
             .iter()
             .all(|x| x.status == Status::Ok);
         let outdated = s.comparison.is_some() && all_ok;
-        if s.base_key == base_key && s.report.decisions.is_some() && !outdated {
+        let same = s.base_key == base_key && s.report.decisions.is_some();
+        if same && !outdated && fresh(&s, body) {
             let c = comparison_of(view, &now.report, &s).await?;
             return Ok(Some(answer(&now.report, &s.report, Some(&c))));
         }
         decided = now.decided.clone();
     }
     let mut carry = Carry::default();
+    let mut previous = None;
     if let Some(id) = &decided {
         let s = read(view, pr, id).await?;
         let c = comparison_of(view, id, &s).await?;
         carry = carry_of(id, &s, &c, a)?;
         restore(view, pr, &base_key, a, &mut carry).await?;
+        previous = Some(s);
     }
     let report = compose::report(&a.inputs(), &a.pr, carry, None);
-    let s = Stored::new(&a.inputs(), &a.pr, report, decided);
-    view.apply(&writes(pr, &s, &["report", "decided"]))
-        .await
-        .map_err(map_apply)?;
+    let s = Stored {
+        body: body.map(Into::into),
+        ..Stored::new(&a.inputs(), &a.pr, report, decided)
+    };
+    let mut all = writes(pr, &s, &["report", "decided"]);
+    all.extend(diff_review::lineage_writes(view, pr, &s, previous.as_ref(), clock).await?);
+    view.apply(&all).await.map_err(map_apply)?;
     Ok(Some(answer(&s.id(), &s.report, Some(&a.comparison))))
 }
 
@@ -419,10 +492,11 @@ pub(super) async fn unavailable<S: Store>(
     data: &Path,
     report: Report,
     seen: Option<&Current>,
+    body: Option<&str>,
 ) -> Result<Output, ActionError> {
     let pr = key_of(&report.repo, report.pr);
     let _lock = lock(data, REPORT_LOCK)?;
-    let why = match unavailable_of(view, &pr, &report, seen).await {
+    let why = match unavailable_of(view, &pr, &report, seen, body).await {
         Ok(Some(answer)) => return Ok(answer),
         Ok(None) => None,
         Err(e) if e.id() == UNREADABLE => Some(e),
@@ -436,6 +510,7 @@ async fn unavailable_of<S: Store>(
     pr: &str,
     report: &Report,
     seen: Option<&Current>,
+    body: Option<&str>,
 ) -> Result<Option<Output>, ActionError> {
     let now = current(view, pr).await?;
     if overtaken(view, pr, (seen, now.as_ref()), &report.head).await? {
@@ -444,7 +519,7 @@ async fn unavailable_of<S: Store>(
     let mut predecessor = None;
     if let Some(now) = now {
         let s = read(view, pr, &now.report).await?;
-        if s.base_key == report.key {
+        if s.base_key == report.key && fresh(&s, body) {
             return Ok(Some(answer(&now.report, &s.report, None)));
         }
         predecessor = now.decided;
@@ -455,6 +530,8 @@ async fn unavailable_of<S: Store>(
         report: report.clone(),
         predecessor,
         comparison: None,
+        contents: Some(BTreeMap::new()),
+        body: body.map(Into::into),
     };
     view.apply(&writes(pr, &s, &["report"]))
         .await

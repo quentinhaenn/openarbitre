@@ -117,6 +117,7 @@ pub(crate) fn execute(
         ));
     }
     let input = modules::repo::declared(&action.name, input, store, &principal, clock)?;
+    let input = modules::merge_verdict::guard(&action.name, input, store, clock)?;
     let first = action.name.split('.').next().unwrap_or_default();
     let r = match modules::get(modules, first) {
         None => {

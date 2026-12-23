@@ -16,7 +16,7 @@ You remain responsible for the code you submit, whoever or whatever wrote it.
 
 - `main` is protected: every change goes through a PR, docs and `.ctdd/` included.
 - The GitHub workflows are off during the engine-first rebuild: a PR merges when its local checks pass and its body lists them ([decision](docs/decisions/engine-first-refonte.md)).
-- A change to `.github/`, `scripts/` or `.anvil/` goes in its own PR, with the `ci-change` label and nothing under `crates/`. **Quentin alone sets that label, never an agent.**
+- A change to `.github/`, `scripts/` or `.anvil/` needs the `ci-change` label on its PR. **The label is Quentin's: an agent sets it only when he asks for it on that PR.**
 - `ci.sh`, the judge, mutation testing and secret false positives: [docs/ci.md](docs/ci.md).
 
 ## Zones
@@ -43,13 +43,12 @@ Everything public in this repository is written in English: code, comments, mess
 
 > **Thawed during the engine-first rebuild** ([decision](docs/decisions/engine-first-refonte.md)): a change states itself and its migration in its PR. The contract is frozen again as v2 when the engine is stable.
 
-Changing any of the following is a foundation amendment. Anvil reads the crate paths of this section to tell which work items touch the contract: keep them exact.
+Changing any of the following is a foundation amendment. The files whose change always takes the full cycle are listed in `scripts/full-paths.toml`.
 
 - **Rust types**: `ActionDescriptor`, `Schema`, `Property`, `Value`, `Output`, `Category`, `ActionError`, `Module`, `Context`, `ModuleStore`, `Problem`, `Ai`, `AiError`, `Store`, `StoreError`, `Clock`, `Item`, `Edge`, `ItemOp`, `ItemType`, `StoredStatus`, `ItemStatus`, `Recipient`, `Creator`, `Actor`, `SourceFreshness`, `BadRecord`, `ItemApplyError`, `Repo`, `PortError`, `Place`, `Context.caller`, and the `ModuleStore` methods `item`, `items`, `edges`, `apply_items`. `Clock::timezone` returns a `jiff::tz::TimeZone`: a major `jiff` upgrade is an amendment. Other public items of `anvil-core` are not frozen.
 - **Record layouts**: `anvil/module-state/<device hex>`, `anvil/signal/<device hex>-<ms>-<source>`, `anvil/item/<id>`, `anvil/edge/<id>` ([glossary](docs/glossary.md)).
 - **Error ids**: added, never removed.
 - **Test tooling**: `crates/cli/tests/support/` and `crates/cli/tests/conformance.rs` change only as described in [docs/testing.md](docs/testing.md).
-- **Derived CLI and pull request adapter**: `crates/cli/src/cli/mod.rs`, `crates/cli/src/wiring/pulls.rs`.
 - **Reserved module ids**: the foundation's command words (including `settings`) and `memory`, `item`, `serve`, `mcp`.
 
 What each story added is in [docs/contract/](docs/contract/), one file per story, never here.

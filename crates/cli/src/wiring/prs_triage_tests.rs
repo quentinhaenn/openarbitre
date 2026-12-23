@@ -92,6 +92,7 @@ fn pr(locator: &str, base: &str, files: &[&str]) -> Pr {
         changed_files: files.len() as u64,
         paths_truncated: false,
         base_oid: base.into(),
+        body_hash: String::new(),
     }
 }
 

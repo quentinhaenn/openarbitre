@@ -1371,7 +1371,7 @@ impl Fx {
 
     /// Work item `st-9` of a real repository (base zones `zones`), its sheet submitted by `s-1`
     /// from a clean copy at commit `c0ffee`; the pilot has yet to answer.
-    fn sheeted(&self, zones: &str) {
+    pub(crate) fn sheeted(&self, zones: &str) {
         self.sheet_repo(zones);
         let step = self.get("st-9");
         let step = step.submit_with("planner", "s-1", COMMIT, &[], 5).unwrap();
@@ -1398,7 +1398,7 @@ impl Fx {
         .unwrap();
         std::fs::write(
             root.join("CONTRIBUTING.md"),
-            "# C\n\n## Frozen contract (ST-04)\n\n- Tooling `crates/f/`.\n\n## Next\n",
+            "# C\n\n## Frozen contract\n\n- Tooling `crates/a/`: prose, no rule for the cycle.\n",
         )
         .unwrap();
         git(&root, &["init", "-q", "-b", "main"]);
@@ -1525,6 +1525,18 @@ fn light_against_a_full_proposal_is_the_pilots_and_raises_cycle_lightened() {
     f.run(DECIDE, &[("chantier", "st-9"), ("option", "validate")], &[])
         .unwrap();
     assert_eq!(f.get("st-9").alert, Alert::None);
+}
+
+#[test]
+fn a_full_paths_list_that_does_not_read_counts_every_file_as_listed() {
+    let f = fx_builtin("sheet-list-unreadable");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let root = f.dir.join("repo");
+    std::fs::write(root.join("scripts/full-paths.toml"), [0xff, 0xfe]).unwrap();
+    git(&root, &["commit", "-qam", "not UTF-8"]);
+    let d = [("sheet_digest", DIGEST), ("cycle", "light"), ("size", "S")];
+    f.validate_sheet(&d).unwrap();
+    assert_eq!(f.field(CAT, "st-9", "lightened"), "full_path");
 }
 
 #[test]
@@ -1881,10 +1893,10 @@ fn back_takes_a_note_kept_on_the_reopened_entry() {
 
 // ---- ST-76 PR 3: the machine launches the next phase; prechecks at submit ----
 
-const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
+pub(crate) const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
 
 impl Fx {
-    fn root(&self) -> String {
+    pub(crate) fn root(&self) -> String {
         let r = self.dir.join("repo").to_string_lossy().into_owned();
         self.seen.borrow_mut().insert(r.clone());
         r
@@ -1902,7 +1914,7 @@ impl Fx {
     }
 
     /// `st-9` validated on its sheet by the pilot (`cycle` light or full, size S).
-    fn validated(&self, zones: &str, cycle: &str) -> Value {
+    pub(crate) fn validated(&self, zones: &str, cycle: &str) -> Value {
         self.sheeted(zones);
         let d = [("sheet_digest", DIGEST), ("cycle", cycle), ("size", "S")];
         self.validate_sheet(&d).unwrap()
@@ -2803,12 +2815,11 @@ fn pass(id: &str, phase: &str, ended: bool) -> Pass {
     }
 }
 
-fn file_in(zone: Option<Zone>, full_path: bool, frozen: bool) -> FileFact {
+fn file_in(zone: Option<Zone>, full_path: bool) -> FileFact {
     FileFact {
         path: "f".into(),
         zone,
         full_path,
-        frozen,
     }
 }
 
@@ -2819,7 +2830,7 @@ fn strs(v: &[&str]) -> Vec<String> {
 #[test]
 fn strictest_zone_is_full_when_any_file_is_full() {
     let z = |l: &[Option<Zone>]| {
-        let files: Vec<_> = l.iter().map(|z| file_in(*z, false, false)).collect();
+        let files: Vec<_> = l.iter().map(|z| file_in(*z, false)).collect();
         strictest_zone(&files)
     };
     assert_eq!(z(&[Some(Zone::Gen), Some(Zone::Std)]), Some(Zone::Std));
@@ -2827,10 +2838,8 @@ fn strictest_zone_is_full_when_any_file_is_full() {
     assert_eq!(z(&[Some(Zone::Gen), None]), Some(Zone::Full));
     assert_eq!(z(&[Some(Zone::Gen)]), Some(Zone::Gen));
     assert_eq!(z(&[]), None);
-    let listed = [file_in(Some(Zone::Gen), true, false)];
+    let listed = [file_in(Some(Zone::Gen), true)];
     assert_eq!(strictest_zone(&listed), Some(Zone::Full));
-    let frozen = [file_in(Some(Zone::Gen), false, true)];
-    assert_eq!(strictest_zone(&frozen), Some(Zone::Full));
 }
 
 #[test]
@@ -3617,7 +3626,7 @@ impl Fx {
         skeleton_base
     }
 
-    fn packed_full(&self) -> String {
+    pub(crate) fn packed_full(&self) -> String {
         self.packed(
             PACK_SHEET,
             &[
@@ -3672,7 +3681,7 @@ impl Fx {
         block_on(run).expect("ready")
     }
 
-    fn sent_prompt(&self) -> Option<String> {
+    pub(crate) fn sent_prompt(&self) -> Option<String> {
         self.sim.launched().pop().expect("a launch").prompt
     }
 }

@@ -21,6 +21,7 @@ use anvil_sources::forge::pr_locator;
 
 use super::foundation::{object, prop, string, text};
 use crate::store::{map_apply, map_store};
+pub(crate) use diff_review::merge_verdict;
 
 pub struct Diff;
 
@@ -237,6 +238,18 @@ fn pull_head(root: &Path, n: u64, head: Option<&str>) -> Result<String, ActionEr
     }
 }
 
+/// Fetches the base branch when the clone lacks the commit the forge names; a failure is left to
+/// `diff.report`, which then says `base_unavailable`.
+fn fetch_base(root: &Path, input: &Value) {
+    let oid = diff_current::forge(input, "base_oid").filter(|o| head_ok(o));
+    let name = diff_current::forge(input, "base_ref");
+    if let Some((oid, name)) = oid.zip(name)
+        && !checkout::has_commit(root, oid)
+    {
+        let _ = fetch(root, &format!("refs/heads/{name}"));
+    }
+}
+
 fn pr_invalid() -> ActionError {
     refusal(
         "pr_input_invalid",
@@ -310,6 +323,7 @@ async fn summarize<S: Store>(
         Some((owner, repo, n)) => {
             let root = clone_of(view, owner, repo).await?;
             let head = pull_head(&root, n, head)?;
+            fetch_base(&root, input);
             (root, Some(head))
         }
         None => {
@@ -450,88 +464,6 @@ async fn reviews_of<S: Store>(
     Ok((reviews, unread))
 }
 
-/// `diff.review`: the pilot's judgement of one decision of the stored summary of `head`.
-async fn review<S: Store>(
-    input: &Value,
-    view: &ModuleStore<'_, S>,
-    now: u64,
-) -> Result<Output, ActionError> {
-    let head = text(input, "head")
-        .filter(|h| head_ok(h))
-        .ok_or_else(pr_invalid)?;
-    let pr = text(input, "pr")
-        .filter(|p| pr_locator(p).is_some())
-        .ok_or_else(pr_invalid)?;
-    let (id, digest) = (
-        text(input, "decision").unwrap_or_default(),
-        text(input, "digest").unwrap_or_default(),
-    );
-    let state = text(input, "state")
-        .and_then(verdict::State::parse)
-        .ok_or_else(|| {
-            refusal(
-                "review_state_invalid",
-                "state is accepted, rejected or to_review",
-            )
-        })?;
-    let reason = text(input, "reason");
-    let reason_ok = match reason {
-        None => true,
-        Some(r) => state != verdict::State::ToReview && verdict::valid_reason(r),
-    };
-    if !reason_ok {
-        return Err(refusal(
-            "review_reason_invalid",
-            "a reason is one line of at most 200 characters and only goes with accepted or rejected",
-        ));
-    }
-    let shown = stored(view, head).await?;
-    let analysis = shown.as_ref().and_then(|s| s.analysis.clone());
-    let judged = shown
-        .and_then(|s| s.decisions)
-        .and_then(|ds| ds.into_iter().find(|d| d.id == id && d.digest() == digest))
-        .map(|d| d.summary);
-    // A refusal that still blocks, or a record that does not read, is taken back by its own digest (ST-225).
-    let words = match judged {
-        Some(words) => Some(words),
-        None if state == verdict::State::ToReview => {
-            let (reviews, unread) = reviews_of(view, pr).await?;
-            let held = reviews.into_iter().find(|r| {
-                r.state == verdict::State::Rejected && r.decision == id && r.digest == digest
-            });
-            let unread = unread
-                .iter()
-                .any(|u| u.decision == id && u.digest == digest);
-            held.map(|r| r.summary).or_else(|| unread.then(String::new))
-        }
-        None => None,
-    };
-    let words = words.ok_or_else(|| {
-        refusal(
-            "review_stale",
-            "the decision is not in the stored summary of that head, or it changed",
-        )
-    })?;
-    let rec = Review {
-        decision: id.into(),
-        state,
-        reason: reason.map(String::from),
-        head: head.into(),
-        digest: digest.into(),
-        summary: words,
-        at: i64::try_from(now).unwrap_or(i64::MAX),
-        analysis,
-    };
-    let change = Change::field("body", &rec.to_body());
-    view.apply(&[(REVIEW.into(), verdict::key(pr, id), change)])
-        .await
-        .map_err(map_apply)?;
-    Ok(object([
-        ("decision", Value::Str(id.into())),
-        ("state", Value::Str(state.as_str().into())),
-    ]))
-}
-
 /// The hooks directory the pilot's own git configuration names (`core.hooksPath` honoured).
 fn hooks_dir(root: &Path) -> Result<PathBuf, ActionError> {
     let out = Command::new("git")
@@ -664,41 +596,6 @@ impl<S: Store> Module<S> for Diff {
                 summary_output(),
                 false,
             ),
-            ActionDescriptor {
-                pilot_only: true,
-                ..descriptor(
-                    "diff.review",
-                    "Records the pilot's judgement of one decision of a stored pull request summary; the last one wins and it applies while the decision's digest is unchanged. to_review also takes back, by its digest, a refusal or an unreadable record that still blocks.",
-                    vec![
-                        prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
-                        prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
-                        prop("decision", "Decision id.", true, string(None)),
-                        prop(
-                            "digest",
-                            "Digest of the decision as read.",
-                            true,
-                            string(None),
-                        ),
-                        prop(
-                            "state",
-                            "accepted, rejected or to_review.",
-                            true,
-                            string(None),
-                        ),
-                        prop(
-                            "reason",
-                            "One line, at most 200 characters.",
-                            false,
-                            string(None),
-                        ),
-                    ],
-                    Schema::Object(vec![
-                        prop("decision", "Decision id.", true, string(None)),
-                        prop("state", "State recorded.", true, string(None)),
-                    ]),
-                    true,
-                )
-            },
             descriptor(
                 "diff.hook.install",
                 "Installs the opt-in pre-push hook that stores the decision summary of each pushed branch; it never blocks the push.",
@@ -714,6 +611,7 @@ impl<S: Store> Module<S> for Diff {
         ]
         .into_iter()
         .chain(diff_interpret::descriptors())
+        .chain(diff_review::descriptors())
         .collect()
     }
 
@@ -727,10 +625,16 @@ impl<S: Store> Module<S> for Diff {
             match action {
                 "diff.summarize" => summarize(&input, &ctx.store).await,
                 "diff.summary" => summary(&input, &ctx.store).await,
-                "diff.review" => review(&input, &ctx.store, ctx.clock.now()).await,
                 "diff.hook.install" => install_hook(&ctx.store).await,
                 "diff.excerpt" => diff_read::excerpt(&input),
-                "diff.report" => diff_read::report(&input, &ctx.store).await,
+                "diff.report" => diff_read::report(&input, &ctx.store, ctx.clock.now()).await,
+                "diff.verdict" => diff_review::verdict(&input, ctx).await,
+                "diff.ask" => diff_review::ask(&input, ctx).await,
+                "diff.answer" => diff_review::pilot_answer(&input, ctx).await,
+                "diff.objection.resolve" => diff_review::resolve_objection(&input, ctx).await,
+                "diff.reviews" => diff_review::reviews(&input, &ctx.store).await,
+                "diff.gate" => merge_verdict::gate(&input, ctx).await,
+                "diff.override" => merge_verdict::overriding(&input, ctx).await,
                 "diff.interpret" => diff_interpret::interpret(&input, ctx).await,
                 "diff.policy.set" => diff_interpret::set_policy(&input, ctx).await,
                 "diff.interpretation.purge" => diff_interpret::purge(&input, ctx).await,
@@ -798,6 +702,23 @@ impl<S: Store> Module<S> for Diff {
                     });
                 }
             }
+            let review = |c: &str| diff_review::RECORDS.contains(&c);
+            for (category, id) in records.iter().filter(|(c, _)| review(c)) {
+                let Some(st) = present(view.state(category, id).await?) else {
+                    continue;
+                };
+                if diff_review::unreadable(category, st.text("body").as_deref()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "review_unreadable".into(),
+                        message: format!("{category} {id}: cannot be read"),
+                    });
+                }
+            }
             Ok(problems)
         })
     }
@@ -815,6 +736,9 @@ mod diff_prepared;
 
 #[path = "diff_read.rs"]
 mod diff_read;
+
+#[path = "diff_review.rs"]
+pub(crate) mod diff_review;
 
 #[cfg(test)]
 #[path = "diff_tests.rs"]
@@ -837,3 +761,15 @@ mod store_tests;
 // The test shares `tests/support/fake_claude.rs` with the adapter tests.
 #[allow(clippy::duplicate_mod)]
 mod interpret_tests;
+
+#[cfg(test)]
+#[path = "diff_verdict_tests.rs"]
+mod verdict_tests;
+
+#[cfg(test)]
+#[path = "diff_merge_tests.rs"]
+mod merge_tests;
+
+#[cfg(test)]
+#[path = "diff_port_tests.rs"]
+mod port_tests;
