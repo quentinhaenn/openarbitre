@@ -277,6 +277,7 @@ pub(crate) fn pilot_page(path: &std::path::Path, action: &str, input: &str) -> s
 
 struct Resp {
     status: u16,
+    body: Vec<u8>,
     json: serde_json::Value,
     refused: Option<(&'static str, String)>,
     headers: Vec<(String, String)>,
@@ -317,6 +318,7 @@ fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req
     }
     Resp {
         status: r.status,
+        body: r.body,
         json,
         refused: r.refused.map(|x| (x.rule, x.value)),
         headers: r.headers.clone(),
@@ -1743,6 +1745,7 @@ fn real(f: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req)) -
     };
     Resp {
         status: r.status,
+        body: r.body.clone(),
         json: serde_json::from_slice(&r.body).unwrap_or(serde_json::Value::Null),
         refused: r.refused.map(|x| (x.rule, x.value)),
         headers: r.headers,
@@ -2129,24 +2132,65 @@ fn a_take_over_releases_sessions_from_elsewhere_and_cancels_the_approvals() {
     assert_eq!(switch_prs_off(&f).data()["changed"], true);
 }
 
-/// The first opening after the update: every working copy is under the folder, so all stays.
+/// Released sessions and approvals without a go are not counted.
 #[test]
-fn a_take_over_with_no_session_from_elsewhere_keeps_the_approvals() {
+fn the_page_is_told_what_a_take_over_would_do() {
+    let (f, _) = taken("adopt-preview", "new/a.db", true);
+    let want = serde_json::json!({
+        "path": f.ctx.store.display().to_string(),
+        "sessions": 1,
+        "approvals": 2,
+    });
+    assert_eq!(get_presence(&f).data()["adopt"], want);
+}
+
+#[test]
+fn a_take_over_of_a_store_at_its_place_does_nothing() {
+    let mut f = fx("adopt-placed");
+    assert_eq!(f.enrol().json["ok"], true);
+    let store = f.ctx.store.clone();
+    let fields = [("copy", "/elsewhere/worktrees/gone"), ("released", "")];
+    plant(&store, "agents", "session", "s-gone", &fields);
+    plant(
+        &store,
+        "agents",
+        "gesture",
+        "g1",
+        &[("authorized", GONE_GO)],
+    );
+    f.call = crate::call::call_as;
+    assert_eq!(f.open().json["ok"], true);
+    assert_eq!(get_presence(&f).data().get("adopt"), None);
+    let want = serde_json::json!({
+        "path": store.display().to_string(),
+        "released": 0,
+        "cancelled": 0,
+    });
+    assert_eq!(*adopt(&f).data(), want);
+    assert_eq!(agent_field(&store, "session", "s-gone", "released"), "");
+    assert_eq!(agent_field(&store, "gesture", "g1", "authorized"), GONE_GO);
+}
+
+/// A take-over that changes the place cancels every unused approval, sessions from elsewhere or not.
+#[test]
+fn a_take_over_cancels_the_approvals_with_no_session_from_elsewhere() {
     let (f, _) = taken("adopt-same", "new/a.db", false);
+    let want = serde_json::json!({
+        "path": f.ctx.store.display().to_string(),
+        "sessions": 0,
+        "approvals": 2,
+    });
+    assert_eq!(get_presence(&f).data()["adopt"], want);
     let r = adopt(&f);
     let d = r.data();
     assert_eq!(
         (d["released"].clone(), d["cancelled"].clone()),
-        (0.into(), 0.into())
+        (0.into(), 2.into())
     );
-    assert_eq!(
-        agent_field(&f.ctx.store, "session", "s-here", "released"),
-        ""
-    );
-    assert_eq!(
-        agent_field(&f.ctx.store, "gesture", "g1", "authorized"),
-        GONE_GO
-    );
+    let copy = &f.ctx.store;
+    assert_eq!(agent_field(copy, "session", "s-here", "released"), "");
+    assert_eq!(agent_field(copy, "gesture", "g1", "authorized"), "");
+    assert_eq!(agent_field(copy, "gesture", "g2", "authorized"), "");
 }
 
 /// Refused, and nothing is released, cancelled or recorded.
@@ -2224,4 +2268,50 @@ fn owned_is_repaired_at_the_next_opening_at_its_place() {
     put_back(&keyless, &f.ctx.store);
     let r = post(&f, "presence/challenge", r#"{"purpose":"enrol"}"#);
     assert_eq!(r.id(), "presence_unreadable");
+}
+
+/// ST-243 step 0 R-2: the whole way out of a copy that is alone in its folder.
+#[test]
+fn a_copy_alone_in_a_folder_gets_the_page_and_is_taken_over() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fx("way-out");
+    assert_eq!(f.enrol().json["ok"], true);
+    let folder = dir("way-out-new").canonicalize().unwrap();
+    let copy = folder.join("anvil.db");
+    copy_store(&f.ctx.store, &copy);
+
+    let host_dir = dir("way-out-host");
+    let dist = host_dir.join("dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::write(dist.join("index.html"), "<p>ui").unwrap();
+    let calls = host_dir.join("calls.log");
+    let launchctl = host_dir.join("launchctl");
+    let script = format!("#!/bin/sh\necho \"$1\" >> '{}'\n", calls.display());
+    std::fs::write(&launchctl, script).unwrap();
+    std::fs::set_permissions(&launchctl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let host = super::agent::Host {
+        os: "macos",
+        home: &host_dir,
+        uid: 501,
+        launchctl: launchctl.to_str().unwrap(),
+    };
+    let args = ["serve", "install", "--web", dist.to_str().unwrap()];
+    let m = super::command().try_get_matches_from(args).unwrap();
+    let install = || super::install(&host, m.subcommand_matches("install").unwrap(), &copy);
+    let called = || std::fs::read_to_string(&calls).unwrap_or_default();
+
+    assert_eq!(install().unwrap_err().id(), "store_is_copy");
+    assert_eq!(called(), "");
+    assert!(!host.plist_path().exists());
+
+    let mut served = serving(copy.clone(), folder.clone());
+    served.call = crate::call::call_as;
+    let page = request(&served, "GET", "/", "", |_| {});
+    assert_eq!(String::from_utf8_lossy(&page.body), "<p>ui");
+
+    assert_eq!(served.open().json["ok"], true);
+    assert_eq!(adopt(&served).json["ok"], true);
+    install().expect("accepted once the store is at its place");
+    assert_eq!(called(), "bootout\nbootstrap\n");
+    assert!(host.plist_path().is_file());
 }
