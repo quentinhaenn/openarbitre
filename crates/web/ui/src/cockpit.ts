@@ -1,9 +1,11 @@
 // The Cockpit's pure rules: the Needs you queue, today's capacity, next slots.
 import { num, type Obj } from './api.ts'
 import type { Card } from './card.ts'
+import { selOf } from './live.ts'
 import type { Need } from './needs.ts'
 import type { PlanEntry } from './progress.ts'
 import type { Question } from './questions.ts'
+import { href } from './route.ts'
 import { inScope, type Scope } from './scope.ts'
 import type { Timeline } from './timeline.ts'
 
@@ -24,8 +26,16 @@ export function needsQueue(i: QueueInput, s: Scope): NeedItem[] {
 export type UnroutedEntry = { key: string; need: Need; link: { label: string; href: string } }
 
 /** Questions of the pilot no work item takes, from `agents.chantier.list`; `null` when unread (ST-245 rule 6). */
-export function unroutedEntries(_d: Obj): UnroutedEntry[] | null {
-  return []
+export function unroutedEntries(d: Obj): UnroutedEntry[] | null {
+  if (!Array.isArray(d.unrouted)) return null
+  return (d.unrouted as Obj[]).map((u) => {
+    const pr = String(u.pr)
+    return {
+      key: `u:${pr}/${u.request}`,
+      need: { nature: 'pr_review', question: `No work item holds ${pr}: no agent will answer.`, fact: '', act: '', wait: '' },
+      link: { label: 'Open the question in Review', href: href({ page: 'review', sel: selOf(pr) }) },
+    }
+  })
 }
 
 /** The queue without the plan reviews that a work row (by its key) already asks for. */
