@@ -93,3 +93,13 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 - *To verify, on the real tool:* creation, resume, notifications, permissions, passing on the pilot's decisions, cancellation, quotas, choice of the model, and living with our MCP server.
 - *Before any decision:* the existing Rust SDKs, and how mature each implementation is. A dependency is a foundation amendment (`CONTRIBUTING.md`).
 - *To challenge independently,* by a reviewer who did not write the study. Starting questions, none verified yet: `Launcher` starts detached sessions and lists them again after a restart of Anvil, does ACP allow that or does the agent live and die with its client? Who holds the permission: does an ACP permission request go through Anvil's presence check, or around it? What is lost for Claude Code against today's adapter (usage limits, effective model, last sign)? Does one common protocol cost less than two direct adapters?
+
+## BL-7: the pilot can override "the work item is not finished" at the merge
+
+**Raised by Quentin, 2026-12-23.**
+
+**Need.** When Anvil knows that a pull request belongs to an unfinished work item, it refuses the merge (`cycle_refused`) and offers no override. The pilot may want to read a small pull request themselves and merge it; today they do it on GitHub.
+
+**Idea.** The override that already exists for a failed test: a written reason and Touch ID, for the pilot only. Agents stay refused.
+
+**Open at placement time.** Whether it also covers a pull request that changed since its validation (same code, answered today by `rebind`). It changes the merge gate and signed contract rows (`docs/contract/ST-208.md`): the pilot signs them.

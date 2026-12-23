@@ -79,7 +79,7 @@ Dropped from the first version: `session_not_here`, `store_is_backup`, a sandbox
 
 - **T-1** `anvil-sqlite`: `.home` as in R-3 (temporary file, then rename; the number read back from the store), `at_place()`, `take_place()`, `set_owned()`, and `query_only`, set once opening is over.
 - **T-2** `call::execute`: the check. `signals::show_and_mark` shows only. `drop_old` does nothing on a copy.
-- **T-3** `serve`: background work and backup look at the place at each turn, so a take-over needs no restart. The terminal, enrol, remove and `serve install` refuse. The key's counter is not written on a copy: otherwise the window could not open there, and nothing could be taken over.
+- **T-3** `serve`: background work looks at the place at each turn, so a take-over needs no restart for it. The daily backup is made only when `serve` starts: after a take-over, restart it once. The terminal, enrol, remove and `serve install` refuse. The key's counter is not written on a copy: otherwise the window could not open there, and nothing could be taken over.
 - **T-4** `anvil.store.adopt`: reopens the store for writing, releases and cancels, writes `.home` **last**. Cut short, it leaves a copy. Its screen.
 - **T-5** R-5 in `challenge` and `enrol`, which sets `owned` after the first key; R-6 in `is_sandbox`; R-7 (done in this branch); one line in the deployment and restore runbooks.
 

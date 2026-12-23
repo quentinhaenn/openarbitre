@@ -46,7 +46,7 @@ The stored `prs.refresh` snapshot of the environment of the work item's reposito
 
 1. The brief's "the work item does not close at the merge" is not true through `prs.merge`: `close_merged` already matches the last submitter's branch when the review is empty (`merged_items`, `own`). It holds for a merge outside Anvil.
 2. Once the review is named, another pull request merged from the same branch now gives `close_not_ready` (it gave `Ended`). Consistent with rule 3.
-3. Rule 1 excludes released sessions, so rule 5 does too: a work item whose only sessions on that branch are released merges with the warning `no_work_item`, phases open or not. `close_merged` still sees it (`NotReady`). **For the pilot**: refusing here would be stricter than the brief's words.
+3. Rule 1 excludes released sessions, so rule 5 does too: a work item whose only sessions on that branch are released merges with the warning `no_work_item`, phases open or not. `close_merged` still sees it (`NotReady`). **Decided by the pilot on 2026-12-23**: it stays a warning. They keep the right to merge what they read themselves.
 4. Rule 6 "a link to the question in Review": Review has no route to a question (`g` names a decision), so the link opens the pull request.
 5. A reviewer session that later gives another pull request is refused `review_set`: the found one stays.
 
