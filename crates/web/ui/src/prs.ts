@@ -214,10 +214,6 @@ export const PR_SENTENCE: Record<string, [string, boolean]> = {
   forge_failed: ['GitHub failed.', true],
 }
 
-/** The line after a merge: what the decision check did. */
-export const mergedText = (locator: string, decisionCheck: string) =>
-  `Merged ${locatorText(locator)}. ${({ checked: 'The decision check found no violated rule and no refused decision.', overridden: 'Merged anyway: the reason is in the commit and the journal.', not_available: 'Decision check not available yet.' } as Record<string, string>)[decisionCheck] ?? ''}`.trim()
-
 export type Decision = { id: string; category: string; summary: string; files: string[]; risk: string; coverage: string }
 /** What the panel shows of `decisions` in a `diff.summary` answer (add-only key, never read by the gate). */
 export type Decisions = { kind: 'absent' } | { kind: 'too_large' } | { kind: 'list'; items: Decision[] }

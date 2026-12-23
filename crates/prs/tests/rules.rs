@@ -1,14 +1,13 @@
 //! ST-53 T-1: the merge guard and the grammars (matrix rows 4 to 15, 25, 26, 41; INV-ST53-1, 2, 10).
 
 use anvil_prs::{
-    CheckState, Checked, Mergeable, Pr, PrState, Refusal, Verdict, blocker, decide, head_ok,
-    held_back, login_ok, message_ok, message_with_override, parse_locator, reason_ok, title_ok,
+    CheckState, Checked, Mergeable, Pr, PrState, Refusal, blocker, decide, head_ok, held_back,
+    login_ok, message_ok, parse_locator, title_ok,
 };
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// A guard row: the id it must give and the change that triggers it.
-type FnRow = (&'static str, fn(&mut Pr));
 type Row = (&'static str, Box<dyn Fn(&mut Pr)>);
 
 fn pr() -> Pr {

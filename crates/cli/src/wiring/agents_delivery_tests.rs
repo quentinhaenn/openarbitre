@@ -607,6 +607,7 @@ fn the_built_module_reads_a_refusal_recorded_in_the_store() {
         digest: "x".into(),
         summary: "Old".into(),
         at: 5,
+        analysis: None,
     };
     let diff = ModuleStore::new(&f.store, "diff", Author::UiUser, &f.clock);
     let change = anvil_core::Change::field("body", &old.to_body());

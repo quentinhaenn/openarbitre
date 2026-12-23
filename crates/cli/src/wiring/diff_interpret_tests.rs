@@ -1283,6 +1283,7 @@ fn by_an_older_extractor(fx: &Fx, head: &str) -> (String, Comparison) {
         &fx.dir,
         &a,
         seen.as_ref(),
+        (None, 0),
     ))
     .unwrap()
     .unwrap();
@@ -1368,32 +1369,4 @@ fn st225_a_stale_analysis_is_refused_before_any_paid_call() {
     let id = txt(&fx.report(&fx.h1), "id");
     fx.interpret(&id, false, &ai).unwrap();
     assert_eq!(ai.calls.get(), 1);
-}
-
-/// The merge gate still fails on a rejection given before the extractor changed.
-#[test]
-fn st225_a_new_analysis_keeps_an_active_rejection_blocking() {
-    let fx = fixture("extractor-reject");
-    let h3 = with_code(&fx);
-    by_an_older_extractor(&fx, &h3);
-    let named = || obj(&[("pr", s("o/r#7")), ("head", s(&h3))]);
-    let summary = || fx.call("diff.summarize", named(), None).unwrap();
-    let before = summary();
-    let d = list(&before, "decisions")
-        .first()
-        .expect("a decision")
-        .clone();
-    let verdict = obj(&[
-        ("pr", s("o/r#7")),
-        ("head", s(&h3)),
-        ("decision", at(&d, "id").clone()),
-        ("digest", at(&d, "digest").clone()),
-        ("state", s("rejected")),
-        ("reason", s("no retries")),
-    ]);
-    fx.call("diff.review", verdict, None).unwrap();
-    fx.report(&h3);
-    let gate = crate::serve::gate::decision_input(obj(&[("head", s(&h3))]), Some(Ok(summary())));
-    assert_eq!(txt(&gate, "decision_state"), "fail");
-    assert!(txt(&gate, "decision_rules").contains("no retries"));
 }

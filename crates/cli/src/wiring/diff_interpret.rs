@@ -14,6 +14,7 @@ use anvil_core::{
     Store, Value, decode, encode,
 };
 use anvil_diff::carry::Carry;
+use anvil_diff::comparison;
 use anvil_diff::compose::{self, Run};
 use anvil_diff::interpret::{
     self, Attempt, Built, Cost, Outcome, Policy, PrMeta, RequestError, RunInput, TIMEOUT_MS,

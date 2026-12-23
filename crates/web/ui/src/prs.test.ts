@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, githubUrl, holder, locatorText, mergedText, mergeInput, mergeOff, PR_SENTENCE, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
+  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, githubUrl, holder, locatorText, mergeInput, mergeOff, PR_SENTENCE, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'an/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -99,12 +99,6 @@ test('every refusal id of the server has a plain sentence', () => {
   for (const id of ids) assert.doesNotMatch(outcomeLine({ ok: false, id, message: '' }).text, /^Refused: $/, id)
   assert.equal(outcomeLine({ ok: false, id: 'pr_draft', message: '' }).text, 'Refused: It is a draft.')
   assert.match(outcomeLine({ ok: false, id: 'pr_decision_failed', message: 'the decision summary fails: a, b' }).text, /a, b/)
-})
-
-test('after a merge the line says what the decision check did', () => {
-  assert.equal(mergedText('acme/app#7', 'not_available'), 'Merged acme/app #7. Decision check not available yet.')
-  assert.equal(mergedText('acme/app#7', 'checked'), 'Merged acme/app #7. The decision check found no violated rule and no refused decision.')
-  assert.match(mergedText('acme/app#7', 'overridden'), /Merged anyway/)
 })
 
 test('link and title are built from the locator, text only', () => {

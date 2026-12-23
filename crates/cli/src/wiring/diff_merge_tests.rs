@@ -233,6 +233,7 @@ impl Fx {
             digest: "x".into(),
             summary: "Old".into(),
             at: 5,
+            analysis: None,
         };
         let body = String::from_utf8(r.to_body()).unwrap();
         self.write("review", &key(PR, "d-old"), "body", &body);
@@ -474,6 +475,7 @@ fn over_http_an_old_refusal_blocks_until_the_pilot_settles_it() {
         digest: txt(&shown, "digest"),
         summary: "Old".into(),
         at: 5,
+        analysis: None,
     };
     let body = String::from_utf8(old.to_body()).unwrap();
     fx.write("review", &key(PR, &id), "body", &body);

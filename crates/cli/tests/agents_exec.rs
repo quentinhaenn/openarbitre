@@ -2085,6 +2085,7 @@ fn a_refusal_given_between_the_go_and_the_run_stops_the_run() {
         digest: "x".into(),
         summary: "Old".into(),
         at: 5,
+        analysis: None,
     };
     let body = String::from_utf8(old.to_body()).unwrap();
     let key = anvil_diff::verdict::key(PR36, "d-old");

@@ -454,6 +454,7 @@ fn old_refusal(fx: &Fx, id: &str) {
         digest: "gone".into(),
         summary: "An old decision".into(),
         at: 5,
+        analysis: None,
     };
     let body = String::from_utf8(r.to_body()).unwrap();
     fx.write("review", &verdict::key(PR, id), "body", &body);

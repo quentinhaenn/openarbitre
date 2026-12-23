@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { list, read, str } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
-import { agentRequest, confirmText, defaultTitle, holder, locatorText, mergedText, mergeInput } from '../prs.ts'
+import { agentRequest, confirmText, defaultTitle, holder, locatorText, mergeInput } from '../prs.ts'
 import type { ReviewRow } from '../review.ts'
 import { go } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
@@ -55,7 +55,7 @@ function Box({ pr, off, blocked, note, seen, onMerged, onRefused }: Props) {
     if (!r) return
     if (r.ok) {
       setDone(true)
-      st.setSay({ ok: true, text: mergedText(pr.locator, str(r.data, 'decision_check') ?? '') })
+      st.setSay({ ok: true, text: `Merged ${locatorText(pr.locator)}.` })
       st.reload()
       return onMerged?.()
     }
