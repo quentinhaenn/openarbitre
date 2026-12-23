@@ -386,6 +386,8 @@ pub fn state(ctx: &Ctx, store: &SqliteStore) -> Outcome {
         ("minutes", int(minutes(store)?.into())),
         ("authenticators", Value::List(list)),
         ("sandbox", Value::Bool(ctx.sandbox)),
+        // ST-243 step 0; skeleton: never a copy
+        ("copy", Value::Bool(false)),
     ];
     match left {
         Ok(s) => {

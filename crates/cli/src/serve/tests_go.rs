@@ -2002,3 +2002,226 @@ fn the_window_opens_on_a_copy_even_when_the_keys_counter_moved() {
     assert_eq!(r.json["ok"], true, "{}", r.json);
     assert_eq!(get_presence(&f).data()["copy"], true);
 }
+
+// ---- ST-243 step 0: taking a store over ----------------------------------------------------------
+
+const GONE_GO: &str = r#"{"at":1,"fingerprint":"fp"}"#;
+
+fn plant(path: &std::path::Path, module: &str, category: &str, id: &str, fields: &[(&str, &str)]) {
+    let store = SqliteStore::open(path, &Options::default()).unwrap();
+    let changes: Vec<_> = fields
+        .iter()
+        .map(|(k, v)| anvil_core::LocalChange {
+            record: anvil_core::RecordId {
+                module: module.into(),
+                category: category.into(),
+                id: id.into(),
+            },
+            change: anvil_core::Change::field(k, v.as_bytes()),
+            author: Author::System,
+        })
+        .collect();
+    block_on(store.apply_local(NOW, &changes)).unwrap().unwrap();
+}
+
+fn agent_field(path: &std::path::Path, category: &str, id: &str, field: &str) -> String {
+    let store = SqliteStore::open(path, &Options::default()).unwrap();
+    let record = anvil_core::RecordId {
+        module: "agents".into(),
+        category: category.into(),
+        id: id.into(),
+    };
+    let state = crate::store::wait(store.state(&record)).unwrap().unwrap();
+    state.text(field).unwrap_or_default()
+}
+
+/// A copy of the store by SQLite, as the daily backup makes it.
+fn copy_store(from: &std::path::Path, to: &std::path::Path) {
+    let store = SqliteStore::open(from, &Options::default()).unwrap();
+    store.backup_to(to).unwrap();
+}
+
+/// Puts `bak` back at `store`, as the restore runbook does; `.home` stays beside it.
+fn put_back(bak: &std::path::Path, store: &std::path::Path) {
+    for side in ["-wal", "-shm"] {
+        let mut file = store.as_os_str().to_owned();
+        file.push(side);
+        let _ = std::fs::remove_file(file);
+    }
+    std::fs::copy(bak, store).unwrap();
+}
+
+/// An original with a key, approvals not used (`g1`, `g2`) and one without a go (`g3`), then a copy
+/// of it named `copy` (relative to the original's folder), served with the real dispatch and the
+/// window open. `s-here` works under the copy's `worktrees`; with `elsewhere`, `s-gone` does not,
+/// and `s-done`, elsewhere too, is already released.
+fn taken(tag: &str, copy: &str, elsewhere: bool) -> (Fx, std::path::PathBuf) {
+    let mut f = fx(tag);
+    assert_eq!(f.enrol().json["ok"], true);
+    let original = f.ctx.store.clone();
+    let home = original.parent().unwrap().canonicalize().unwrap();
+    let copy = home.join(copy);
+    let under = copy.parent().unwrap().join("worktrees");
+    let mut sessions = vec![("s-here", under.join("here"), "")];
+    if elsewhere {
+        sessions.push(("s-gone", home.join("old/worktrees/gone"), ""));
+        sessions.push(("s-done", home.join("old/worktrees/done"), "1"));
+    }
+    for (id, dir, released) in sessions {
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.display().to_string();
+        let fields = [("copy", dir.as_str()), ("released", released)];
+        plant(&original, "agents", "session", id, &fields);
+    }
+    for (id, go) in [("g1", GONE_GO), ("g2", GONE_GO), ("g3", "")] {
+        plant(&original, "agents", "gesture", id, &[("authorized", go)]);
+    }
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    copy_store(&original, &copy);
+    f.ctx.store = copy;
+    f.call = crate::call::call_as;
+    assert_eq!(f.open().json["ok"], true);
+    (f, original)
+}
+
+fn adopt(f: &Fx) -> Resp {
+    post(f, "pilot/anvil.store.adopt", r#"{"input":{}}"#)
+}
+
+fn switch_prs_off(f: &Fx) -> Resp {
+    let body = r#"{"input":{"module":"prs","enabled":false}}"#;
+    post(f, "pilot/anvil.module.switch", body)
+}
+
+fn home_of(store: &std::path::Path) -> std::path::PathBuf {
+    let mut name = store.as_os_str().to_owned();
+    name.push(".home");
+    name.into()
+}
+
+#[test]
+fn a_take_over_releases_sessions_from_elsewhere_and_cancels_the_approvals() {
+    let (f, original) = taken("adopt", "new/a.db", true);
+    let copy = f.ctx.store.clone();
+    let r = adopt(&f);
+    let d = r.data();
+    assert_eq!(
+        (d["released"].clone(), d["cancelled"].clone()),
+        (1.into(), 2.into())
+    );
+    let path = std::path::PathBuf::from(d["path"].as_str().unwrap());
+    assert_eq!(path.canonicalize().unwrap(), copy);
+    assert_eq!(agent_field(&copy, "session", "s-gone", "released"), "1");
+    assert_eq!(agent_field(&copy, "session", "s-here", "released"), "");
+    assert_eq!(agent_field(&copy, "gesture", "g1", "authorized"), "");
+    assert_eq!(agent_field(&copy, "gesture", "g2", "authorized"), "");
+    // released without touching the working copy, and nothing changed in the original
+    let gone = original.with_file_name("old").join("worktrees/gone");
+    assert!(gone.is_dir());
+    assert_eq!(agent_field(&original, "session", "s-gone", "released"), "");
+    assert_eq!(
+        agent_field(&original, "gesture", "g1", "authorized"),
+        GONE_GO
+    );
+    // at its place now: it says so and it writes, with no restart
+    assert_eq!(get_presence(&f).data()["copy"], false);
+    assert!(home_of(&copy).is_file());
+    assert_eq!(switch_prs_off(&f).data()["changed"], true);
+}
+
+/// The first opening after the update: every working copy is under the folder, so all stays.
+#[test]
+fn a_take_over_with_no_session_from_elsewhere_keeps_the_approvals() {
+    let (f, _) = taken("adopt-same", "new/a.db", false);
+    let r = adopt(&f);
+    let d = r.data();
+    assert_eq!(
+        (d["released"].clone(), d["cancelled"].clone()),
+        (0.into(), 0.into())
+    );
+    assert_eq!(
+        agent_field(&f.ctx.store, "session", "s-here", "released"),
+        ""
+    );
+    assert_eq!(
+        agent_field(&f.ctx.store, "gesture", "g1", "authorized"),
+        GONE_GO
+    );
+}
+
+/// Refused, and nothing is released, cancelled or recorded.
+#[track_caller]
+fn refuses_the_take_over(f: &Fx) {
+    assert_eq!(adopt(f).id(), "store_is_copy");
+    let copy = &f.ctx.store;
+    assert_eq!(agent_field(copy, "session", "s-gone", "released"), "");
+    assert_eq!(agent_field(copy, "gesture", "g1", "authorized"), GONE_GO);
+    assert!(!home_of(copy).exists());
+}
+
+#[test]
+fn a_dated_backup_is_never_taken_over() {
+    let (f, _) = taken("adopt-bak", "new/a.db.2026-12-13.bak", true);
+    refuses_the_take_over(&f);
+}
+
+/// Both would share `worktrees`, `sessions` and `exec`.
+#[test]
+fn a_copy_beside_a_store_at_its_place_is_not_taken_over() {
+    let (f, _) = taken("adopt-beside", "renamed.db", true);
+    refuses_the_take_over(&f);
+}
+
+/// `.home` is written last: a take-over that cannot write it leaves a copy, and can be run again.
+#[test]
+fn a_take_over_cut_short_leaves_a_copy() {
+    let (f, _) = taken("adopt-cut", "new/a.db", true);
+    let home = home_of(&f.ctx.store);
+    std::fs::create_dir_all(home.join("in-the-way")).unwrap();
+    let r = adopt(&f);
+    assert_eq!(r.json["ok"], false, "{}", r.json);
+    assert_eq!(get_presence(&f).data()["copy"], true);
+    assert_eq!(switch_prs_off(&f).id(), "store_is_copy");
+    std::fs::remove_dir_all(&home).unwrap();
+    assert_eq!(adopt(&f).json["ok"], true);
+    assert_eq!(switch_prs_off(&f).data()["changed"], true);
+}
+
+/// A take-over records the store as owned: a keyless backup put back over it enrols nothing.
+#[test]
+fn a_taken_over_store_is_owned() {
+    let mut f = fx("adopt-owned");
+    let keyless = f.ctx.store.with_file_name("keyless.bak");
+    copy_store(&f.ctx.store, &keyless);
+    assert_eq!(f.enrol().json["ok"], true);
+    let copy = f.ctx.store.with_file_name("new").join("a.db");
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    copy_store(&f.ctx.store, &copy);
+    f.ctx.store = copy;
+    f.call = crate::call::call_as;
+    assert_eq!(f.open().json["ok"], true);
+    assert_eq!(adopt(&f).json["ok"], true);
+    post(&f, "presence/close", "{}");
+    put_back(&keyless, &f.ctx.store);
+    let r = post(&f, "presence/challenge", r#"{"purpose":"enrol"}"#);
+    assert_eq!(r.id(), "presence_unreadable");
+}
+
+/// The first enrolment cut short between the key and `owned`: repaired at the next opening.
+#[test]
+fn owned_is_repaired_at_the_next_opening_at_its_place() {
+    let f = fx("owned-repair");
+    let keyless = f.ctx.store.with_file_name("keyless.bak");
+    copy_store(&f.ctx.store, &keyless);
+    plant(
+        &f.ctx.store,
+        "anvil",
+        "authenticator",
+        "k1",
+        &[("alg", "x")],
+    );
+    get_presence(&f);
+    put_back(&keyless, &f.ctx.store);
+    let r = post(&f, "presence/challenge", r#"{"purpose":"enrol"}"#);
+    assert_eq!(r.id(), "presence_unreadable");
+}

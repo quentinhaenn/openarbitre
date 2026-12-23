@@ -4,11 +4,14 @@
 mod support;
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
 use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
+use support::surfaces::Env;
+use support::surfaces::gui::Server;
 use support::*;
 
 const FAKE: &str = r#"#!/bin/sh
@@ -628,6 +631,45 @@ mod a_copy_of_the_store {
 
         f.ok(&["agents", "session", "refresh"]);
         assert_eq!(f.log("resume.log").trim(), "fk1", "the original still acts");
+    }
+
+    fn backups(dir: &std::path::Path) -> usize {
+        let dated = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().ends_with(".bak");
+        let entries = std::fs::read_dir(dir).unwrap();
+        entries.filter(|e| dated(e.as_ref().unwrap())).count()
+    }
+
+    /// `serve` with no request: no background work and no daily backup from a copy.
+    #[test]
+    fn serving_a_copy_starts_nothing_and_writes_no_backup() {
+        let (f, _) = original("copy-served");
+        let folder = f.c.store.parent().unwrap().to_path_buf();
+        let copy = copy_to(&f, folder.join("served/anvil.db"));
+        let serve = |store: &std::path::Path| {
+            let mut vars = f.vars(&[]);
+            let now = (NOW + f.c.tick.get() + 1).to_string();
+            vars.push(("ANVIL_TEST_NOW", now.as_str()));
+            let vars = vars.iter().map(|(k, v)| (k.into(), v.into())).collect();
+            let env = Env {
+                store: store.to_path_buf(),
+                vars,
+            };
+            Server::start(&env, &[])
+        };
+        let on_copy = serve(&copy);
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(f.log("resume.log"), "");
+        assert_eq!(f.log("stop.log"), "");
+        assert_eq!(backups(copy.parent().unwrap()), 0);
+        drop(on_copy);
+        // the control: the same store served at its place does both
+        let _on_original = serve(&f.c.store);
+        let t = Instant::now();
+        while f.log("resume.log").is_empty() && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(f.log("resume.log").trim(), "fk1");
+        assert_eq!(backups(&folder), 1);
     }
 
     /// The first opening after the update: no place is recorded, and none is taken in silence.

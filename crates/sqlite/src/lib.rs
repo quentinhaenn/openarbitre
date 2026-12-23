@@ -182,6 +182,22 @@ impl SqliteStore {
         })
     }
 
+    /// Whether this store is at its own place; else it is a copy.
+    /// `.ctdd/stories/ST-243/step-0.md` R-1. Skeleton: always true.
+    pub fn at_place(&self) -> bool {
+        true
+    }
+
+    /// Records this file as the store's place and the store as owned (R-3). Skeleton: writes nothing.
+    pub fn take_place(&self) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    /// Records that a Touch ID key was enrolled in this store (R-3). Skeleton: writes nothing.
+    pub fn set_owned(&self) -> Result<(), StoreError> {
+        Ok(())
+    }
+
     /// The file this handle was opened on.
     pub fn path(&self) -> &Path {
         &self.path

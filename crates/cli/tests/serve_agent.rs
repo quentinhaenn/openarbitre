@@ -4,6 +4,8 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
+use anvil_sqlite::{Options, SqliteStore};
+
 use support::*;
 
 struct Rig {
@@ -231,6 +233,32 @@ fn uninstall_removes_the_agent_and_keeps_the_rest() {
         again.stdout
     );
     assert_eq!(r.calls().len(), calls, "nothing to unload");
+}
+
+/// ST-243 step 0 R-2: the service of the original is never pointed at a copy.
+#[test]
+fn install_is_refused_on_a_copy_and_writes_nothing() {
+    let r = rig("agent-copy");
+    let folder = r.home.join("copy");
+    std::fs::create_dir_all(&folder).unwrap();
+    let copy = folder.join("anvil.db");
+    let store = SqliteStore::open(&r.store, &Options::default()).unwrap();
+    store.backup_to(&copy).unwrap();
+    let vars = [
+        (
+            "ANVIL_LAUNCHCTL".into(),
+            r.launchctl.clone().into_os_string(),
+        ),
+        ("ANVIL_TEST_OS".into(), "macos".into()),
+    ];
+    let dist = r.dist.to_str().unwrap();
+    let args = ["serve", "install", "--web", dist, "--json"];
+    let done = run(&mut on(&copy, &vars, &args));
+    assert_eq!(done.code, 1, "{}", done.stdout);
+    assert_eq!(failure(&doc(&done)).2, "store_is_copy");
+    assert!(r.calls().is_empty(), "{:?}", r.calls());
+    assert!(!folder.join("web").exists());
+    assert!(!folder.join("Library").exists());
 }
 
 #[test]

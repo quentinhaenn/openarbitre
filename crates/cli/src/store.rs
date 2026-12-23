@@ -11,6 +11,12 @@ use std::task::{Context, Poll, Waker};
 use anvil_core::{ActionError, ApplyError, Cause, Damage, StoreError};
 use anvil_sqlite::{Options, SqliteStore};
 
+/// Refusal ids of `.ctdd/stories/ST-243/step-0.md` ("Contract").
+#[allow(dead_code)]
+pub const STORE_IS_COPY: &str = "store_is_copy";
+#[allow(dead_code)]
+pub const PRESENCE_UNREADABLE: &str = "presence_unreadable";
+
 /// The store of this process, for every caller: `flag`, else the environment. A development
 /// build, tests included, refuses the platform default (`docs/decisions/store-isolation.md`).
 /// Absolute, so that a session started elsewhere finds the same file.
