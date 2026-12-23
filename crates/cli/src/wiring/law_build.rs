@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, TryLockError};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
 use anvil_core::ActionError;
@@ -16,43 +17,32 @@ const FORMAT: u64 = 1;
 /// Date given to every artefact that must be built again: one second after 1970.
 const AGED: i64 = 1_000_000_000;
 
-/// A file as found: `hash` is `None` when it cannot be read.
-#[derive(Clone, PartialEq)]
+/// A file as found, by its target when it is a link; `hash` is `None` when it cannot be resolved or read.
+#[derive(Clone, Default, PartialEq)]
 struct State {
+    /// Where the system resolves it.
+    path: String,
     hash: Option<String>,
     mtime: i64,
     ctime: i64,
     inode: u64,
 }
 
-/// `None` when nothing is there, or a folder.
+/// `None` for a folder.
 fn state(path: &Path) -> Option<State> {
-    let link = fs::symlink_metadata(path).ok()?;
-    let (meta, hash) = match fs::metadata(path) {
-        Ok(m) if m.is_dir() => return None,
-        Err(e) if e.kind() == ErrorKind::NotFound => return None,
-        Ok(m) => (m, fs::read(path).ok().map(|b| sha256_hex(&b))),
-        Err(_) => (link.clone(), None),
+    let Ok(real) = path.canonicalize() else {
+        return Some(State::default());
     };
-    // of a link and its target, cargo reads the newer date
-    Some(State {
-        hash,
-        mtime: nanos(&meta).max(nanos(&link)),
-        ctime: changed(&meta).max(changed(&link)),
+    let Ok(meta) = fs::metadata(&real) else {
+        return Some(State::default());
+    };
+    (!meta.is_dir()).then(|| State {
+        hash: fs::read(&real).ok().map(|b| sha256_hex(&b)),
+        path: real.to_string_lossy().into_owned(),
+        mtime: nanos(meta.mtime(), meta.mtime_nsec()),
+        ctime: nanos(meta.ctime(), meta.ctime_nsec()),
         inode: meta.ino(),
     })
-}
-
-fn nanos(m: &fs::Metadata) -> i64 {
-    m.mtime()
-        .saturating_mul(1_000_000_000)
-        .saturating_add(m.mtime_nsec())
-}
-
-fn changed(m: &fs::Metadata) -> i64 {
-    m.ctime()
-        .saturating_mul(1_000_000_000)
-        .saturating_add(m.ctime_nsec())
 }
 
 fn now() -> i64 {
@@ -60,157 +50,49 @@ fn now() -> i64 {
     since.map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
 }
 
-/// Every file under `dir` that `keep` accepts, links not followed; rustc's `incremental` cache is left out.
-fn walk(dir: &Path, keep: &dyn Fn(&str) -> bool, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
-    let entries = match fs::read_dir(dir) {
+fn nanos(secs: i64, nsec: i64) -> i64 {
+    secs.saturating_mul(1_000_000_000).saturating_add(nsec)
+}
+
+/// Every file under `path` that `keep` accepts, links not followed; `skip` and rustc's `incremental` cache are left out.
+fn walk(
+    path: &Path,
+    skip: &Path,
+    keep: &dyn Fn(&str) -> bool,
+    out: &mut Vec<PathBuf>,
+) -> io::Result<()> {
+    let kind = match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-        r => r?,
+        r => r?.file_type(),
     };
-    for e in entries {
-        let e = e?;
-        let (name, kind) = (e.file_name(), e.file_type()?);
-        let name = name.to_string_lossy();
-        if kind.is_dir() && name != "incremental" {
-            walk(&e.path(), keep, out)?;
-        } else if kind.is_file() && keep(&name) {
-            out.push(e.path());
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if kind.is_dir() {
+        if path != skip && name != "incremental" {
+            for e in fs::read_dir(path)? {
+                walk(&e?.path(), skip, keep, out)?;
+            }
         }
+    } else if kind.is_file() && keep(&name) {
+        out.push(path.to_path_buf());
     }
     Ok(())
 }
 
-/// `path` without `.` and `..`, links not resolved.
-fn plain(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in path.components() {
-        match c {
-            Component::ParentDir => drop(out.pop()),
-            Component::CurDir => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 /// What the build folder says of itself.
-#[derive(Default)]
 struct Built {
-    /// Files the compiler read: relative to the checkout, or absolute outside it.
-    inputs: BTreeSet<String>,
+    /// Files the compiler read, as it names them from the workspace.
+    inputs: BTreeSet<PathBuf>,
     /// Moves whenever something was compiled: rustc writes a dep-info file each time.
     stamp: String,
 }
 
-fn built(root: &Path, folder: &Path) -> std::io::Result<Built> {
-    let home = std::env::var_os("CARGO_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|h| h.join(".cargo")));
-    // immutable for cargo too
-    let skipped: Vec<PathBuf> = home
-        .iter()
-        .flat_map(|h| [h.join("registry"), h.join("git")])
-        .chain([folder.to_path_buf()])
-        .collect();
-    let mut files = Vec::new();
-    walk(folder, &|n| n.ends_with(".d"), &mut files)?;
-    files.sort();
-    let (mut inputs, mut dates) = (BTreeSet::new(), String::new());
-    for f in files {
-        dates.push_str(&format!("{} {}\n", f.display(), nanos(&fs::metadata(&f)?)));
-        // rustc gives each source a line of its own, `<path>:`
-        for line in String::from_utf8_lossy(&fs::read(&f)?).lines() {
-            let Some(name) = line.strip_suffix(':').filter(|l| !l.starts_with('#')) else {
-                continue;
-            };
-            let full = plain(&root.join(name.replace("\\ ", " ")));
-            if !skipped.iter().any(|s| full.starts_with(s)) {
-                let name = full.strip_prefix(root).unwrap_or(&full);
-                inputs.insert(name.to_string_lossy().into_owned());
-            }
-        }
-    }
-    Ok(Built {
-        inputs,
-        stamp: sha256_hex(dates.as_bytes()),
-    })
-}
-
-/// The files a build may depend on.
-struct Watched {
-    /// Folders of the packages, `""` for one at the top.
-    packages: Vec<String>,
-    /// A build script or a procedural macro of ours can read any file without saying so.
-    any: bool,
-}
-
-impl Watched {
-    fn of(root: &Path, names: &[String], inputs: &BTreeSet<String>) -> Self {
-        let mut packages = Vec::new();
-        let mut any = names
-            .iter()
-            .chain(inputs)
-            .any(|n| n.rsplit('/').next() == Some("build.rs"));
-        for n in names {
-            let Some(dir) = n
-                .strip_suffix("Cargo.toml")
-                .filter(|d| d.is_empty() || d.ends_with('/'))
-            else {
-                continue;
-            };
-            let text = fs::read_to_string(root.join(n)).unwrap_or_default();
-            let mut lines = text.lines().map(str::trim);
-            any |= lines.clone().any(|l| {
-                l.contains("proc-macro")
-                    || l.contains("proc_macro")
-                    || l.strip_prefix("build")
-                        .is_some_and(|r| r.trim_start().starts_with('='))
-            });
-            if !dir.is_empty() || lines.any(|l| l.starts_with("[package")) {
-                packages.push(dir.to_string());
-            }
-        }
-        Watched { packages, any }
-    }
-
-    fn has(&self, name: &str) -> bool {
-        self.any || self.packages.iter().any(|p| name.starts_with(p.as_str()))
-    }
-}
-
-/// Whether `name` is in a vendored package: cargo never looks at those files again.
-fn vendored(root: &Path, name: &str) -> bool {
-    root.join(name)
-        .ancestors()
-        .skip(1)
-        .any(|d| d.join(".cargo-checksum.json").is_file())
-}
-
-/// Change time and inode of the folders above `names`, below `root`: a folder put in place of another shows on its parent.
-fn folders<'a>(
-    root: &Path,
-    names: impl Iterator<Item = &'a String>,
-) -> BTreeMap<PathBuf, (i64, u64)> {
-    let mut out = BTreeMap::new();
-    for n in names.filter(|n| !n.starts_with('/')) {
-        for d in Path::new(n).ancestors().skip(1) {
-            if d.as_os_str().is_empty() || out.contains_key(d) {
-                break;
-            }
-            if let Ok(m) = fs::metadata(root.join(d)) {
-                out.insert(d.to_path_buf(), (changed(&m), m.ino()));
-            }
-        }
-    }
-    out
-}
-
 /// What the last run left beside the folder.
 ///
-/// For each file: any artefact of the folder that reads it was built from this content, or is older than this date.
+/// For each file, with where it resolved: any artefact of the folder that reads it was built from this content, or is older than this date.
 struct Record {
-    end: i64,
+    root: String,
     stamp: String,
-    files: BTreeMap<String, (String, i64)>,
+    files: BTreeMap<String, (String, String, i64)>,
 }
 
 fn read_record(path: &Path) -> Option<Record> {
@@ -219,18 +101,18 @@ fn read_record(path: &Path) -> Option<Record> {
         return None;
     }
     let files = v["files"].as_object()?.iter().map(|(n, s)| {
-        let state = (s[0].as_str()?.to_string(), s[1].as_i64()?);
+        let state = (s[0].as_str()?.into(), s[1].as_str()?.into(), s[2].as_i64()?);
         Some((n.clone(), state))
     });
     Some(Record {
-        end: v["end"].as_i64()?,
+        root: v["root"].as_str()?.to_string(),
         stamp: v["stamp"].as_str()?.to_string(),
         files: files.collect::<Option<_>>()?,
     })
 }
 
 /// What must be done before cargo can be trusted with the folder.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq)]
 enum Doubt {
     None,
     /// Every crate read from the disk is built again, rustc's cache kept.
@@ -239,36 +121,29 @@ enum Doubt {
     Remove,
 }
 
-fn doubt(
-    root: &Path,
-    record: Option<&Record>,
-    built: &Built,
-    watched: &Watched,
-    files: &BTreeMap<String, State>,
-) -> Doubt {
-    let Some(record) = record.filter(|r| r.stamp == built.stamp) else {
-        // unknown builds: a vendored file may have changed under them
-        let found = files.keys().any(|n| vendored(root, n));
-        return if found { Doubt::Remove } else { Doubt::Age };
+/// Whether `name` is in a vendored package: cargo never looks at those files again.
+fn vendored(name: &str) -> bool {
+    Path::new(name)
+        .ancestors()
+        .skip(1)
+        .any(|d| d.join(".cargo-checksum.json").is_file())
+}
+
+fn doubt(record: Option<&Record>, files: &BTreeMap<String, State>) -> Doubt {
+    let none = BTreeMap::new();
+    let was = record.map_or(&none, |r| &r.files);
+    let mut found = if record.is_some() {
+        Doubt::None
+    } else {
+        Doubt::Age
     };
-    let mut found = Doubt::None;
-    let all: BTreeSet<&String> = files.keys().chain(record.files.keys()).collect();
-    for name in all {
-        let (was, is) = (record.files.get(name), files.get(name));
-        let same = matches!((was, is), (Some((hash, date)), Some(s))
-            if s.hash.as_ref() == Some(hash) && s.mtime >= *date);
-        if same {
-            continue;
-        }
-        if vendored(root, name) {
-            return Doubt::Remove;
-        }
-        // an ordinary edit: newer than every artefact, cargo sees it
-        let seen = !watched.any
-            && built.inputs.contains(name)
-            && was.is_some()
-            && is.is_some_and(|s| s.mtime > record.end);
-        if !seen {
+    for name in files.keys().chain(was.keys()) {
+        let same = matches!((was.get(name), files.get(name)), (Some((path, hash, date)), Some(s))
+            if s.path == *path && s.hash.as_ref() == Some(hash) && s.mtime >= *date);
+        if !same {
+            if vendored(name) {
+                return Doubt::Remove;
+            }
             found = Doubt::Age;
         }
     }
@@ -276,48 +151,97 @@ fn doubt(
 }
 
 /// Makes every artefact older than any source: cargo then builds again what it reads from the disk.
-fn age(folder: &Path) -> std::io::Result<()> {
+fn age(folder: &Path) -> io::Result<()> {
     let mut files = Vec::new();
     // cargo never compares an object file
-    walk(folder, &|n| !n.ends_with(".o"), &mut files)?;
+    walk(
+        folder,
+        &folder.join("tmp"),
+        &|n| !n.ends_with(".o"),
+        &mut files,
+    )?;
     let date = SystemTime::UNIX_EPOCH + Duration::from_nanos(AGED.unsigned_abs());
     files
         .iter()
         .try_for_each(|f| File::open(f)?.set_modified(date))
 }
 
+/// Refuses a folder that Verify did not make: a link, or something not empty that cargo did not mark.
+fn ours(folder: &Path) -> io::Result<()> {
+    let other = || {
+        io::Error::other(format!(
+            "{} is not a build folder of Verify",
+            folder.display()
+        ))
+    };
+    match fs::symlink_metadata(folder) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+        Ok(m) if m.file_type().is_symlink() => Err(other()),
+        Ok(_)
+            if fs::read_dir(folder)?.next().is_none() || folder.join("CACHEDIR.TAG").is_file() =>
+        {
+            Ok(())
+        }
+        Ok(_) => Err(other()),
+    }
+}
+
 /// The first folder no other run holds, and its lock: a run never waits for another, nor for the one whose test started it.
-fn free(target: &Path) -> std::io::Result<(PathBuf, File)> {
+fn free(target: &Path) -> io::Result<(PathBuf, File)> {
     let mut n = 1;
     loop {
         let folder = match n {
             1 => target.join("law-verify"),
             n => target.join(format!("law-verify-{n}")),
         };
-        let lock = File::create(folder.with_extension("lock"))?;
+        let lock = File::options()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(folder.with_extension("lock"))?;
         match lock.try_lock() {
-            Ok(()) => return Ok((folder, lock)),
+            Ok(()) => return ours(&folder).map(|()| (folder, lock)),
             Err(TryLockError::WouldBlock) => n += 1,
             Err(TryLockError::Error(e)) => return Err(e),
         }
     }
 }
 
+/// The folder of the workspace: cargo writes the paths of dep-info from there.
+fn workspace(root: &Path) -> PathBuf {
+    let mut cmd = Command::new("cargo");
+    cmd.args(["locate-project", "--workspace", "--message-format", "plain"]);
+    let found = cmd
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success());
+    let text = found.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    text.and_then(|t| Path::new(&t).parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| root.to_path_buf())
+}
+
 /// The build folder, held by one `law.verify` at a time, ready for its cargo.
 pub(super) struct Build {
     root: PathBuf,
     target: PathBuf,
+    workspace: PathBuf,
     folder: PathBuf,
-    start: i64,
     files: BTreeMap<String, State>,
-    folders: BTreeMap<PathBuf, (i64, u64)>,
-    _held: File,
+    /// When the build began.
+    start: i64,
+    held: File,
 }
 
 impl Build {
     /// Takes a folder under `target`, then ages or removes what may not match the files of `root`.
-    pub(super) fn open(root: &Path, target: &Path) -> Result<Build, ActionError> {
-        let failed = |e: std::io::Error| {
+    pub(super) fn open(
+        root: &Path,
+        target: &Path,
+        crates: &[(String, String)],
+    ) -> Result<Build, ActionError> {
+        let failed = |e: io::Error| {
             ActionError::refusal(
                 "law_unwritable",
                 format!(
@@ -326,46 +250,64 @@ impl Build {
                 ),
             )
         };
+        let missing_ok = |r: io::Result<()>| match r {
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
         let root = root.canonicalize().map_err(failed)?;
         fs::create_dir_all(target).map_err(failed)?;
         let target = target.canonicalize().map_err(failed)?;
         let (folder, held) = free(&target).map_err(failed)?;
         let mut build = Build {
-            folder,
-            start: now(),
+            workspace: workspace(&root),
             files: BTreeMap::new(),
-            folders: BTreeMap::new(),
-            _held: held,
+            start: 0,
+            folder,
+            held,
             root,
             target,
         };
-        let record = read_record(&build.record());
+        let record =
+            read_record(&build.record()).filter(|r| r.root == build.root.to_string_lossy());
         // a run that does not reach `close` leaves none
-        match fs::remove_file(build.record()) {
-            Err(e) if e.kind() != ErrorKind::NotFound => return Err(failed(e)),
-            _ => {}
-        }
-        let built = built(&build.root, &build.folder).map_err(failed)?;
+        missing_ok(fs::remove_file(build.record())).map_err(failed)?;
+        let built = build.built().map_err(failed)?;
         let names = build.names()?;
-        let watched = Watched::of(&build.root, &names, &built.inputs);
+        let manifests = crates.iter().filter_map(|(_, d)| {
+            fs::read_to_string(build.root.join(format!("{d}Cargo.toml"))).ok()
+        });
+        // a build script or a procedural macro of ours can read any file without saying so
+        let any = names
+            .iter()
+            .map(Path::new)
+            .chain(built.inputs.iter().map(PathBuf::as_path))
+            .any(|p| p.file_name().is_some_and(|f| f == "build.rs"))
+            || manifests.into_iter().any(|t| {
+                t.lines().map(str::trim).any(|l| {
+                    l.contains("proc-macro")
+                        || l.contains("proc_macro")
+                        || l.strip_prefix("build")
+                            .is_some_and(|r| r.trim_start().starts_with('='))
+                })
+            });
         build.files = names
             .iter()
-            .filter(|n| watched.has(n))
-            .chain(&built.inputs)
-            .filter_map(|n| Some((n.clone(), state(&build.root.join(n))?)))
+            .filter(|n| any || crates.iter().any(|(_, d)| n.starts_with(d.as_str())))
+            .map(|n| build.root.join(n))
+            .chain(built.inputs.iter().cloned())
+            .filter_map(|p| Some((p.to_string_lossy().into_owned(), state(&p)?)))
             .collect();
-        build.folders = folders(&build.root, build.files.keys());
-        let mut doubt = doubt(&build.root, record.as_ref(), &built, &watched, &build.files);
-        if doubt == Doubt::Age
+        let mut found = doubt(
+            record.as_ref().filter(|r| r.stamp == built.stamp),
+            &build.files,
+        );
+        if found == Doubt::Age
             && (build.files.values().any(|s| s.mtime <= AGED) || age(&build.folder).is_err())
         {
-            doubt = Doubt::Remove;
+            found = Doubt::Remove;
         }
-        if doubt == Doubt::Remove {
-            match fs::remove_dir_all(&build.folder) {
-                Err(e) if e.kind() != ErrorKind::NotFound => return Err(failed(e)),
-                _ => {}
-            }
+        if found == Doubt::Remove {
+            missing_ok(fs::remove_dir_all(&build.folder)).map_err(failed)?;
         }
         build.start = now();
         Ok(build)
@@ -373,6 +315,52 @@ impl Build {
 
     fn record(&self) -> PathBuf {
         self.folder.with_extension("json")
+    }
+
+    /// The dep-info files of the folder: the files the compiler read, and when it last ran.
+    fn built(&self) -> io::Result<Built> {
+        let home = std::env::var_os("CARGO_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::home_dir().map(|h| h.join(".cargo")));
+        // immutable for cargo too
+        let skipped: Vec<PathBuf> = home
+            .iter()
+            .flat_map(|h| [h.join("registry"), h.join("git")])
+            .map(|p| p.canonicalize().unwrap_or(p))
+            .chain([self.folder.clone()])
+            .collect();
+        let mut files = Vec::new();
+        walk(
+            &self.folder,
+            &self.folder.join("tmp"),
+            &|n| n.ends_with(".d"),
+            &mut files,
+        )?;
+        files.sort();
+        let (mut inputs, mut dates) = (BTreeSet::new(), String::new());
+        for f in files {
+            let m = fs::metadata(&f)?;
+            dates.push_str(&format!(
+                "{} {}\n",
+                f.display(),
+                nanos(m.mtime(), m.mtime_nsec())
+            ));
+            // rustc gives each source a line of its own, `<path>:`
+            for line in String::from_utf8_lossy(&fs::read(&f)?).lines() {
+                let Some(name) = line.strip_suffix(':').filter(|l| !l.starts_with('#')) else {
+                    continue;
+                };
+                let joined = self.workspace.join(name.replace("\\ ", " "));
+                let full = joined.canonicalize().unwrap_or_else(|_| joined.clone());
+                if !skipped.iter().any(|s| full.starts_with(s)) {
+                    inputs.insert(joined);
+                }
+            }
+        }
+        Ok(Built {
+            inputs,
+            stamp: sha256_hex(dates.as_bytes()),
+        })
     }
 
     /// The files git lists, without those of a build folder it does not ignore.
@@ -387,7 +375,8 @@ impl Build {
     }
 
     /// Sends the build of `cmd` to the folder, whatever the config says; a cargo run by a test keeps the target of the caller.
-    pub(super) fn aim(&self, cmd: &mut std::process::Command) {
+    /// The cargo inherits the lock as its stdin: a Verify that dies does not free the folder while it builds.
+    pub(super) fn aim(&self, cmd: &mut Command) -> io::Result<()> {
         cmd.arg("--target-dir")
             .arg(&self.folder)
             .arg("--config")
@@ -395,50 +384,55 @@ impl Build {
                 "build.build-dir={}",
                 json!(self.folder.to_string_lossy())
             ))
-            .env("CARGO_TARGET_DIR", &self.target);
+            .env("CARGO_TARGET_DIR", &self.target)
+            .stdin(Stdio::from(self.held.try_clone()?));
+        Ok(())
     }
 
-    /// Keeps what was built from what; refuses when a file the compiler read moved since `open`.
+    /// Keeps what was built from what; refuses when a file watched at `open` moved since, or cannot be checked.
     pub(super) fn close(self) -> Result<(), ActionError> {
-        let end = now();
-        // without a record the next run builds again
-        let Ok(built) = built(&self.root, &self.folder) else {
-            return Ok(());
-        };
-        let mut files = self.files.clone();
-        let mut moved = None;
-        for name in &built.inputs {
-            let (was, is) = (self.files.get(name), state(&self.root.join(name)));
-            let still = match (was, &is) {
-                (None, Some(s)) => s.ctime < self.start,
-                (was, is) => was == is.as_ref(),
+        let moved = |m: String| ActionError::refusal("revision_moved", m);
+        let built = self.built().map_err(|e| {
+            moved(format!(
+                "the build folder cannot be checked ({e}); run law.verify again"
+            ))
+        })?;
+        // a file the compiler read that was not watched at `open` is kept only if it did not move since
+        let unwatched = built
+            .inputs
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned());
+        let mut files = serde_json::Map::new();
+        for name in self
+            .files
+            .keys()
+            .cloned()
+            .chain(unwatched.filter(|n| !self.files.contains_key(n)))
+        {
+            let is = state(Path::new(&name));
+            let held = match self.files.get(&name) {
+                Some(was) => is.as_ref() == Some(was),
+                None => is.as_ref().is_some_and(|s| s.ctime < self.start),
             };
-            match is {
-                Some(s) if still => drop(files.insert(name.clone(), s)),
-                _ => drop(files.remove(name)),
+            if !held {
+                return Err(moved(format!(
+                    "{name} changed while the tests ran; run law.verify again"
+                )));
             }
-            if !still {
-                moved.get_or_insert(name.clone());
+            if let Some(State {
+                path,
+                hash: Some(hash),
+                mtime,
+                ..
+            }) = is
+            {
+                files.insert(name, json!([path, hash, mtime]));
             }
         }
-        for (dir, is) in folders(&self.root, built.inputs.iter()) {
-            if self.folders.get(&dir).is_some_and(|was| *was != is) {
-                files.clear();
-                moved.get_or_insert(dir.display().to_string());
-            }
-        }
-        let files: serde_json::Map<String, Value> = files
-            .into_iter()
-            .filter_map(|(n, s)| Some((n, json!([s.hash?, s.mtime]))))
-            .collect();
-        let record = json!({"format": FORMAT, "end": end, "stamp": built.stamp, "files": files});
+        let root = self.root.to_string_lossy();
+        let record = json!({"format": FORMAT, "root": root, "stamp": built.stamp, "files": files});
+        // without a record the next run builds again
         let _ = fs::write(self.record(), record.to_string());
-        match moved {
-            Some(name) => Err(ActionError::refusal(
-                "revision_moved",
-                format!("{name} changed while the tests ran; run law.verify again"),
-            )),
-            None => Ok(()),
-        }
+        Ok(())
     }
 }

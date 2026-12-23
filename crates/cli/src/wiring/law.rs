@@ -1088,7 +1088,7 @@ fn cargo_test(
         .env("LAW_HITS_DIR", hits)
         .stdout(writer.try_clone().map_err(|e| fail(e.to_string()))?)
         .stderr(writer);
-    build.aim(&mut cmd);
+    build.aim(&mut cmd).map_err(|e| fail(e.to_string()))?;
     if !features.is_empty() {
         cmd.args(["--features", &features.join(",")]);
     }
@@ -1333,7 +1333,7 @@ async fn verify<S: Store>(
             format!("cannot create {}", hits.display()),
         )
     })?;
-    let build = match Build::open(&root, &target) {
+    let build = match Build::open(&root, &target, &crate_list) {
         Ok(build) => build,
         Err(e) => {
             let _ = std::fs::remove_dir_all(&hits);
