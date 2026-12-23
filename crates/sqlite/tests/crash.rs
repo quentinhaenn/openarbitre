@@ -245,6 +245,8 @@ fn kill_during_first_opening_50_runs() {
         let ctx = format!("seed={seed} run={run}");
         assert_ne!(ready(store.device()).unwrap(), DeviceId([0; 16]), "{ctx}");
         assert_eq!(store.settings().journal_mode, "wal", "{ctx}");
+        // ST-243 step 0 R-3
+        assert!(store.at_place(), "{ctx}");
         let d = ready(store.device()).unwrap();
         drop(store);
         assert_eq!(ready(open(&path).device()).unwrap(), d, "{ctx}");
