@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anvil_core::ActionError;
 use anvil_sqlite::{BackupError, SqliteStore};
@@ -66,18 +67,58 @@ pub fn day_of(now: u64) -> Date {
         .date()
 }
 
+/// Whether `name` is an unfinished copy of `store`, or its journal.
+fn is_unfinished(store: &Path, name: &str) -> bool {
+    let file = store.file_name().unwrap_or_default().to_string_lossy();
+    name.strip_prefix(&format!("{file}."))
+        .and_then(|n| n.split_once(".bak."))
+        .is_some_and(|(day, end)| {
+            day.parse::<Date>().is_ok() && (end.ends_with(".tmp") || end.ends_with(".tmp-journal"))
+        })
+}
+
 /// Writes `backup_path(store, today)`: `backup_exists` (refusal) when the name is taken,
 /// `backup_failed` (tool error) when the copy fails.
 pub fn backup(store: &SqliteStore, today: Date) -> Result<PathBuf, ActionError> {
     let path = backup_path(store.path(), today);
-    store.backup_to(&path).map_err(|e| match e {
-        BackupError::Exists => ActionError::refusal(
+    let taken = || {
+        ActionError::refusal(
             "backup_exists",
             format!("{} already exists", path.display()),
-        ),
-        BackupError::Failed(m) => ActionError::tool_error("backup_failed", m),
-    })?;
-    Ok(path)
+        )
+    };
+    if path.exists() {
+        return Err(taken());
+    }
+    let failed = |m: String| ActionError::tool_error("backup_failed", m);
+    // copied aside, named `.bak` only once whole (`st-246` da D-1)
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("bak.{}-{seq}.tmp", std::process::id()));
+    let made = store
+        .backup_to(&tmp)
+        .map_err(|e| match e {
+            BackupError::Exists => failed(format!("{} already exists", tmp.display())),
+            // the final name, so that one cause reads the same at each try
+            BackupError::Failed(m) => failed(m.replace(
+                tmp.to_string_lossy().as_ref(),
+                path.to_string_lossy().as_ref(),
+            )),
+        })
+        .and_then(|()| {
+            std::fs::File::open(&tmp)
+                .and_then(|f| f.sync_all())
+                .map_err(|e| failed(e.to_string()))?;
+            // a link, unlike a rename, never replaces an existing file
+            std::fs::hard_link(&tmp, &path).map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => taken(),
+                _ => failed(e.to_string()),
+            })
+        });
+    for left in [tmp.clone(), tmp.with_extension("tmp-journal")] {
+        let _ = std::fs::remove_file(left);
+    }
+    made.map(|()| path)
 }
 
 /// Backup names in the store's directory.
@@ -91,7 +132,8 @@ fn names_beside(store: &Path) -> Result<Vec<String>, ActionError> {
         .map_err(failed)
 }
 
-/// What `serve` runs at start: a copy when `due`, then the `expired` ones deleted. `Ok(None)`
+/// What `serve` runs at start and at each wake-up: a copy when `due`, then the `expired` ones
+/// deleted. `Ok(None)`
 /// when none was due or the name was taken (silent); other failures are the caller's to print.
 pub fn at_start(store: &SqliteStore, now: u64) -> Result<Option<PathBuf>, ActionError> {
     // none from a copy (`.ctdd/stories/ST-243/step-0.md` R-2)
@@ -104,12 +146,18 @@ pub fn at_start(store: &SqliteStore, now: u64) -> Result<Option<PathBuf>, Action
     if !due(newest, today) {
         return Ok(None);
     }
+    let dir = path.parent().unwrap_or(Path::new("."));
+    // ponytail: also drops a manual backup running right now, which then fails; lock if it matters
+    for name in names_beside(path)? {
+        if is_unfinished(path, &name) {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
+    }
     let made = match backup(store, today) {
         Ok(p) => Some(p),
         Err(e) if e.id() == "backup_exists" => None,
         Err(e) => return Err(e),
     };
-    let dir = path.parent().unwrap_or(Path::new("."));
     for name in expired(path, &names_beside(path)?) {
         std::fs::remove_file(dir.join(&name))
             .map_err(|e| ActionError::tool_error("backup_failed", e.to_string()))?;

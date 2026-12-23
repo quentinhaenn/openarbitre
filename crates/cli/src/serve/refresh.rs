@@ -152,20 +152,26 @@ fn here(path: &std::path::Path) -> Option<SqliteStore> {
 }
 
 /// The daily backup of one wake-up (RG-246-1..3): the error text to log, `None` otherwise.
-#[cfg_attr(not(test), expect(dead_code))]
-fn backup_step(_st: &SqliteStore, _now: u64, _last: &mut Option<String>) -> Option<String> {
-    None
+fn backup_step(st: &SqliteStore, now: u64, last: &mut Option<String>) -> Option<String> {
+    let r = crate::backup::at_start(st, now);
+    to_log(last, r.err().map(|e| e.message().to_string()))
 }
 
 fn wake(
     path: &std::path::Path,
     modules: &Modules,
     start: Instant,
-    _last_backup: &mut Option<String>,
+    last_backup: &mut Option<String>,
 ) {
     let Some(st) = here(path) else {
         return;
     };
+    // before the modules are read: the backup depends on none (RG-246-4)
+    let now = anvil_core::Clock::now(&crate::clock::SystemClock);
+    let said = catch_unwind(AssertUnwindSafe(|| backup_step(&st, now, last_backup)));
+    if let Some(m) = said.unwrap_or_else(|_| Some("panicked".into())) {
+        eprintln!("backup: {m}");
+    }
     let Ok(enabled) = foundation::enabled(&st, modules) else {
         return;
     };
