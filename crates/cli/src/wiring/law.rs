@@ -1021,8 +1021,8 @@ pub(super) fn plan_findings(
     .collect()
 }
 
-/// `(check id, status)` of each test line of a plain `cargo test` output of crate `krate` (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::tests::b::a`).
-fn test_lines<'a>(krate: &str, output: &'a str) -> Vec<(String, &'a str)> {
+/// Each line of a `cargo test` output under a test program, after the id prefix of that program.
+fn program_lines(output: &str) -> Vec<(String, &str)> {
     let mut prefix: Option<String> = None;
     let mut out = Vec::new();
     for line in output.lines() {
@@ -1040,14 +1040,43 @@ fn test_lines<'a>(krate: &str, output: &'a str) -> Vec<(String, &'a str)> {
             };
         } else if t.starts_with("Doc-tests") {
             prefix = None;
-        } else if let (Some(p), Some(r)) = (&prefix, t.strip_prefix("test "))
-            && let Some((name, status)) = r.rsplit_once(" ... ")
-        {
-            let name = name.strip_suffix(" - should panic").unwrap_or(name);
-            out.push((format!("rust:{krate}::{p}{name}"), status));
+        } else if let Some(p) = &prefix {
+            out.push((p.clone(), t));
         }
     }
     out
+}
+
+/// `(check id, status)` of each test line of a plain `cargo test` output of crate `krate` (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::tests::b::a`).
+fn test_lines<'a>(krate: &str, output: &'a str) -> Vec<(String, &'a str)> {
+    program_lines(output)
+        .into_iter()
+        .filter_map(|(p, t)| {
+            let (name, status) = t.strip_prefix("test ")?.rsplit_once(" ... ")?;
+            let name = name.strip_suffix(" - should panic").unwrap_or(name);
+            Some((format!("rust:{krate}::{p}{name}"), status))
+        })
+        .collect()
+}
+
+/// The names to give `--exact` among the tests a `--list` output of `krate` names: the `checks`, and every test whose last segment is in `namesakes`.
+fn selected<'a>(
+    krate: &str,
+    list: &'a str,
+    checks: &[String],
+    namesakes: &BTreeSet<&str>,
+) -> BTreeSet<&'a str> {
+    program_lines(list)
+        .into_iter()
+        .filter_map(|(p, t)| Some((p, t.strip_suffix(": test")?)))
+        // a name must not be read as a harness option
+        .filter(|(_, name)| !name.starts_with('-'))
+        .filter(|(p, name)| {
+            let id = format!("rust:{krate}::{p}{name}");
+            namesakes.contains(last(&id)) || checks.contains(&id)
+        })
+        .map(|(_, name)| name)
+        .collect()
 }
 
 /// The tests that ran.
@@ -1090,32 +1119,38 @@ fn verdict_line(v: &Verdict) -> String {
         .to_string()
 }
 
-/// Runs `cargo test` of `krate` with the hits going to `hits`; the merged output of both streams.
+/// Runs `cargo test` of `krate`, `harness` after `--`, the hits going to `hits`: the command, its success, the merged output of both streams.
 fn cargo_test(
     root: &Path,
     krate: &str,
     features: &[String],
+    harness: &[&str],
     build: &Build,
     hits: &Path,
-) -> Result<String, ActionError> {
+) -> Result<(String, bool, String), ActionError> {
     let fail = |m: String| refusal("law_test_run_failed", m);
     let (mut reader, writer) = std::io::pipe().map_err(|e| fail(e.to_string()))?;
+    let joined = features.join(",");
+    let mut args = vec!["test", "-p", krate, "--no-fail-fast", "--color", "never"];
+    if !features.is_empty() {
+        args.extend(["--features", &joined]);
+    }
     let mut cmd = std::process::Command::new("cargo");
-    cmd.args(["test", "-p", krate, "--no-fail-fast", "--color", "never"])
+    cmd.args(&args)
         .current_dir(root)
         .env("LAW_HITS_DIR", hits)
         .stdout(writer.try_clone().map_err(|e| fail(e.to_string()))?)
         .stderr(writer);
     build.aim(&mut cmd).map_err(|e| fail(e.to_string()))?;
-    if !features.is_empty() {
-        cmd.args(["--features", &features.join(",")]);
-    }
+    // ponytail: one argv; past ARG_MAX (1 MiB) the spawn fails, the list is never cut.
+    cmd.arg("--").args(harness);
     let mut child = cmd.spawn().map_err(|e| fail(format!("cargo: {e}")))?;
     drop(cmd);
     let mut text = String::new();
     let _ = std::io::Read::read_to_string(&mut reader, &mut text);
-    let _ = child.wait();
-    Ok(text)
+    let ok = child.wait().is_ok_and(|s| s.success());
+    let said = format!("cargo {} -- {}", args.join(" "), harness.join(" "));
+    Ok((said, ok, text))
 }
 
 /// Drifted rule ids per domain, then `explored` per domain.
@@ -1358,9 +1393,19 @@ async fn verify<S: Store>(
             return Err(e);
         }
     };
+    let checks: Vec<String> = specs
+        .iter()
+        .flat_map(|s| s.rules.iter().flat_map(|r| r.checks.clone()))
+        .collect();
+    let mounts = mounts(&root, &names);
+    let mounted = |check: &str| {
+        let file = index.files.get(check)?;
+        mounted_name(check, file, mounts.get(file)?.as_deref()?)
+    };
     let mut found = Vec::new();
     let mut skipped = Vec::new();
     let mut commands = Vec::new();
+    let mut failed = None;
     for krate in &crates {
         let features = crate_list
             .iter()
@@ -1368,30 +1413,32 @@ async fn verify<S: Store>(
             .and_then(|(_, d)| repo::read_file(&root, &format!("{d}Cargo.toml")).ok())
             .map(|t| law_features(&t))
             .unwrap_or_default();
-        let text = cargo_test(&root, krate, &features, &build, &hits)?;
-        let o = outcomes(krate, &text);
-        skipped.extend(ignored(krate, &text));
-        if o.is_empty() {
-            let tail: Vec<&str> = text.lines().rev().take(20).collect();
-            let _ = std::fs::remove_dir_all(&hits);
-            build.close()?;
-            return Err(refusal(
-                "law_test_run_failed",
-                format!(
-                    "cargo test -p {krate} ran no test:\n{}",
-                    tail.into_iter().rev().collect::<Vec<_>>().join("\n")
-                ),
-            ));
+        let run = |harness: &[&str]| cargo_test(&root, krate, &features, harness, &build, &hits);
+        let (said, ok, list) = run(&["--list"])?;
+        commands.push(said);
+        if !ok {
+            failed = Some((krate, list));
+            break;
         }
-        let with = if features.is_empty() {
-            String::new()
-        } else {
-            format!(" --features {}", features.join(","))
-        };
-        commands.push(format!(
-            "cargo test -p {krate} --no-fail-fast --color never{with}"
-        ));
-        found.extend(o);
+        // align reads "ran" and "ignored" apart: every namesake of a mounted check runs
+        let namesakes: BTreeSet<&str> = checks
+            .iter()
+            .filter(|c| c.starts_with(&format!("rust:{krate}::")) && mounted(c).is_some())
+            .map(|c| last(c))
+            .collect();
+        let tests = selected(krate, &list, &checks, &namesakes);
+        if tests.is_empty() {
+            continue;
+        }
+        let harness: Vec<&str> = std::iter::once("--exact").chain(tests).collect();
+        let (said, _, text) = run(&harness)?;
+        if !text.lines().any(|l| l.trim_start().starts_with("Running ")) {
+            failed = Some((krate, text));
+            break;
+        }
+        commands.push(said);
+        skipped.extend(ignored(krate, &text));
+        found.extend(outcomes(krate, &text));
     }
     let mut hit_text = String::new();
     if let Ok(rd) = std::fs::read_dir(&hits) {
@@ -1403,6 +1450,16 @@ async fn verify<S: Store>(
     }
     let _ = std::fs::remove_dir_all(&hits);
     build.close()?;
+    if let Some((krate, text)) = failed {
+        let tail: Vec<&str> = text.lines().rev().take(20).collect();
+        return Err(refusal(
+            "law_test_run_failed",
+            format!(
+                "cargo test -p {krate} ran no test:\n{}",
+                tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+            ),
+        ));
+    }
     if revisions(&root, &names, &specs) != before {
         return Err(refusal(
             "revision_moved",
@@ -1410,15 +1467,6 @@ async fn verify<S: Store>(
         ));
     }
     drop(one);
-    let checks: Vec<String> = specs
-        .iter()
-        .flat_map(|s| s.rules.iter().flat_map(|r| r.checks.clone()))
-        .collect();
-    let mounts = mounts(&root, &names);
-    let mounted = |check: &str| {
-        let file = index.files.get(check)?;
-        mounted_name(check, file, mounts.get(file)?.as_deref()?)
-    };
     let same_name = |name: &str| index.functions(name);
     let found = align(found, &skipped, &checks, &same_name, &mounted);
     let (recs, diags) = records(&hit_text);
