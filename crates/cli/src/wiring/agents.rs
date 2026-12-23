@@ -44,6 +44,8 @@ mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
 pub(crate) use exec::store_path;
+#[path = "agents_delivery.rs"]
+mod delivery;
 #[path = "agents_docs.rs"]
 mod docs;
 #[path = "agents_exec_ticket.rs"]
@@ -105,6 +107,9 @@ pub struct Agents<R> {
     docker: Box<dyn Docker>,
     /// The data directory when it is not the store's (tests); else derived from the store path.
     data: Option<std::path::PathBuf>,
+    /// Stub (ST-244): the reader of Review, not read yet.
+    #[allow(dead_code)]
+    reviews: Option<Box<dyn crate::modules::review_port::Reviews>>,
     /// Test seam (ST-208 T-5, T-6): called with a label at the two points where a competing
     /// event may land, so a test orders it without threads.
     #[cfg(test)]
@@ -124,6 +129,7 @@ impl<R> Agents<R> {
             forge: Box::new(forge),
             docker: Box::new(CliDocker::new()),
             data: None,
+            reviews: None,
             #[cfg(test)]
             seam: std::cell::RefCell::new(None),
             #[cfg(test)]
@@ -182,6 +188,16 @@ impl<R> Agents<R> {
     #[cfg(test)]
     pub(crate) fn with_data(mut self, data: std::path::PathBuf) -> Self {
         self.data = Some(data);
+        self
+    }
+
+    /// What Review holds, played by a test (ST-244).
+    #[cfg(test)]
+    pub(crate) fn with_reviews(
+        mut self,
+        reviews: Box<dyn crate::modules::review_port::Reviews>,
+    ) -> Self {
+        self.reviews = Some(reviews);
         self
     }
 
@@ -1039,6 +1055,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(subs::descriptors())
         .chain(result::descriptors())
         .chain(card::descriptors())
+        .chain(delivery::descriptors())
         .chain(reconcile::descriptors())
         .collect()
     }
@@ -1112,6 +1129,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 n if result::NAMES.contains(&n) => self.result_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 n if card::NAMES.contains(&n) => self.card_call(n, &input, ctx).await,
+                delivery::ANSWER => delivery::unserved(),
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,

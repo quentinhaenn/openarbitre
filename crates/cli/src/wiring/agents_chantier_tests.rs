@@ -1371,7 +1371,7 @@ impl Fx {
 
     /// Work item `st-9` of a real repository (base zones `zones`), its sheet submitted by `s-1`
     /// from a clean copy at commit `c0ffee`; the pilot has yet to answer.
-    fn sheeted(&self, zones: &str) {
+    pub(crate) fn sheeted(&self, zones: &str) {
         self.sheet_repo(zones);
         let step = self.get("st-9");
         let step = step.submit_with("planner", "s-1", COMMIT, &[], 5).unwrap();
@@ -1893,10 +1893,10 @@ fn back_takes_a_note_kept_on_the_reopened_entry() {
 
 // ---- ST-76 PR 3: the machine launches the next phase; prechecks at submit ----
 
-const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
+pub(crate) const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
 
 impl Fx {
-    fn root(&self) -> String {
+    pub(crate) fn root(&self) -> String {
         let r = self.dir.join("repo").to_string_lossy().into_owned();
         self.seen.borrow_mut().insert(r.clone());
         r
@@ -1914,7 +1914,7 @@ impl Fx {
     }
 
     /// `st-9` validated on its sheet by the pilot (`cycle` light or full, size S).
-    fn validated(&self, zones: &str, cycle: &str) -> Value {
+    pub(crate) fn validated(&self, zones: &str, cycle: &str) -> Value {
         self.sheeted(zones);
         let d = [("sheet_digest", DIGEST), ("cycle", cycle), ("size", "S")];
         self.validate_sheet(&d).unwrap()
@@ -3584,7 +3584,7 @@ impl Fx {
         skeleton_base
     }
 
-    fn packed_full(&self) -> String {
+    pub(crate) fn packed_full(&self) -> String {
         self.packed(
             PACK_SHEET,
             &[
@@ -3639,7 +3639,7 @@ impl Fx {
         block_on(run).expect("ready")
     }
 
-    fn sent_prompt(&self) -> Option<String> {
+    pub(crate) fn sent_prompt(&self) -> Option<String> {
         self.sim.launched().pop().expect("a launch").prompt
     }
 }

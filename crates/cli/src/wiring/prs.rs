@@ -197,6 +197,9 @@ fn merge_input() -> Vec<Property> {
             false,
             s(),
         ),
+        // stub (ST-223 RG-22): not compared yet
+        prop("report", "Id of the report seen.", false, s()),
+        prop("review_version", "Review version seen.", false, int()),
     ]
     .into_iter()
     .chain(decision())

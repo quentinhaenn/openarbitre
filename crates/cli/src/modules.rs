@@ -31,6 +31,9 @@ mod law;
 mod diff;
 pub(crate) use diff::with_forge;
 
+#[path = "wiring/review_port.rs"]
+pub(crate) mod review_port;
+
 #[path = "wiring/repo.rs"]
 pub(crate) mod repo;
 

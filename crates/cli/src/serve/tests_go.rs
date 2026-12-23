@@ -165,6 +165,8 @@ struct Fx {
     key: SigningKey,
     /// The secret last returned by `presence/open` (what the page keeps in memory).
     secret: std::sync::Mutex<Option<String>>,
+    /// What runs the actions: the spy, or the real dispatch (`pilot_page`).
+    call: super::routes::CallFn,
 }
 
 fn dir(tag: &str) -> std::path::PathBuf {
@@ -197,6 +199,11 @@ fn fx(tag: &str) -> Fx {
         .unwrap();
     }
     drop(store);
+    serving(path, d)
+}
+
+/// The presence server on the store at `path`, its web directory under `d`.
+fn serving(path: std::path::PathBuf, d: std::path::PathBuf) -> Fx {
     let clock = Arc::new(AtomicU64::new(NOW));
     let lock = Arc::new(AtomicU8::new(UNLOCKED));
     let lock_reads = Arc::new(AtomicUsize::new(0));
@@ -241,7 +248,25 @@ fn fx(tag: &str) -> Fx {
         bound,
         key: SigningKey::from_slice(&[7u8; 32]).unwrap(),
         secret: Default::default(),
+        call: spy,
     }
+}
+
+/// ST-223: one `POST /api/pilot/<action>` from the pilot's page, presence open, on the store at
+/// `path`, the action really run.
+pub(crate) fn pilot_page(path: &std::path::Path, action: &str, input: &str) -> serde_json::Value {
+    let d = path.parent().expect("a store in a directory").to_path_buf();
+    let mut f = serving(path.to_path_buf(), d);
+    f.call = crate::call::call_as;
+    // a store that already holds the key of an earlier call only opens the window
+    f.enrol();
+    assert_eq!(f.open().json["ok"], true);
+    post(
+        &f,
+        &format!("pilot/{action}"),
+        &format!(r#"{{"input":{input}}}"#),
+    )
+    .json
 }
 
 struct Resp {
@@ -275,7 +300,8 @@ fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req
         content_length: None,
     };
     extra(&mut req);
-    let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, spy) else {
+    let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, fx.call)
+    else {
         panic!("parked")
     };
     let json: serde_json::Value =

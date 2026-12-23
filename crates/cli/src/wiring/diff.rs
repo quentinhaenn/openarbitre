@@ -656,3 +656,11 @@ mod interpret_tests;
 #[cfg(test)]
 #[path = "diff_verdict_tests.rs"]
 mod verdict_tests;
+
+#[cfg(test)]
+#[path = "diff_merge_tests.rs"]
+mod merge_tests;
+
+#[cfg(test)]
+#[path = "diff_port_tests.rs"]
+mod port_tests;
