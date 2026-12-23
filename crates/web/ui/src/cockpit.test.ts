@@ -94,7 +94,7 @@ test('each question without an addressee is one entry, two on one pull request i
 
 test('it names the pull request, says no agent will answer and links to it in Review', () => {
   const [e] = unroutedEntries(lost) ?? []
-  assert.equal(e?.need.question, 'No work item holds acme/app#7: no agent will answer.')
+  assert.equal(e?.need.question, 'No single work item holds acme/app#7: no agent will answer.')
   assert.deepEqual(e?.link, { label: 'Open the question in Review', href: '#/review?sel=pr%3Aacme%2Fapp%237' })
 })
 
