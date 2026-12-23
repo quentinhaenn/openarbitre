@@ -194,6 +194,7 @@ fn case01_violation() {
     // ST-118 (add-only keys, 02_specs.md paragraph 1): `decisions` and `impact` join the summary.
     let want = json!({"verdict": "fail", "head": b, "base": a, "written": true, "zones": ["Full"], "zones_lowered": [],
         "rules": [rule("core-alone", "ok", 0), rule("core-no-std", "violated", 1)], "base_refused": false,
+        "analysis": format!("1+extractor-{}", anvil_codegraph::EXTRACTOR_VERSION),
         "decisions": [], "impact": {"tests": [], "untouched_callers": []}});
     assert_eq!(d, want);
 }
@@ -348,6 +349,7 @@ fn case12_13_stored_by_head_offline() {
     let b = commit(&r.dir);
     let mut stored = summarized(&r, &[]);
     stored.as_object_mut().unwrap().remove("written");
+    stored["freshness"] = json!("unknown"); // no clone to read the merge base in (ST-225)
     let read = r.summary("o/r#1", &b);
     assert_eq!(
         r.ok(&read),

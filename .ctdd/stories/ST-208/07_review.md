@@ -122,3 +122,61 @@ For PR 2b: the same empty-value refusal where `Submission.change` is written; `r
 Eleven breakages caught by `crates/agents/tests/change.rs`: binary `index` line dropped, unreadable read as unchanged, anchor counts ignored, anchor path ignored, `rebound` entry ignored, non-UTF-8 path accepted, check refusals dropped, `end_with` inverted, rebind on another head, rebind of an unchanged patch, anchor end off by one. A twelfth had no effect because the code was dead; that code was deleted.
 
 After the review fixes, seven more, all caught: an unaccepted submission counts, a phase dropped from the cycle counts, a PR without a locator unchecked, `rebind` storing an empty merge base or an empty hash, an invalid range kept, a range end rounded.
+
+# Phase 8 review of PR 2b (the fixed merge call and its card), 2026-12-22
+
+Independent Opus reviewer (skill `reviewer`, then `ponytail-review`), by reading only, on `6802e23a`. **Verdict: approve with changes.** It found no path that merges another pull request or another head, and none that gives a merge to a shell. The fixes below were written after it and were not reviewed again by it; the story session read their whole diff.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| I-1 | high, read not tried | `gh pr merge` itself refuses "blocked" and "behind" without `--admin` (cli/cli, `merge.go`, `blockedReason`); the raw REST call skips that program, so an account allowed to bypass the rules could merge a pull request its branch holds back, against the signed "no `--admin`" | fixed: `anvil_prs::held_back` at the go and at the run, the reading of `prs.merge` without its checks rows. Two contract rows, signed 2026-12-22. On this repository `enforce_admins` closes the bypass (told by the orchestrator session) |
+| I-2 | medium | after `pr_head_moved` the card kept the old head, and the refusal blamed the agent | fixed: the refresh is offered before every merge go; neutral words with the server's message |
+| I-3 | medium | no alert followed a merge into another branch when no work item is tied | fixed: the pull request is read once after every call; an alert names both branches |
+| M-1 | low | a failed call and an open pull request give `failure`, though GitHub may finish later | kept, written as a known limit: a new run is bound to the same head |
+| M-2 | low | an object deposited with a version cannot be authorized once the pull request moves | kept, known limit: deposit again |
+| M-3 | low | the locked text gave no way out for a closed pull request | fixed |
+| M-4 | low | the head of the last refresh was shown on finished gestures | fixed: only while the go is still to give |
+| M-5 | low | locators compared with their case | fixed |
+| M-6 | low | `GH_HOST` and `GITHUB_ENTERPRISE_TOKEN` reached `gh`, and the call ran in the copy an agent writes | fixed in both callers of `gh`; the call runs in `/` |
+| M-7 | low | a critical target was matched on the words of the command, which a merge no longer has | kept, known limit: the declared `target` still counts |
+| M-8 | low | `MergeCall` derived `Debug` with a token inside | fixed |
+| P | ponytail | `grant` took an array it rebuilt; `token_of` returned an option every caller turned into the same error | fixed |
+| P | ponytail | `cycle_gate` returns a head nobody reads | left |
+
+The card shows what `blocker` said at the last refresh, checks included, with its age: with checks missing it says so and does not also say "behind". It is information; the refusal reads GitHub again.
+
+## Second look, on the fixes (`34dd1794`)
+
+Another independent Opus reviewer, by reading only, together with the `prs.merge` change. **Verdict: approve with changes.** Its other findings are recorded with `prs.merge`.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| F3 | medium | a pull request merged or closed since the go read "not computed yet, try again" | fixed: `pr_not_open` first, same id and words as `prs.merge` |
+| F4 | medium | the call succeeds but the pull request cannot be read back: no alert | fixed: the alert says the branch could not be checked |
+| F5 | medium | the second read of a run saw the target branch and ignored it | fixed: another branch there is `patch_unreadable`, nothing starts; the next run says where it went |
+| F6 | minor | "a review is probably missing" when a required check fails | fixed |
+| F8 | minor | the contract claimed more variables removed than the code does | fixed: the contract names them, one list for both callers |
+| F9 | minor | the agent's request was matched to its pull request with the case | fixed |
+| P | ponytail | `match merging`, `Shown` rebuilt, reversed "unstable" test | done |
+
+## Third review: the fixed merge call and the merge of `main` (2026-12-23)
+
+Independent Opus reviewer, reading only, over `68ed8908`, `b8922a40` and the merge of `main` (`084c8155`, `1c682a9f`). No bypass of the go found.
+
+- **Fixed. A project with two repositories ended a validated merge `outside_cycle`.** The change is recorded from the submitting session's clone and was read back from the work item's repository. `change_root` now gives the five readers the same clone (close, manual `end`, merge go, `show`, rebind). The older test passed because it simulates the change; `the_validated_change_is_read_in_the_session_s_clone_not_the_work_item_s_repository` uses real git and fails with `Outside` when the helper returns the item's repository.
+- **Open, not in this PR. The new review page (`ReviewG3.tsx`) still follows a pull request moved to another branch:** `prs.merge` binds the old list only. The server still refuses a branch other than the one sent.
+- Two expectations of tests that had never run were wrong (`timed_out` for `timeout`; a draft go with no `h1` anywhere, while its fingerprint now holds the copy's head). No product code changed for them.
+- Wrong cases tried after the merge: each of the six refusals removed from `held_back` fails the rules test; the check removed at the go, or just before the run, fails three tests each.
+
+# Phase 8 review of `prs.merge` bound to its branch (M-a to M-c), 2026-12-22
+
+The same second reviewer, by reading only. **Verdict: approve with changes.** The answers were written after it and nobody else has read them.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| F1 | blocking | the gate's test sent no `base` | fixed; that test has not run yet |
+| F2 | major | after a retarget the box armed Merge, or an open confirmation or reason, for the new branch | fixed: another branch starts a new box, and the old list does not refresh on `pr_target_moved`. Wrong case tried: `render/review-live.mjs` fails without either half |
+| F7 | minor | a merge that lands elsewhere is silent without a tied work item | known limit in the contract |
+| F10 | minor | the refusal repeats the server's words | left |
+
+Since then (2026-12-23): the F1 test ran and passes, with the targeted tests of the handoff. The third review found the same branch move still followed on `ReviewG3.tsx` (`review-reading`'s file): open.

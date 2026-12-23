@@ -262,12 +262,14 @@ fn reconciler_end_needs_no_rev() {
     let f = world("bound-reconciler");
     merged_ready(&f, "c");
     let ctx = f.ctx(None);
+    f.merged_as_validated("c");
     let merged = Merged {
-        target: "acme/app#36",
+        target: "acme/app#7",
         head_ref: "an/c/s-1",
         fork: false,
     };
-    let closed = block_on(close_merged(&ctx, &f.dir, &merged)).expect("ready");
+    let forge = f.reader();
+    let closed = block_on(close_merged(&ctx, &f.dir, &merged, &forge)).expect("ready");
     assert_eq!(closed, Closed::Ended("c".into()));
     let last = f.get("c").history.last().unwrap().clone();
     assert_eq!(last.kind, "ended");
@@ -1098,7 +1100,8 @@ fn resume_idle_is_keyed_by_the_current_attempt_rg_208_13() {
 
 // ---- `rev` is required on every pilot write (pilot signature, point 1) ----
 
-const PILOT_WRITES: [&str; 6] = [
+const PILOT_WRITES: [&str; 7] = [
+    REBIND,
     DECIDE,
     REOPEN,
     AMEND,

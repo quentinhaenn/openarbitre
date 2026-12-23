@@ -204,6 +204,7 @@ pub(super) struct Push {
     pub(super) id: String,
     pub(super) session: String,
     pub(super) origin: String,
+    pub(super) kind: String,
     pub(super) state: String,
     pub(super) text: String,
     pub(super) attempts: u32,
@@ -226,6 +227,7 @@ pub(super) async fn pushes<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Pu
             id,
             session: t("session"),
             origin: t("origin"),
+            kind: t("kind"),
             state: t("state"),
             text: t("text"),
             attempts: t("attempts").parse().unwrap_or(0),
@@ -1012,6 +1014,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<bool, ActionError> {
+        // queued whatever the tool can do: the push waits
+        self.deliver_questions(ctx).await?;
         if !self.can_push() {
             return Ok(false);
         }

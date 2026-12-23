@@ -86,8 +86,9 @@ fn node_command(name: &str, node: &Node) -> Command {
 const POSITIONAL: [(&str, &str); 1] = [("plan.add", "title")];
 
 /// `(action, property)` whose value may start with `-`: it reaches the action, which refuses it (`invalid_rev`).
-const HYPHEN_VALUES: [(&str, &str); 3] = [
+const HYPHEN_VALUES: [(&str, &str); 4] = [
     ("repo.files", "rev"),
+    ("repo.files", "since"),
     ("repo.file", "rev"),
     ("diff.excerpt", "ref"),
 ];

@@ -1,5 +1,5 @@
 {
-  "feature": "ST-208 \u2014 S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
+  "feature": "ST-208 — S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A1), pilot decisions PD-1..PD-4 (2026-12-20)",
   "cycle": "full",
@@ -30,7 +30,7 @@
     "6_skeleton": {
       "status": "done",
       "file": ".ctdd/stories/ST-208/06_skeleton.md",
-      "note": "PR 1, then PR 2a (pure core, 38 red tests); PR 2b (wiring) after ST-197"
+      "note": "PR 1, PR 2a (pure core, 38 red tests), PR 2b (wiring, then the fixed merge call)"
     },
     "7_implementation": {
       "status": "pending",
@@ -38,7 +38,7 @@
     },
     "8_review": {
       "status": "pending",
-      "note": "PR 2a reviewed 2026-12-22 (approve with changes, fixed); PR 2b to come"
+      "note": "PR 2a reviewed 2026-12-22 (approve with changes, fixed); PR 2b reviewed 2026-12-22 (approve with changes, fixed; a second review read the fixes; no Rust test run yet on the result)"
     }
   },
   "plan": {
@@ -111,28 +111,32 @@
       "started": "2026-12-20T21:05:00Z"
     },
     "T-10": {
-      "status": "todo",
-      "note": "git_canon.rs: the CANON runner over B.1's shared CANON_ARGS (never copies tokens), Off derived by 3 token edits, no GIT_* in child but the three",
-      "pr": 2
+      "status": "done",
+      "note": "the runner is anvil_diff::blocks::canon_diff (B.1); no second one written",
+      "pr": 2,
+      "at": "2026-12-22T15:55:00+01:00",
+      "started": "2026-12-22T12:30:00+01:00"
     },
     "T-11": {
-      "status": "todo",
-      "note": "consume canon-2: preflight (git >= 2.45.0, info/attributes), refusals unsafe_attributes/git_unsupported/canon_failed, one hostile test per hole; needs B.1 merged; no stop (amendment A1 merged)",
-      "pr": 2
+      "status": "done",
+      "note": "floor, attributes and partial clone are refused inside canon_diff",
+      "pr": 2,
+      "at": "2026-12-22T15:55:00+01:00",
+      "started": "2026-12-22T12:30:00+01:00"
     },
     "T-12": {
-      "status": "in_progress",
-      "note": "pure half done in PR 2a; hashing and real git in PR 2b",
+      "status": "done",
+      "note": "pure half in PR 2a; read_change on real git in PR 2b",
       "pr": 2,
       "started": "2026-12-22T10:56:29Z",
-      "at": "2026-12-22T11:27:21Z"
+      "at": "2026-12-22T15:55:00+01:00"
     },
     "T-13": {
-      "status": "in_progress",
-      "note": "pure half done in PR 2a; real git in PR 2b",
+      "status": "done",
+      "note": "pure half in PR 2a; real git in PR 2b",
       "pr": 2,
       "started": "2026-12-22T10:56:29Z",
-      "at": "2026-12-22T11:27:21Z"
+      "at": "2026-12-22T15:55:00+01:00"
     },
     "T-14": {
       "status": "done",
@@ -142,41 +146,51 @@
       "at": "2026-12-22T11:27:21Z"
     },
     "T-15": {
-      "status": "in_progress",
-      "note": "pure half done in PR 2a; `read_change` and `carry_anchors` in PR 2b",
+      "status": "done",
+      "note": "carry_anchors, pr_change, merged_change on real git; not wired to the gate yet (T-18)",
       "pr": 2,
       "started": "2026-12-22T10:56:29Z",
-      "at": "2026-12-22T11:27:21Z"
+      "at": "2026-12-22T15:55:00+01:00"
     },
     "T-16": {
-      "status": "todo",
-      "note": "path list from changed_between; empty/binary/mode-only/submodule Gen to Full; hostile file list; added_lines per-site decision",
-      "pr": 2
+      "status": "done",
+      "note": "added_lines on the shared diff with renames off; moved, empty, binary, submodule, replaced files are seen",
+      "pr": 2,
+      "at": "2026-12-22T15:55:00+01:00",
+      "started": "2026-12-22T12:30:00+01:00"
     },
     "T-17a": {
-      "status": "todo",
-      "note": "submit records change (head, patch, anchors, merge base)",
-      "pr": 2
+      "status": "done",
+      "note": "recorded at submit, fail closed; no fetch and no target_not_refreshed warning: a head that merged a newer target fetched it too",
+      "pr": 2,
+      "at": "2026-12-22T15:55:00+01:00",
+      "started": "2026-12-22T12:30:00+01:00"
     },
     "T-17b": {
-      "status": "todo",
-      "note": "rebind action, show diff and commits",
-      "pr": 2
+      "status": "done",
+      "note": "action, view, real-git tests; eight wrong cases caught; conformance not run yet",
+      "pr": 2,
+      "at": "2026-12-22T18:02:00+01:00",
+      "started": "2026-12-22T17:12:00+01:00"
     },
     "T-18": {
-      "status": "todo",
-      "note": "merge gate, close_merged outside the lock, end_run; pilot stop",
-      "pr": 2
+      "status": "in_progress",
+      "note": "gate at go and run; the merge is one fixed call bound to pull request, head and target branch (N-a, signed 2026-12-22)",
+      "pr": 2,
+      "at": "2026-12-22T17:30:00+01:00",
+      "started": "2026-12-22T16:00:00+01:00"
     },
     "T-19": {
       "status": "todo",
-      "note": "citations, Git half",
+      "note": "citations, Git half; its own PR (2c) after PR 2b: nothing sends a line citation yet",
       "pr": 2
     },
     "T-20": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "PR 2 contract, glossary; pilot stop",
-      "pr": 2
+      "pr": 2,
+      "started": "2026-12-22T17:30:00+01:00",
+      "at": "2026-12-22T17:30:00+01:00"
     },
     "T-21": {
       "status": "todo",

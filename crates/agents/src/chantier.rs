@@ -852,6 +852,9 @@ impl Chantier {
                 if let Some(c) = &e.change {
                     o["merge_base"] = c.merge_base.as_str().into();
                     o["patch"] = c.patch.as_str().into();
+                    if !c.target.is_empty() {
+                        o["target"] = c.target.as_str().into();
+                    }
                     if !c.anchors.is_empty() {
                         o["anchors"] = c.anchors.iter().map(anchor_json).collect();
                     }
@@ -925,9 +928,12 @@ pub enum PilotEvent<'a> {
     End {
         end: End,
     },
-    /// RG-208-42: `head` is what the pilot saw, `pr` the PR as read now (`None`: unreadable).
+    /// RG-208-42: `head`, `base` (the merge base) and `target` (the branch) are what the pilot
+    /// saw, `pr` the PR as read now (`None`: unreadable).
     Rebind {
         head: &'a str,
+        base: &'a str,
+        target: &'a str,
         pr: Option<&'a PrChange>,
     },
 }
@@ -966,7 +972,9 @@ impl PilotEvent<'_> {
             PilotEvent::Amend { list } => encode_specs(list),
             PilotEvent::Abandon => String::new(),
             PilotEvent::End { end } => end.as_str().into(),
-            PilotEvent::Rebind { head, .. } => (*head).into(),
+            PilotEvent::Rebind {
+                head, base, target, ..
+            } => format!("{head} {base} {target}"),
         }
     }
 }
@@ -1009,6 +1017,8 @@ pub struct Submission<'a> {
     pub head: &'a str,
     pub digest: &'a str,
     pub warnings: &'a [String],
+    /// What `head` brings to the target, read in step 1 too; `None` without a head (RG-208-22).
+    pub change: Option<&'a Change>,
 }
 
 /// RG-208-16: `Ok` when the session may act on the work item.
@@ -1103,19 +1113,27 @@ impl Chantier {
     /// RG-208-42: accepts the PR as read now as the validated change; phases untouched.
     fn rebind(
         &self,
-        head: &str,
+        seen: [&str; 3],
         pr: Option<&PrChange>,
         by: &str,
         now: u64,
     ) -> Result<Self, Refusal> {
-        let whole = |p: &&PrChange| !p.change.patch.is_empty() && !p.change.merge_base.is_empty();
+        let whole = |p: &&PrChange| {
+            let c = &p.change;
+            ![&c.patch, &c.merge_base, &c.target]
+                .iter()
+                .any(|v| v.is_empty())
+        };
         let Some(pr) = pr.filter(whole).filter(|_| !self.review.is_empty()) else {
             let why = "the PR's change could not be read";
             return Err(Refusal::new(PATCH_UNREADABLE, "pr", why));
         };
-        if head != pr.head {
-            let why = "the PR head moved since you saw it";
-            return Err(Refusal::new(PHASE_CHANGED, "head", why));
+        let read = [&pr.head, &pr.change.merge_base, &pr.change.target];
+        for ((field, seen), is) in ["head", "base", "target"].iter().zip(seen).zip(read) {
+            if seen != is {
+                let why = format!("the PR's {field} moved since you saw it: it is {is}");
+                return Err(Refusal::new(PHASE_CHANGED, field, why));
+            }
         }
         if patch_differs(self, Some(pr)).is_none() {
             let why = "the PR still is the validated change";
@@ -1124,7 +1142,7 @@ impl Chantier {
         let mut n = self.clone();
         n.log("rebound", "", by, now);
         if let Some(e) = n.history.last_mut() {
-            e.head = head.into();
+            e.head = pr.head.clone();
             e.change = Some(pr.change.clone());
         }
         Ok(n)
@@ -1203,7 +1221,12 @@ impl Chantier {
             PilotEvent::Amend { list } => self.amend(list, now)?,
             PilotEvent::Abandon => done(self.finish(End::Abandoned, by, now)),
             PilotEvent::End { end } => done(self.finish(*end, by, now)),
-            PilotEvent::Rebind { head, pr } => done(self.rebind(head, *pr, by, now)?),
+            PilotEvent::Rebind {
+                head,
+                base,
+                target,
+                pr,
+            } => done(self.rebind([head, base, target], *pr, by, now)?),
         };
         step.next.stamp(self.history.len());
         if !system_end && let Some(e) = step.next.history.last_mut() {
@@ -1233,6 +1256,7 @@ impl Chantier {
         if let Some(e) = sub {
             e.head = s.head.into();
             e.digest = s.digest.into();
+            e.change = s.change.cloned();
         }
         step.next.stamp(self.history.len());
         Ok(step)
@@ -1360,7 +1384,7 @@ fn anchor_of(o: &Value) -> Result<AnchorRec, Malformed> {
 }
 
 fn change_of(o: &Value) -> Result<Option<Change>, Malformed> {
-    if ["merge_base", "patch", "anchors"]
+    if ["merge_base", "patch", "anchors", "target"]
         .iter()
         .all(|k| o.get(k).is_none())
     {
@@ -1373,6 +1397,7 @@ fn change_of(o: &Value) -> Result<Option<Change>, Malformed> {
     Ok(Some(Change {
         merge_base: text("merge_base")?,
         patch: text("patch")?,
+        target: opt_str(o, "target")?,
         anchors: match o.get("anchors") {
             None => Vec::new(),
             Some(a) => a

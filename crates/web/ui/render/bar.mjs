@@ -15,7 +15,7 @@ mkdirSync(out, { recursive: true })
 let S = {}
 const gauge = (pct, hours) => ({ kind: 'value', pct: String(pct), resets_at: Date.now() + 3600_000 * hours, read_at: Date.now() })
 const subs = [{ text: 'a', done: true }, { text: 'b', done: false }]
-const request = { id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', status: 'active', playable: true, verified: true, critical: true, fingerprint: 'f', modified_at: 1, command: 'deploy.sh', scope: 'merge', blockers: [], subs }
+const request = { id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', status: 'active', playable: true, verified: true, critical: true, fingerprint: 'f', modified_at: 1, command: 'deploy.sh', scope: 'merge', target_branch: 'main', head: 'abc1234def', blockers: [], subs }
 const prs = (many) => Array.from({ length: many ? 28 : 3 }, (_, i) => i + 1).map((n) => ({ locator: `me/anvil#${n}`, title: `T${n}`, author: 'me', url: '', draft: false, state: 'open', review_requested: many || n === 1, updated_at: 1 }))
 const NAMES = ['agents.limits.show', 'agents.gesture.list', 'agents.gesture.show', 'agents.result.list', 'anvil.project.list', 'anvil.module.list', 'inbox.item.list', 'inbox.item.add', 'prs.list', 'prs.account.list']
 const answer = (a) => ({

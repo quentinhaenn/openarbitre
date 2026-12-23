@@ -27,6 +27,32 @@ pub enum Fate {
     Unmapped,
 }
 
+impl Fate {
+    pub fn to_value(&self) -> Value {
+        match self {
+            Fate::Followed(to) => Value::List(to.iter().map(|x| Value::Str(x.clone())).collect()),
+            Fate::Gone => Value::Str("gone".into()),
+            Fate::Unmapped => Value::Str("unmapped".into()),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Result<Self, String> {
+        match v {
+            Value::Str(x) if x == "gone" => Ok(Fate::Gone),
+            Value::Str(x) if x == "unmapped" => Ok(Fate::Unmapped),
+            Value::List(l) => l
+                .iter()
+                .map(|x| match x {
+                    Value::Str(x) => Ok(x.clone()),
+                    _ => Err("withdrawn.blocks: expected occurrences".to_string()),
+                })
+                .collect::<Result<_, _>>()
+                .map(Fate::Followed),
+            _ => Err("withdrawn.blocks: unknown fate".to_string()),
+        }
+    }
+}
+
 /// A decision whose change left or can no longer be followed (C4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Withdrawn {
@@ -45,12 +71,7 @@ impl Withdrawn {
     pub fn to_value(&self) -> Value {
         let s = |x: &str| Value::Str(x.into());
         let list = |x: &[String]| Value::List(x.iter().map(|x| s(x)).collect());
-        let fate = |f: &Fate| match f {
-            Fate::Followed(to) => list(to),
-            Fate::Gone => s("gone"),
-            Fate::Unmapped => s("unmapped"),
-        };
-        let blocks = self.blocks.iter().map(|(b, f)| (b.clone(), fate(f)));
+        let blocks = self.blocks.iter().map(|(b, f)| (b.clone(), f.to_value()));
         Value::Object(
             [
                 ("id", s(&self.id)),
@@ -85,24 +106,11 @@ impl Withdrawn {
                 .collect(),
             _ => Err(format!("withdrawn.{k}: expected a list")),
         };
-        let fate = |v: &Value| match v {
-            Value::Str(x) if x == "gone" => Ok(Fate::Gone),
-            Value::Str(x) if x == "unmapped" => Ok(Fate::Unmapped),
-            Value::List(l) => l
-                .iter()
-                .map(|x| match x {
-                    Value::Str(x) => Ok(x.clone()),
-                    _ => Err("withdrawn.blocks: expected occurrences".to_string()),
-                })
-                .collect::<Result<_, _>>()
-                .map(Fate::Followed),
-            _ => Err("withdrawn.blocks: unknown fate".to_string()),
-        };
         let blocks = match m.get("blocks") {
             None => BTreeMap::new(),
             Some(Value::Object(b)) => b
                 .iter()
-                .map(|(k, v)| Ok((k.clone(), fate(v)?)))
+                .map(|(k, v)| Ok((k.clone(), Fate::from_value(v)?)))
                 .collect::<Result<_, String>>()?,
             Some(_) => return Err("withdrawn.blocks: expected an object".into()),
         };
@@ -185,6 +193,22 @@ fn placed<'a>(i: &Inputs, files: &mut Files, c: &'a Comparison) -> Vec<Placed<'a
             }
         })
         .collect()
+}
+
+/// The content of each block of the comparison of `i`, by occurrence: its two texts, without path
+/// nor place (ST-223 RG-26).
+pub fn contents(i: &Inputs) -> BTreeMap<String, String> {
+    let blocks = placed(i, &mut Files::new(i.root), i.comparison);
+    let content = |p: Placed| {
+        let text = if p.old.is_empty() && p.new.is_empty() {
+            p.block.content.clone()
+        } else {
+            let texts = [&p.old, &p.new].map(|t| Value::Str(t.clone()));
+            account::digest(Value::List(texts.into()))
+        };
+        (p.block.occurrence.clone(), text)
+    };
+    blocks.into_iter().map(content).collect()
 }
 
 /// How the base moved between two comparisons.

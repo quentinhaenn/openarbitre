@@ -1,0 +1,15 @@
+{
+  "feature": "ST-240 — Only the pilot ends a work item, and nothing is freed on an old merge",
+  "cycle": "full",
+  "current_phase": "6_implementation",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-240/01_story.md" },
+    "5_da": { "status": "done", "file": ".ctdd/stories/ST-240/05_da_review.md" },
+    "6_implementation": { "status": "in_progress" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "red tests" },
+    "T-2": { "status": "in_progress", "note": "code written, Rust not compiled yet" },
+    "T-3": { "status": "done", "note": "contract rows, some to sign" }
+  }
+}

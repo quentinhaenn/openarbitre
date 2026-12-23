@@ -8,7 +8,7 @@ In Review, I refuse a decision or ask for a correction. Today my answer stays on
 
 ## Scope, already framed and approved
 
-[`cycle/05-breakdown.md`](../../cadre/mvp/cycle/05-breakdown.md), "S-A6 Delivery of B's requests": scope, requirements (RA-Q1 to Q6, RA-B1 to B3, RA-T8, RA-W2, INV-A7), files, tasks, exit. Requirements: [`cycle/03-requirements.md`](../../cadre/mvp/cycle/03-requirements.md). Order: after the rules of ST-223 (merged, #606), tested on fixtures first; the real wiring waits for ST-223's records. Nothing is added to this scope: an idea goes under "Later" in the sheet.
+[`cycle/05-breakdown.md`](../../cadre/mvp/cycle/05-breakdown.md), "S-A6 Delivery of B's requests": scope, requirements (RA-Q1 to Q6, RA-B1 to B3, RA-T8, RA-W2, INV-A7), files, tasks, exit. Requirements: [`cycle/03-requirements.md`](../../cadre/mvp/cycle/03-requirements.md). **One PR with what remains of ST-223** (T-5 to T-11 of `.ctdd/stories/ST-223/04_plan.md`, already validated), whose records and actions it reads (pilot, 2026-12-23). Nothing is added to this scope: an idea goes under "Later" in the sheet.
 
 ## To check first, since the framing is of 2026-12-20
 

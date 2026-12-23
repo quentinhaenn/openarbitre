@@ -494,3 +494,16 @@ fn a_cycle_role_may_report_and_show_a_chantier_but_not_list_them() {
         );
     }
 }
+
+// ST-244 RA-Q4: the card lets a cycle role answer; the chain of its own session still decides.
+#[test]
+fn a_cycle_role_may_answer_a_question_and_the_orchestrator_may_not() {
+    let f = fx("card-answer");
+    let input = json!({"request": "q-1", "event": "e-1", "text": "Because."});
+    let (s, t) = session_as(&f, "c0", "codeur", "");
+    let r = client(&f, &s, &t, &[]).call("agents_request_answer", input.clone());
+    assert_eq!(id(&r), Some("review_unmapped"), "past the card: {r}");
+    let (s, t) = session_as(&f, "c1", "orchestrator", "acme");
+    let r = client(&f, &s, &t, &[]).call("agents_request_answer", input);
+    assert_eq!(id(&r), Some("role_forbidden"), "{r}");
+}

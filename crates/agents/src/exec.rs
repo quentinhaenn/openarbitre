@@ -215,6 +215,8 @@ pub struct Order<'a> {
     pub copy: &'a str,
     pub revision: &'a str,
     pub rel_dir: &'a str,
+    /// The first object of a merge, as stored: the pull request. Not looked at otherwise.
+    pub object: &'a str,
 }
 
 /// The authorized fingerprint seals this very order (INV-ST37-2), in the order of
@@ -235,6 +237,7 @@ pub fn bound(fingerprint: &str, o: &Order) -> bool {
     ]
     .into_iter()
     .all(is)
+        && (o.scope != "merge" || is((9, o.object)))
 }
 
 /// The taker rule of ST-44, with the reason named; also the recheck of step 7.

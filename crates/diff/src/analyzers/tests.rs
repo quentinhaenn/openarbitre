@@ -70,7 +70,7 @@ impl Analyzer for Tests {
         "tests"
     }
     fn version(&self) -> &'static str {
-        "1"
+        super::indexed_version()
     }
     fn run(&self, ctx: &Context) -> Result<Output, String> {
         let (mut obs, mut limits) = (Vec::new(), Vec::new());

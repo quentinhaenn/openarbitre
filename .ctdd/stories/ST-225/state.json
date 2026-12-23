@@ -1,7 +1,7 @@
 {
   "story": "ST-225",
   "cycle": "light (PR 1), full (PR 2)",
-  "phase": "a summary says what it could not check",
+  "phase": "a stored report opens without one git process per file",
   "tasks": {
     "T-1": {
       "status": "done",
@@ -63,13 +63,22 @@
       "status": "done",
       "note": "base_refused stored, served and shown",
       "started": "2026-12-22T14:20:00Z",
-      "at": "2026-12-22T16:05:00Z"
+      "at": "2026-12-22T16:05:00Z",
+      "pr": 630
     },
     "T-10": {
       "status": "done",
       "note": "unread law specs and tests named, never counted as absent",
       "started": "2026-12-22T14:20:00Z",
-      "at": "2026-12-22T16:05:00Z"
+      "at": "2026-12-22T16:05:00Z",
+      "pr": 630
+    },
+    "T-11": {
+      "status": "done",
+      "note": "reviewed, measured, checked again with main merged",
+      "started": "2026-12-22T14:20:05Z",
+      "at": "2026-12-22T20:46:54Z",
+      "pr": 635
     }
   },
   "phases": {
@@ -89,7 +98,7 @@
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "599, 602, 607 and 620 merged; sparse checkout and summaries in progress"
+      "note": "599, 602, 607, 612, 620 and 630 merged; 635 declared sources"
     },
     "8_review": {
       "status": "in_progress",

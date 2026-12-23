@@ -1,12 +1,13 @@
 //! What one comparison reads from git: each tree listed once, each file read once (ST-225).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
 
 use crate::checkout;
 use crate::facts::{FileProblem, Snapshot};
+use crate::reads::ReadError;
 
 /// A regular file of a tree: its text, `None` when too large, not UTF-8 or unreadable.
 type File = Option<Rc<str>>;
@@ -18,8 +19,11 @@ pub struct Blobs<'a> {
     trees: RefCell<BTreeMap<String, Rc<Snapshot<'static>>>>,
     /// By `(oid, path)`; `None` when the path is not a regular file.
     // ponytail: every text read stays until the build ends, about 600 MB at worst (300 sections, two sides, 1 MiB
-    // each); drop the texts of a step that is over if a real change comes near it.
+    // each) and 300 MB for `declared::collect`, which has its own; drop the texts of a step that is over if a real
+    // change comes near it.
     files: RefCell<BTreeMap<(String, String), Option<File>>>,
+    /// Raised when a git read of this build failed; shared with the readers of its trees.
+    failed: Rc<Cell<bool>>,
 }
 
 impl<'a> Blobs<'a> {
@@ -29,11 +33,20 @@ impl<'a> Blobs<'a> {
             commits: RefCell::default(),
             trees: RefCell::default(),
             files: RefCell::default(),
+            failed: Rc::default(),
         }
     }
 
     pub(crate) fn root(&self) -> &'a Path {
         self.root
+    }
+
+    pub(crate) fn failed(&self) -> bool {
+        self.failed.get()
+    }
+
+    fn fail(&self) {
+        self.failed.set(true);
     }
 
     /// `checkout::resolve_commit`, once per revision.
@@ -57,7 +70,8 @@ impl<'a> Blobs<'a> {
         if let Some(tree) = self.trees.borrow().get(oid) {
             return Ok(tree.clone());
         }
-        let tree = Rc::new(checkout::read_tree_capped(self.root, oid)?);
+        let read = checkout::read_tree_capped(self.root, oid, self.failed.clone());
+        let tree = Rc::new(read.inspect_err(|_| self.fail())?);
         self.trees.borrow_mut().insert(oid.into(), tree.clone());
         Ok(tree)
     }
@@ -94,8 +108,20 @@ impl<'a> Blobs<'a> {
                 Err(FileProblem::CannotRead) => {}
             }
         }
-        let blob = checkout::entry_at(self.root, oid, path).ok()?;
-        let bytes = checkout::read_at(self.root, &blob).ok();
+        let blob = checkout::entry_at(self.root, oid, path)
+            .inspect_err(|e| {
+                if *e != ReadError::PathAbsent {
+                    self.fail();
+                }
+            })
+            .ok()?;
+        let bytes = checkout::read_at(self.root, &blob)
+            .inspect_err(|e| {
+                if *e != ReadError::TooLarge {
+                    self.fail();
+                }
+            })
+            .ok();
         Some(bytes.and_then(|b| String::from_utf8(b).ok()).map(Rc::from))
     }
 }

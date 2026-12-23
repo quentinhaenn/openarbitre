@@ -78,6 +78,7 @@ pub const PHASE_WAITING: &str = "phase_waiting";
 pub const NOT_PILOT_ACTION: &str = "not_pilot_action";
 pub const CITE_INVALID: &str = "cite_invalid";
 pub const PR_PATCH_CHANGED: &str = "pr_patch_changed";
+pub const MERGE_NOT_PINNED: &str = "merge_not_pinned";
 pub const PATCH_UNCHANGED: &str = "patch_unchanged";
 pub const PATCH_UNREADABLE: &str = "patch_unreadable";
 pub const INPUT_INVALID: &str = "input_invalid";

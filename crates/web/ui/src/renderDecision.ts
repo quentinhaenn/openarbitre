@@ -37,11 +37,12 @@ export type DecView = {
   review: string; reviewWords: string
 }
 export type UnxView = { key: string; path: string | null; state: string; lines: { side: string; line: number }[] }
+export type ObsView = { id: string; text: string; evidence: EvView[] }
 export type Model = {
   repo: string; pr: number; head: string; base: string; profile: string; status: string; statusWords: string
   decisions: DecView[] | null; noDecisions: boolean
   accounting: { lines: { total: number; cited: number; mechanical: number; uncited: number }; blocks: { explained: number; partial: number; unexplained: number; mechanical: number } } | null
-  unexplained: UnxView[]; unaddressed: { id: string; text: string; evidence: EvView[] }[]
+  unexplained: UnxView[]; unaddressed: ObsView[]; observations: ObsView[]
   withdrawn: { id: string; lastState: string; reason: string; owed: { actor: string; at: string; reason: string } | null }[]
   owed: { id: string; at: string; reason: string }[]
   declared: { role: string; title: string; items: { id: string; text: string; from: string }[] }[]; bodyUnread: boolean
@@ -120,7 +121,8 @@ export function buildModel(r: Report, c?: Comparison): Model {
     return { key, path: b?.path ?? null, state, lines: (b?.fragments ?? []).filter((f) => !cited.has(f.id)).map((f) => ({ side: f.side, line: f.line })) }
   })
   const obs = new Map((c?.observations ?? []).map((o) => [o.id, o]))
-  const unaddressed = (r.unaddressed ?? []).map((id) => ({ id, text: visible(obs.get(id)?.text ?? id), evidence: sortEv(obs.get(id)?.evidence ?? []) }))
+  const view = (id: string): ObsView => ({ id, text: visible(obs.get(id)?.text ?? id), evidence: sortEv(obs.get(id)?.evidence ?? []) })
+  const unaddressed = (r.unaddressed ?? []).map(view)
   const withdrawn = (r.withdrawn ?? []).map((w) => ({ id: w.id, lastState: w.last_state, reason: w.reason, owed: w.outstanding_rejection ? { ...w.outstanding_rejection, actor: visible(w.outstanding_rejection.actor) } : null }))
   const n = decisions?.length ?? 0
   const contra = decisions?.flatMap((d) => d.evidence.filter((e) => e.role === 'contradicts' && e.observed).map((e) => ({ d, e }))) ?? []
@@ -132,7 +134,7 @@ export function buildModel(r: Report, c?: Comparison): Model {
     repo: r.repo, pr: r.pr, head: r.head, base: r.base.resolved, profile: r.profile, status: r.status, statusWords: available && (r.analyzers ?? []).length === 0 ? 'No analyzer has run for this change yet' : statusWords(r.status, limits),
     decisions, noDecisions: available && n === 0,
     accounting: available && r.residuals ? { lines: r.residuals.fragments, blocks: r.residuals.blocks } : null,
-    unexplained, unaddressed, withdrawn,
+    unexplained, unaddressed, observations: [...obs.keys()].map(view), withdrawn,
     declared: declaredGroups(r.declared ?? []), bodyUnread: r.limits.some((l) => l.code === 'pr_body_unavailable'),
     owed: withdrawn.flatMap((w) => (w.owed ? [{ id: w.id, at: w.owed.at, reason: w.owed.reason }] : [])),
     limits, reviewFieldsUnavailable: r.limits.some((l) => l.code === 'review_fields_unavailable'), noAnalyzers: available && (r.analyzers ?? []).length === 0, alert,

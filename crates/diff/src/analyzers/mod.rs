@@ -1,4 +1,5 @@
 //! The six analyzers of the comparison (ST-206 RG-30 to 35). Behaviour change: bump `version` (RG-25).
+//! `indexed_version` covers a change of the code extractor, symbols of the blocks included (ST-206, amendment ST-225).
 
 pub mod files;
 pub mod impact;
@@ -9,9 +10,17 @@ pub mod symbols;
 pub mod tests;
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::LazyLock;
 
 use crate::comparison::Analyzer;
 use crate::model::{Block, Evidence, Observation, Qualification, Range, Ref, Side};
+
+/// Version of the analyzers that read the code index: theirs, then the extractor's.
+pub fn indexed_version() -> &'static str {
+    static VERSION: LazyLock<String> =
+        LazyLock::new(|| format!("1+extractor-{}", anvil_codegraph::EXTRACTOR_VERSION));
+    &VERSION
+}
 
 /// Every shipped analyzer, in name order.
 pub fn all() -> Vec<Box<dyn Analyzer>> {

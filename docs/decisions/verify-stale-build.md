@@ -1,33 +1,43 @@
-# Known limit: a verdict can be wrong after a file is replaced by an older one
+# `law.verify` builds what is on the disk
 
-- Date: 2026-12-22 · Status: **open defect; the correction waits for the pilot** · Concerns `law.verify`, from the page, a session or the command line.
+- Date: 2026-12-23 · Status: **corrected by the change that carries this line**. Replaces the forced dates of 2026-12-22, suspended by the pilot (A-06). · Concerns `law.verify`, from the page, a session or the command line.
 
-## The limit
+## The defect
 
-Cargo decides what to rebuild from file dates, not from contents. If a source file is replaced by another one with an older date, cargo keeps the old program. The test of the **old** code then passes, and `law.verify` records PASS for the **new** code.
+Cargo decides what to rebuild from file dates, not from contents. When a source file was replaced by an older one, cargo kept the old program, its tests passed, and `law.verify` recorded PASS for code it never ran.
 
-Reproduced on small crates, 2026-12-22: `cp -p`, a directory swapped with `mv`, a link to an older file, and the same in a crate the tested one depends on.
+**Proved with the real `law.verify`** (test `a_source_replaced_by_an_older_file_is_built_again`), verdicts read in the store, each version committed:
 
-**It is rare.** Git is not a cause: `switch`, `restore`, `stash pop`, `merge`, `reset --hard` and `worktree add` write the current date (tried). It takes a copy that keeps dates, a move, an archive or a synchronisation tool.
+| Code | File date | Verdict before | After |
+|---|---|---|---|
+| broken | today | FAIL | FAIL |
+| the same | old | **PASS** | FAIL |
 
-**Until it is corrected**, after such an operation: `touch` the replaced files, then verify again.
+It is rare. `git switch`, `restore`, `stash pop`, `merge`, `reset --hard` and `worktree add` write the current date (tried). It takes a copy that keeps dates, a move, an archive or a synchronisation tool.
 
-## Corrections compared
+A stored verdict does not tell whether it was false: verify the same commit again. A PASS that becomes FAIL was.
 
-| | Give the source files the current date before each verify | `cargo clean -p <our crates>` in the same build folder |
-|---|---|---|
-| Catches the cases above | yes (tried on three) | yes (tried on four) |
-| Dependencies kept | yes | yes: same files, same dates (tried) |
-| Another cargo **building** in the folder | both end well, ours waits for its turn and still sees a file replaced meanwhile (tried) | waits for its end (tried) |
-| Another cargo **testing** in the folder | it ends normally (tried) | **breaks it**: its next program is gone, "never executed" (tried) |
-| Side effect | changes dates, never contents, in the checkout; the next build there is longer once | removes the development programs of our crates, not the release one |
-| Time | one rebuild of our crates, to measure | the same |
+## The decision
 
-**Recommended: the dates.** Its rules:
+Verify builds in its own folder, `<target>/law-verify`, and records, for each file it watches, where the system resolves it, its content hash and its date. Code: `crates/cli/src/wiring/law_build.rs`. Rule in full: `.ctdd/stories/ST-238/fresh/03_rule.md`.
 
-- **Which files:** those of the checkout being verified, and nothing else: no other worktree, no submodule, no file git ignores. Files git does not track yet are included, because cargo compiles them too: a new module copied with an old date is the same defect.
-- **A link** is followed only when its target is inside the checkout. A link to an old file outside is not corrected: it stays a known limit.
-- **A date that cannot be written** (read-only file, other owner): Verify refuses, names the file, starts no test and records nothing. It never goes on with a build it cannot vouch for.
-- A dependency outside the repository (`path = "../.."`) is not covered.
+| Found | Done |
+|---|---|
+| the record reads, names this checkout, nothing was compiled in the folder since, and every watched file has the recorded path, content and a date not earlier | nothing is built |
+| anything else, whatever the dates (an edit included), or a file that cannot be resolved or read | every artefact gets an old date: our crates are built again, rustc's cache kept |
+| a vendored package changed; a source dated at or before 1970 plus one second | the folder is removed |
+| a non-empty `law-verify` without cargo's `CACHEDIR.TAG`, or a link | `law_unwritable`, untouched |
+| after the tests, a watched file has another content, inode or change time, or the check cannot be made | `revision_moved`, nothing recorded |
 
-Refused: rebuilding only when dates look suspicious. It misses the swapped directory and fires after ordinary edits.
+Cargo is never left to judge an edit: it cost 1 to 3 s out of 10 to 14, and it let through a link pointed at another file and a clock set back. The tests always run: only the build is reused. The checkout is never written. `<folder>/tmp`, where tests write, is neither read nor aged.
+
+A run that finds the folder held takes the next one, `law-verify-2`: it never waits. Its cargo inherits the lock, so a Verify that dies does not free the folder while cargo builds.
+
+Forced dates, `cargo clean` and cargo's unstable `-Zchecksum-freshness` were discarded. Measures, attacks tried and sources: `.ctdd/stories/ST-238/fresh/02_study.md`.
+
+## Known limits
+
+- 4.7 GB of disk for this repository, one folder per target folder and per simultaneous run. Deleting it is safe: the next verify builds it again, in about a minute.
+- A file read without being declared: by a macro of the registry outside every package, or by a build script outside what git lists.
+- The registry sources in `CARGO_HOME` are taken as unchanged, as cargo does.
+- A folder swapped and put back during the run; a rustc that outlives its cargo; a cargo started by a test, which uses its own folder.

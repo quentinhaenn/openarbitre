@@ -137,6 +137,7 @@ impl Forge for Sim {
                 },
                 version: self.version.load(Ordering::SeqCst),
                 head: None,
+                base: None,
                 passed: false,
             })
         };
@@ -164,6 +165,8 @@ struct Fx {
     key: SigningKey,
     /// The secret last returned by `presence/open` (what the page keeps in memory).
     secret: std::sync::Mutex<Option<String>>,
+    /// What runs the actions: the spy, or the real dispatch (`pilot_page`).
+    call: super::routes::CallFn,
 }
 
 fn dir(tag: &str) -> std::path::PathBuf {
@@ -196,6 +199,11 @@ fn fx(tag: &str) -> Fx {
         .unwrap();
     }
     drop(store);
+    serving(path, d)
+}
+
+/// The presence server on the store at `path`, its web directory under `d`.
+fn serving(path: std::path::PathBuf, d: std::path::PathBuf) -> Fx {
     let clock = Arc::new(AtomicU64::new(NOW));
     let lock = Arc::new(AtomicU8::new(UNLOCKED));
     let lock_reads = Arc::new(AtomicUsize::new(0));
@@ -240,7 +248,31 @@ fn fx(tag: &str) -> Fx {
         bound,
         key: SigningKey::from_slice(&[7u8; 32]).unwrap(),
         secret: Default::default(),
+        call: spy,
     }
+}
+
+/// ST-223: one `POST /api/pilot/<action>` from the pilot's page, presence open, on the store at
+/// `path`, the action really run.
+pub(crate) fn pilot_page(path: &std::path::Path, action: &str, input: &str) -> serde_json::Value {
+    let d = path.parent().expect("a store in a directory").to_path_buf();
+    let mut f = serving(path.to_path_buf(), d);
+    f.call = crate::call::call_as;
+    // a store that already holds the key of an earlier call only opens the window
+    let known = get_presence(&f);
+    if known.data()["authenticators"]
+        .as_array()
+        .is_none_or(Vec::is_empty)
+    {
+        assert_eq!(f.enrol().json["ok"], true);
+    }
+    assert_eq!(f.open().json["ok"], true);
+    post(
+        &f,
+        &format!("pilot/{action}"),
+        &format!(r#"{{"input":{input}}}"#),
+    )
+    .json
 }
 
 struct Resp {
@@ -274,7 +306,8 @@ fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req
         content_length: None,
     };
     extra(&mut req);
-    let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, spy) else {
+    let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, fx.call)
+    else {
         panic!("parked")
     };
     let json: serde_json::Value =
@@ -1288,7 +1321,7 @@ fn a_malformed_body_is_input_invalid() {
 // ---- ST-53: the merge is a pilot action --------------------------------------------------------
 
 fn merge(f: &Fx) -> Resp {
-    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","title":"t","message":"","decision_state":"pass"}"#;
+    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","base":"main","title":"t","message":""}"#;
     post(f, "pilot/prs.merge", &format!(r#"{{"input":{input}}}"#))
 }
 
@@ -1307,14 +1340,21 @@ fn a_merge_with_the_window_open_reaches_the_action_once() {
 }
 
 #[test]
-fn the_gate_drops_a_verdict_sent_by_the_client() {
+fn a_verdict_sent_by_the_client_is_refused_before_the_action() {
     let f = Fx::enrolled_open("prs-verdict");
-    assert_eq!(merge(&f).json["ok"], true);
-    let seen = LAST_INPUT.with(|l| l.borrow().clone()).expect("reached");
-    let Value::Object(o) = seen else {
-        panic!("not an object")
-    };
-    assert!(!o.contains_key("decision_state"), "{o:?}");
+    for name in [
+        "decision_state",
+        "decision_rules",
+        "decision_impact",
+        "decision_warning",
+    ] {
+        let input = format!(
+            r#"{{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","base":"main","title":"t","message":"","{name}":"pass"}}"#
+        );
+        let r = post(&f, "pilot/prs.merge", &format!(r#"{{"input":{input}}}"#));
+        assert_eq!(r.id(), "input_invalid", "{name}");
+    }
+    assert!(calls().is_empty(), "{:?}", calls());
 }
 
 #[test]
@@ -1778,6 +1818,10 @@ fn a_page_write_without_the_secret_verifies_declared_repositories_only() {
     let body = serde_json::json!({"repo": d}).to_string();
     let r = real(&f, "POST", "/api/law.verify", &body, |_| {});
     assert_eq!(r.id(), "repo_not_declared", "{}", r.json);
+    let write = serde_json::json!({"check": false, "repo": d}).to_string();
+    let r = real(&f, "POST", "/api/law.compile", &write, |_| {});
+    assert_eq!(r.id(), "repo_not_declared", "{}", r.json);
+    assert!(!d.join("laws/pricing.spec").exists());
     // declared, the same request reaches the action
     declare_repo(&f, &d);
     let r = real(&f, "POST", "/api/law.verify", &body, |_| {});

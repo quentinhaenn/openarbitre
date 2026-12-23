@@ -1,6 +1,6 @@
 // Request rows shared by the project page: a request, the pinned ones and a plan awaiting review.
 import { ChevronRight } from 'lucide-react'
-import { deferredLine, folder, isDeferred, isPinned, rowVerb, subsCount, type Card as RequestCard } from '../card.ts'
+import { deferredLine, folder, goAgain, isDeferred, isPinned, rowVerb, subsCount, type Card as RequestCard } from '../card.ts'
 import { go } from '../route.ts'
 import { DECLARED_NOTE, type Basis } from '../projects.ts'
 import { type PlanEntry } from '../progress.ts'
@@ -11,7 +11,8 @@ import { openStory } from './Story.tsx'
 /** `project` names where the request sits when the list mixes projects; `basis` says how the server placed it. */
 export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number; project?: string; basis?: Basis }) {
   const s = useStore()
-  const stale = c.state === 'stale'
+  const again = goAgain(c)
+  const stale = c.state === 'stale' && !again
   const open = () => go({ page: 'cockpit', g: c.id })
   const verb = rowVerb(c)
   return (
@@ -33,6 +34,7 @@ export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number;
         <div className="flex items-center gap-2">
           <p className={cx('truncate font-medium', stale ? 'text-soft line-through' : 'text-ink')}>{c.title}</p>
           {stale && <span className="shrink-0 rounded-md bg-attention/15 px-1.5 py-0.5 text-sm font-medium text-attention">Source changed: not to do as is</span>}
+          {again && <span className="shrink-0 rounded-md bg-attention/15 px-1.5 py-0.5 text-sm font-medium text-attention">Pull request moved: authorize again</span>}
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-xs whitespace-nowrap text-soft">
           {folder(c.copy) && <span title={c.copy}>{folder(c.copy)}</span>}
@@ -92,12 +94,12 @@ export function Pinned({ cards }: { cards: RequestCard[] }) {
 }
 
 /** A story whose plan waits for the pilot, listed with the requests (one count with the project page). */
-export function PlanRow({ e }: { e: PlanEntry }) {
+export function PlanRow({ e, project }: { e: PlanEntry; project?: string }) {
   return (
-    <div role="button" tabIndex={0} onClick={() => openStory(e.story)} onKeyDown={(k) => k.key === 'Enter' && openStory(e.story)} className="flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-page">
+    <div role="button" tabIndex={0} onClick={() => openStory(e.story, project)} onKeyDown={(k) => k.key === 'Enter' && openStory(e.story, project)} className="flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-page">
       <span className="min-w-0 flex-1 truncate font-medium">{e.title}</span>
       <Badge className="bg-attention/10 text-attention ring-1 ring-attention/40">Plan review</Badge>
-      <Button size="sm" onClick={(ev) => { ev.stopPropagation(); openStory(e.story) }}>Review</Button>
+      <Button size="sm" onClick={(ev) => { ev.stopPropagation(); openStory(e.story, project) }}>Review</Button>
     </div>
   )
 }

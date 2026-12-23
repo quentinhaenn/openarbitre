@@ -19,6 +19,7 @@ fn read(at: u64) -> Reading {
             state: ForgeState::Open,
             version: 1,
             head: None,
+            base: None,
             passed: false,
         }),
     }
@@ -99,6 +100,7 @@ fn forge(n: usize, fail_at: Option<(usize, PortError)>) -> Counting {
             state: ForgeState::Merged,
             version: i as u64,
             head: None,
+            base: None,
             passed: false,
         };
         sim.put(ForgeKind::Review, &format!("o/r#{i}"), o);

@@ -98,10 +98,12 @@ fn owed_since(id: &str, log: &[Entry], lineages: &[Lineage]) -> Option<i64> {
 }
 
 /// RG-9: the live decisions that owe, then the withdrawn ones whose rejection no successor took
-/// over. `live` is the last decision list, `revisions` the review revision of each.
+/// over, then who owes a refused content (RG-26). `live` is the last decision list, `revisions`
+/// the review revision of each, `contents` the content of each block of the report.
 pub fn carriers(
     live: &[Decision],
     revisions: &BTreeMap<String, String>,
+    contents: &BTreeMap<String, String>,
     log: &[Entry],
     lineages: &[Lineage],
 ) -> Vec<Carrier> {
@@ -150,10 +152,52 @@ pub fn carriers(
     let withdrawn = known
         .into_iter()
         .filter(|id| !is_live(id) && owes(id, log, lineages) && !taken_over(id));
-    owing
+    let mut out: Vec<Carrier> = owing
         .map(|d| Carrier::Decision(d.id.clone()))
         .chain(withdrawn.map(|id| Carrier::Withdrawn(id.clone())))
-        .collect()
+        .collect();
+    for c in refused(live, contents, log, lineages) {
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// RG-26: who owes the refused contents present in the report.
+fn refused(
+    live: &[Decision],
+    contents: &BTreeMap<String, String>,
+    log: &[Entry],
+    lineages: &[Lineage],
+) -> Vec<Carrier> {
+    let acts = [Verdict::Accepted, Verdict::Rejected, Verdict::Acknowledged];
+    let mut latest = BTreeMap::new();
+    for e in log.iter().filter(|e| acts.contains(&e.verdict)) {
+        latest.extend(e.contents.iter().map(|c| (c, e)));
+    }
+    let mut out = Vec::new();
+    for content in contents.values().collect::<BTreeSet<_>>() {
+        let Some(e) = latest
+            .get(content)
+            .filter(|e| e.verdict == Verdict::Rejected)
+        else {
+            continue;
+        };
+        let cites = |d: &&Decision| {
+            let mut blocks = blocks_of(d).into_iter();
+            blocks.any(|b| contents.get(b) == Some(content))
+        };
+        let citing: Vec<&Decision> = live.iter().filter(cites).collect();
+        if citing.iter().any(|d| owes(&d.id, log, lineages)) {
+            continue;
+        }
+        if citing.is_empty() {
+            out.push(Carrier::Withdrawn(e.decision.clone()));
+        }
+        out.extend(citing.iter().map(|d| Carrier::Decision(d.id.clone())));
+    }
+    out
 }
 
 /// RG-24: the open objections of the old `(record id, body)` pairs of the PR; `Err` when one does

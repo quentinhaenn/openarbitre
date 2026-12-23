@@ -166,6 +166,7 @@ impl Reading {
                 },
                 version: get("version")?.parse().ok()?,
                 head: None,
+                base: None,
                 passed: get("passed").as_deref() == Some("1"),
             }),
             "not_found" => Err(PortError::NotFound),

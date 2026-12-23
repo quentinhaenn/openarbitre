@@ -46,10 +46,63 @@ pub(crate) fn git_prog(program: impl AsRef<std::ffi::OsStr>, cwd: &Path, args: &
     c
 }
 
+thread_local! {
+    static UNTIL: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with every `git` of this thread that goes through `run` or the capped reads killed
+/// at `until` (their callers then see a failure).
+pub fn within<T>(until: std::time::Instant, f: impl FnOnce() -> T) -> T {
+    let before = UNTIL.replace(Some(until));
+    let out = f();
+    UNTIL.set(before);
+    out
+}
+
+/// Kills `child` at the thread's `within` deadline unless dropped first; nothing when none is set.
+pub(crate) struct Watch(Option<std::sync::Arc<std::sync::atomic::AtomicBool>>);
+
+impl Watch {
+    pub(crate) fn of(child: &std::process::Child) -> Watch {
+        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+        let Some(until) = UNTIL.get() else {
+            return Watch(None);
+        };
+        let (done, id) = (std::sync::Arc::new(AtomicBool::new(false)), child.id());
+        let flag = done.clone();
+        std::thread::spawn(move || {
+            while !flag.load(Relaxed) {
+                if std::time::Instant::now() >= until {
+                    // ponytail: unix only (`kill`); elsewhere the call is not cut
+                    let _ = Command::new("kill").args(["-9", &id.to_string()]).status();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        });
+        Watch(Some(done))
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Some(d) = &self.0 {
+            d.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
 /// Runs `git`; `Err` carries git's first stderr line (or why it did not start).
 pub(crate) fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let out = git(cwd, args)
-        .output()
+    let child = git(cwd, args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run git ({e})"))?;
+    let _watch = Watch::of(&child);
+    let out = child
+        .wait_with_output()
         .map_err(|e| format!("cannot run git ({e})"))?;
     if out.status.success() {
         return Ok(out.stdout);
@@ -175,7 +228,7 @@ pub fn refuse_left_out(root: &Path, needed: impl Fn(&str) -> bool) -> Result<(),
         return Ok(());
     };
     Err(repository_unreadable(&format!(
-        "the sparse checkout leaves out files the check reads ({first}, {} in all); run `git sparse-checkout disable`",
+        "the sparse checkout leaves out files this action reads ({first}, {} in all); run `git sparse-checkout disable`",
         left.len()
     )))
 }

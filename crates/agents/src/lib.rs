@@ -6,6 +6,7 @@ pub mod card;
 pub mod change;
 pub mod chantier;
 pub mod cycle;
+pub mod delivery;
 pub mod exec;
 pub mod forecast;
 pub mod gesture;

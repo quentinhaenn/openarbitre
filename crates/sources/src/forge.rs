@@ -99,7 +99,7 @@ fn version(v: &Value) -> u64 {
 /// The object a `gh api` response describes.
 pub fn parse(kind: ForgeKind, body: &str) -> Result<ForgeObject, PortError> {
     let v: Value = serde_json::from_str(body).or_else(|_| failed("unparsable answer"))?;
-    let head = |p: &Value| p.as_str().map(String::from);
+    let text = |p: &Value| p.as_str().map(String::from);
     match kind {
         ForgeKind::Review => {
             let state = match (v["state"].as_str(), v["merged"].as_bool()) {
@@ -111,7 +111,8 @@ pub fn parse(kind: ForgeKind, body: &str) -> Result<ForgeObject, PortError> {
             Ok(ForgeObject {
                 state,
                 version: version(&v),
-                head: head(&v["head"]["sha"]),
+                head: text(&v["head"]["sha"]),
+                base: text(&v["base"]["ref"]).filter(|b| !b.is_empty()),
                 passed: false,
             })
         }
@@ -127,7 +128,8 @@ pub fn parse(kind: ForgeKind, body: &str) -> Result<ForgeObject, PortError> {
                     ForgeState::Open
                 },
                 version: version(&v),
-                head: head(&v["head_sha"]),
+                head: text(&v["head_sha"]),
+                base: None,
                 passed: done && v["conclusion"].as_str() == Some("success"),
             })
         }
@@ -167,6 +169,15 @@ pub enum Auth<'a> {
     Token(&'a str),
 }
 
+/// What tells `gh` another account or another host than the one Anvil chose.
+pub const ACCOUNT_VARS: [&str; 5] = [
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "GH_HOST",
+];
+
 impl Gh {
     /// Stdout of `gh args`; the child lives only for the call and is killed at the timeout.
     fn run(&self, args: &[String]) -> Result<String, PortError> {
@@ -179,7 +190,7 @@ impl Gh {
             .env("GH_PROMPT_DISABLED", "1")
             .env("GH_NO_UPDATE_NOTIFIER", "1");
         if !matches!(auth, Auth::Ambient) {
-            for v in ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"] {
+            for v in ACCOUNT_VARS {
                 cmd.env_remove(v);
             }
         }

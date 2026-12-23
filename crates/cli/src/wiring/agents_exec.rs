@@ -14,13 +14,17 @@ use std::time::Duration;
 use anvil_agents::exec::*;
 use anvil_agents::gesture::{Origin, WorkItem};
 use anvil_agents::key::{self, rel_dir};
-use anvil_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
-use anvil_agents::pilot::{CopyState, Extension, Unreadable};
+use anvil_agents::lease::{
+    self, Launch, Run, Running, TakeError, Taken, log_path, probe, stop_group,
+};
+use anvil_agents::pilot::{Authorized, CopyState, Extension, Stale, Unreadable};
 use anvil_agents::refusal::*;
 use anvil_agents::reply::CopyCheck;
 use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
+use anvil_core::{ForgeKind, ForgeObject, ForgeState, PortError};
 use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 use anvil_diff::checkout;
+use anvil_sources::forge::ACCOUNT_VARS;
 
 use super::chantier::{self, tied};
 use super::exec_ticket::{self, Ticket, for_call, issue};
@@ -117,6 +121,8 @@ struct Gest {
     rel_dir: String,
     target: String,
     repo: String,
+    /// The first object, as stored.
+    object: String,
     pending: String,
 }
 
@@ -130,6 +136,13 @@ async fn read<S: Store>(ctx: &Context<'_, S>, id: &str) -> Result<Gest, ActionEr
         rel_dir: t("rel_dir"),
         target: t("target"),
         repo: t("repo"),
+        object: match decode(&t("objects")) {
+            Some(Value::List(l)) => match l.into_iter().next() {
+                Some(Value::Str(o)) => o,
+                _ => String::new(),
+            },
+            _ => String::new(),
+        },
         pending: t("pending_source_read"),
         l,
     })
@@ -148,6 +161,54 @@ pub(super) struct Taking {
     running: Running,
     gest: Gest,
     limit: Duration,
+    /// The go a merge was started on.
+    merge_go: Option<Authorized>,
+}
+
+/// ST-208 T-e, N-a: the pull request is no longer what the go was given for. The go is cleared
+/// and the gesture is stale; the refusal to return.
+async fn retargeted<S: Store>(
+    ctx: &Context<'_, S>,
+    id: &str,
+    m: &chantier::MergeRead,
+    go: Option<&Authorized>,
+) -> Result<Option<ActionError>, ActionError> {
+    let (reason, seen_head, field, why) = if go.is_none_or(|a| a.target_branch != m.branch) {
+        let why = format!(
+            "the go was not given for {}, where the pull request merges now",
+            m.branch
+        );
+        ("target_moved", String::new(), "target_branch", why)
+    } else if go.is_none_or(|a| a.head != m.head) {
+        let why = format!(
+            "the go was not given for {}, the head of the pull request now",
+            m.head
+        );
+        ("pr_head_moved", m.head.clone(), "head", why)
+    } else {
+        return Ok(None);
+    };
+    let stale = Stale {
+        reason: reason.into(),
+        seen_head,
+        at: ctx.clock.now() as i64,
+    };
+    let w = fields(
+        id,
+        vec![("stale", stale.encode()), ("authorized", String::new())],
+    );
+    ctx.store.apply(&w).await.map_err(map_apply)?;
+    Ok(Some(refused(Refusal::new(REVISION_STALE, field, why))))
+}
+
+/// A merge whose call did not succeed: GitHub may have merged and lost its answer, so the pull
+/// request read afterwards (`None`: unreadable) decides.
+fn merge_result(res: Res, head: &str, now: Option<&ForgeObject>) -> Res {
+    match now {
+        None => Res::Unknown,
+        Some(p) if p.state == ForgeState::Merged && p.head.as_deref() == Some(head) => Res::Success,
+        Some(_) => res,
+    }
 }
 
 /// The alert of a finished run, deposited by the envelope (a module cannot write signals).
@@ -155,12 +216,25 @@ pub(super) struct Alert(pub String);
 
 impl<R: Repo> Agents<R> {
     /// RG-ST37-1.1, run by the envelope: the lease, the checks in order, `executing`, launch.
+    #[cfg(test)]
     pub(super) async fn take<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         id: &str,
         who: &Ticket,
         store: &Path,
+    ) -> Result<Taking, ActionError> {
+        self.take_with(ctx, id, who, store, &|| Ok(())).await
+    }
+
+    /// `take` with the merge verdict (ST-223 RG-20), asked once ST-208's checks hold.
+    pub(super) async fn take_with<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        id: &str,
+        who: &Ticket,
+        store: &Path,
+        verdict: &dyn Fn() -> Result<(), ActionError>,
     ) -> Result<Taking, ActionError> {
         let log = log_of(store, id)?;
         let g = read(ctx, id).await?;
@@ -179,6 +253,7 @@ impl<R: Repo> Agents<R> {
             return Err(refused(Refusal::new(OUTCOME_RECOVERED, "gesture", why)));
         }
         self.checks(ctx, &g, who).await?;
+        verdict()?;
         #[cfg(any(test, feature = "test-actions"))]
         test_hook::between_check_and_write();
         let now = ctx.clock.now() as i64;
@@ -306,8 +381,13 @@ impl<R: Repo> Agents<R> {
         self.clear_dead_go(ctx, g).await?;
         let who = self.may_ask(ctx, &g.l.ext, who).await;
         take_checks(&g.l.facts(), who).map_err(refused)?;
-        self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
-            .await?;
+        let ext = &g.l.ext;
+        if let Some(m) = self.merge_read(&ctx.store, ctx.projects, ext).await? {
+            if let Some(e) = retargeted(ctx, &g.id, &m, ext.authorized.as_ref()).await? {
+                return Err(e);
+            }
+            self.merge_holds(&ctx.store, ext, &m).await?;
+        }
         let order = Order {
             command: &g.command,
             scope: &g.l.ext.scope,
@@ -316,6 +396,7 @@ impl<R: Repo> Agents<R> {
             copy: &g.l.ext.copy,
             revision: &g.l.ext.revision,
             rel_dir: &g.rel_dir,
+            object: &g.object,
         };
         bound(&g.l.ext.fingerprint, &order)
             .then_some(())
@@ -379,6 +460,10 @@ impl<R: Repo> Agents<R> {
             let why = "deposited again since the checks";
             return Err(refused(Refusal::new(NOT_AUTHORIZED, "authorization", why)));
         }
+        if fresh.l.ext.authorized != g.l.ext.authorized {
+            let why = "another go since the checks";
+            return Err(refused(Refusal::new(NOT_AUTHORIZED, "authorization", why)));
+        }
         // another take may have ended unknown since `take` read: the state read there is stale
         outcome_guard(&fresh.l.ext).map_err(refused)?;
         let settings = ctx
@@ -388,18 +473,35 @@ impl<R: Repo> Agents<R> {
             .map_err(map_store)?;
         let limit = d_exec_secs(settings.and_then(|s| s.text("d_exec_secs")).as_deref());
         let copy = std::path::Path::new(&g.l.ext.copy).join(&g.rel_dir);
-        let launch = Launch {
-            command: &g.command,
-            cwd: &copy,
-            started,
+        let cannot = |why: String| {
+            let why = format!("cannot start: {why}");
+            refused(Refusal::new(EXEC_UNAVAILABLE, "gesture", why))
         };
-        let running = lease.launch(&launch).map_err(|e| {
-            refused(Refusal::new(
-                EXEC_UNAVAILABLE,
-                "gesture",
-                format!("cannot start: {e}"),
-            ))
-        })?;
+        // ST-208 N-a: a merge never runs in the copy its agent writes
+        let merging = g.l.ext.scope == "merge";
+        let cwd = if merging { Path::new("/") } else { &copy };
+        let merge_go = fresh.l.ext.authorized.clone().filter(|_| merging);
+        let (call, env);
+        let run = if merging {
+            let head = merge_go.as_ref().map_or("", |a| a.head.as_str());
+            let made = self.forge.merge_call(&g.l.ext.repo, &g.l.ext.review, head);
+            call = made.map_err(|e| {
+                cannot(match e {
+                    PortError::Failed(m) => m,
+                    other => format!("{other:?}"),
+                })
+            })?;
+            env = ACCOUNT_VARS.map(|v| (v, (v == "GH_TOKEN").then_some(call.token.as_str())));
+            Run::Fixed {
+                program: &call.program,
+                args: &call.args,
+                env: &env,
+            }
+        } else {
+            Run::Shell(&g.command)
+        };
+        let launch = Launch { run, cwd, started };
+        let running = lease.launch(&launch).map_err(|e| cannot(e.to_string()))?;
         let run = Executing {
             started,
             pgid: Some(running.pgid),
@@ -410,6 +512,7 @@ impl<R: Repo> Agents<R> {
             running,
             gest: read(ctx, &g.id).await?,
             limit: Duration::from_secs(limit),
+            merge_go,
         })
     }
 
@@ -422,13 +525,38 @@ impl<R: Repo> Agents<R> {
         let ended = t.running.wait(t.limit);
         let fresh = read(ctx, &t.gest.id).await?;
         let cause = ended_cause(&fresh.l.ext, ended.timed_out);
+        let mut res = result_of(cause, ended.code);
+        // what to say of the branch the merge landed in (ST-208 N-a)
+        let mut landing = None;
+        if let Some(go) = &t.merge_go {
+            let ext = &t.gest.l.ext;
+            let now = self.forge.read(&ext.repo, ForgeKind::Review, &ext.review);
+            let now = now.await.ok();
+            if res != Res::Success {
+                res = merge_result(res, &go.head, now.as_ref());
+            }
+            let branch = &go.target_branch;
+            let landed = now
+                .filter(|p| p.state == ForgeState::Merged && p.head.as_ref() == Some(&go.head))
+                .and_then(|p| p.base);
+            landing = match landed {
+                Some(b) if b == *branch => None,
+                Some(b) => Some(format!("merged into {b}, the go was for {branch}")),
+                None => (res == Res::Success).then(|| {
+                    format!("merged, but its branch could not be checked; the go was for {branch}")
+                }),
+            };
+        }
         let end = Ending {
-            res: result_of(cause, ended.code),
+            res,
             cause,
             code: ended.code,
             copy_changed: self.copy_changed(&fresh).await,
         };
-        let alert = self.write_outcome(ctx, &fresh, &end).await?;
+        let mut alert = self.write_outcome(ctx, &fresh, &end).await?;
+        if let Some(words) = landing {
+            alert = Some(Alert(format!("{}: {words}", fresh.l.item.title)));
+        }
         drop(ended.guard);
         Ok(alert)
     }
@@ -774,12 +902,76 @@ fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), Act
     let mut tid = String::new();
     let _ = std::io::stdin().lock().read_line(&mut tid);
     let t = crate::store::block_on(exec_ticket::redeem(&ctx.store, tid.trim(), id, clock.now()))??;
-    let taking = crate::store::block_on(agents.take(&ctx, id, &t, store))??;
+    // ST-223 RG-20: a run goes through the merge verdict, which `call::execute` never sees here
+    let lifted = std::cell::RefCell::new(Vec::new());
+    let stopped = std::cell::RefCell::new(None);
+    let verdict = || {
+        crate::modules::merge_verdict::gesture(id, &sqlite, &clock)
+            .map(|used| *lifted.borrow_mut() = used)
+            .inspect_err(|e| *stopped.borrow_mut() = Some(e.clone()))
+    };
+    let taken = crate::store::block_on(agents.take_with(&ctx, id, &t, store, &verdict))?;
+    if let Some(e) = stopped.take() {
+        let _ = crate::store::block_on(record_refusal(&ctx, id, &e));
+    }
+    let taking = taken?;
+    let lifted = lifted.take();
     line("taken".into());
-    if let Some(Alert(m)) = crate::store::block_on(agents.finish(&ctx, taking))?? {
+    let alert = crate::store::block_on(agents.finish(&ctx, taking))??;
+    // once `finish` has written the outcome of this run
+    if !lifted.is_empty() {
+        crate::store::block_on(record_overrides(&ctx, id, &lifted))??;
+    }
+    if let Some(Alert(m)) = alert {
         let _ = crate::signals::deposit(&sqlite, clock.now(), "agents", &m);
     }
     Ok(())
+}
+
+/// `outcome` with the `extra` keys added; unchanged when it does not decode.
+fn outcome_with(outcome: &str, extra: Vec<(&str, Value)>) -> String {
+    let Some(Value::Object(mut m)) = decode(outcome) else {
+        return outcome.into();
+    };
+    m.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
+    encode(&Value::Object(m))
+}
+
+/// A run the merge verdict stopped: its outcome says why, since the requester stops waiting (ST-223 RG-20).
+async fn record_refusal<S: Store>(
+    ctx: &Context<'_, S>,
+    id: &str,
+    e: &ActionError,
+) -> Result<(), ActionError> {
+    let at = ctx.clock.now() as i64;
+    let failed = encode_outcome(Res::Failure, at, false, Cause::Exited, None);
+    let mut extra = vec![
+        ("refused", Value::Str(e.id().into())),
+        ("message", Value::Str(e.message().into())),
+    ];
+    extra.extend(e.data().map(|d| ("data", d.clone())));
+    let outcome = outcome_with(&failed, extra);
+    write(ctx, &fields(id, vec![("last_outcome", outcome)]), &[]).await
+}
+
+/// The overrides a run merged under, kept in its outcome (ST-223 RG-21).
+async fn record_overrides<S: Store>(
+    ctx: &Context<'_, S>,
+    id: &str,
+    used: &[anvil_diff::merge::Override],
+) -> Result<(), ActionError> {
+    let st = ctx.store.state("gesture", id).await.map_err(map_store)?;
+    let now = st.and_then(|s| s.text("last_outcome")).unwrap_or_default();
+    let one = |o: &anvil_diff::merge::Override| {
+        let codes = o.codes.iter().map(|c| Value::Str(c.clone())).collect();
+        object([
+            ("reason", Value::Str(o.reason.clone())),
+            ("codes", Value::List(codes)),
+        ])
+    };
+    let kept = Value::List(used.iter().map(one).collect());
+    let outcome = outcome_with(&now, vec![("override", kept)]);
+    write(ctx, &fields(id, vec![("last_outcome", outcome)]), &[]).await
 }
 
 /// A pause for tests between the check and the `executing` write (PROP-ST37-9).
@@ -901,7 +1093,7 @@ mod tests {
             let log = log_path(&self.dir, id).expect("log path");
             let lease = lease::take(&log).expect("take");
             let l = Launch {
-                command: cmd,
+                run: Run::Shell(cmd),
                 cwd: &self.dir,
                 started: 500,
             };
@@ -964,6 +1156,8 @@ mod tests {
         anvil_agents::pilot::Authorized {
             fingerprint: fp,
             at: 1,
+            target_branch: String::new(),
+            head: String::new(),
         }
         .encode()
     }

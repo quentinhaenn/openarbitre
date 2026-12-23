@@ -18,6 +18,8 @@ use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Side
 pub const MAX_COMPARISON_BYTES: usize = 8_388_608;
 /// Segmentation label of ST-199's `canon-2`.
 pub const SEGMENTATION: &str = "canon-2";
+/// Bump when `symbols::annotate`, `mechanical` or `evidence` change what a comparison holds: they have no analyzer version.
+pub const PASSES_VERSION: u32 = 1;
 
 /// What an analyzer returns: its observations and the limits it states (RG-30).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -151,6 +153,17 @@ pub fn build_with(
     analyzers: &[&dyn Analyzer],
     index: &dyn Fn(&str) -> FileIndex,
 ) -> Result<Outcome, SegError> {
+    build_checked(root, base_oid, head_oid, analyzers, index).map(|(outcome, _)| outcome)
+}
+
+/// `build_with`, and whether the result is sound: every analyzer succeeded and no git read of the build failed.
+pub fn build_checked(
+    root: &Path,
+    base_oid: &str,
+    head_oid: &str,
+    analyzers: &[&dyn Analyzer],
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<(Outcome, bool), SegError> {
     let hex = |o: &str| o.len() == 40 && o.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if !(hex(base_oid) && hex(head_oid)) {
         return Err(SegError::InvalidRev);
@@ -168,28 +181,28 @@ pub fn build_with(
     }
     guards(root)?;
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
-        return Ok(unavailable("no_merge_base"));
+        return Ok((unavailable("no_merge_base"), true));
     };
     let blobs = Blobs::new(root);
     blobs.known(&resolved);
     blobs.known(head_oid);
     let count = match section_count(root, &resolved, head_oid) {
         Ok(n) => n,
-        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(SegError::TooLarge) => return Ok((unavailable("comparison_too_large"), true)),
         Err(e) => return Err(e),
     };
     if count > MAX_SECTIONS {
-        return Ok(unavailable("change_too_large"));
+        return Ok((unavailable("change_too_large"), true));
     }
     let diff = match canon_diff(root, &resolved, head_oid) {
         Ok(d) => d,
-        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(SegError::TooLarge) => return Ok((unavailable("comparison_too_large"), true)),
         Err(e) => return Err(e),
     };
     let mut blocks = match segment(&diff) {
         Ok(b) => b,
-        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
-        Err(SegError::TooManyFragments) => return Ok(unavailable("too_many_fragments")),
+        Err(SegError::TooLarge) => return Ok((unavailable("comparison_too_large"), true)),
+        Err(SegError::TooManyFragments) => return Ok((unavailable("too_many_fragments"), true)),
         Err(e) => return Err(e),
     };
     crate::analyzers::symbols::annotate(&blobs, &resolved, head_oid, &mut blocks, index);
@@ -253,9 +266,10 @@ pub fn build_with(
     }
     crate::mechanical::mark_in(&blobs, &mut c);
     if let Some(reason) = size_reason(encode(&c).len()) {
-        return Ok(unavailable(reason));
+        return Ok((unavailable(reason), !blobs.failed()));
     }
-    Ok(Outcome::Built(c))
+    let sound = !blobs.failed() && c.analyzers.iter().all(|a| a.status == Status::Ok);
+    Ok((Outcome::Built(c), sound))
 }
 
 fn unavailable(reason: &'static str) -> Outcome {
@@ -263,7 +277,7 @@ fn unavailable(reason: &'static str) -> Outcome {
 }
 
 /// First line of `git merge-base`; `None` when the commits share no ancestor (exit 1).
-fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
+pub fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
     let args = [
         "--no-replace-objects",
         "--no-lazy-fetch",
@@ -279,8 +293,73 @@ fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, Seg
     if out.status.code() == Some(1) && out.stderr.is_empty() {
         return Ok(None);
     }
-    let err = String::from_utf8_lossy(&out.stderr);
-    Err(SegError::Git(
-        err.lines().next().unwrap_or("git failed").into(),
-    ))
+    Err(git_failed(&out.stderr))
+}
+
+/// `(first parent, merge)` of the merge made on `target` itself whose second parent is `head`; one
+/// that came with another branch is not.
+pub fn merge_of(
+    root: &Path,
+    target: &str,
+    head: &str,
+) -> Result<Option<(String, String)>, SegError> {
+    let range = format!("{head}..{target}");
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "rev-list",
+        "--merges",
+        "--parents",
+        "--first-parent",
+        "--reverse",
+        &range,
+    ];
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
+    if !out.status.success() {
+        return Err(git_failed(&out.stderr));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    Ok(text.lines().find_map(|line| {
+        let mut ids = line.split(' ');
+        let (merge, first) = (ids.next()?, ids.next()?);
+        (ids.next()? == head).then(|| (first.into(), merge.into()))
+    }))
+}
+
+/// The commits of `to` that none of `not` has, oldest first, each with whether it is a merge.
+pub fn commits_between(
+    root: &Path,
+    not: &[&str],
+    to: &str,
+) -> Result<Vec<(String, bool)>, SegError> {
+    let not: Vec<String> = not.iter().map(|n| format!("^{n}")).collect();
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "rev-list",
+        "--parents",
+        "--topo-order",
+        "--reverse",
+        to,
+    ];
+    let args: Vec<&str> = args
+        .into_iter()
+        .chain(not.iter().map(String::as_str))
+        .collect();
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
+    if !out.status.success() {
+        return Err(git_failed(&out.stderr));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let row = |l: &str| {
+        let mut ids = l.split(' ');
+        Some((ids.next()?.to_string(), ids.count() > 1))
+    };
+    Ok(text.lines().filter_map(row).collect())
+}
+
+/// Git's first stderr line as an error.
+fn git_failed(stderr: &[u8]) -> SegError {
+    let err = String::from_utf8_lossy(stderr);
+    SegError::Git(err.lines().next().unwrap_or("git failed").into())
 }

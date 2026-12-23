@@ -53,7 +53,7 @@ let S = fresh()
 const ACTIONS = [
   'agents.gesture.list', 'agents.gesture.show', 'agents.gesture.grant', 'agents.gesture.done', 'agents.gesture.send-back', 'agents.gesture.defer', 'agents.gesture.tick', 'agents.gesture.sub-add',
   'agents.session.list', 'agents.session.stop', 'agents.session.launch', 'agents.session.send', 'agents.exec.recover', 'anvil.source.refresh',
-  'agents.orchestrator.list', 'agents.orchestrator.thread', 'agents.progress.list', 'agents.chantier.list', 'agents.chantier.decide', 'agents.chantier.reopen',
+  'agents.orchestrator.list', 'agents.orchestrator.thread', 'agents.progress.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents', 'agents.chantier.decide', 'agents.chantier.reopen',
   'agents.setup.show', 'agents.setup.start', 'agents.setup.mark', 'agents.trust.set', 'agents.story.draft', 'anvil.kg.question.list', 'anvil.kg.question.show', 'anvil.kg.question.answer', 'agents.roadmap.left', 'agents.roadmap.dates.set',
   'anvil.module.list', 'anvil.module.switch', 'anvil.settings.set', 'anvil.project.list', 'anvil.memory.project.list', 'anvil.kg.search', 'anvil.kg.read', 'anvil.kg.node.add',
   'inbox.list', 'inbox.add', 'inbox.triage', 'inbox.edit', 'inbox.propose', 'inbox.accept', 'inbox.dismiss',
@@ -61,6 +61,8 @@ const ACTIONS = [
   'prs.list', 'prs.account.list', 'prs.version', 'prs.merge', 'diff.summary', 'diff.summarize',
 ]
 
+/** The digest of the hand-over that waits. */
+const HANDED = 'ab'.repeat(32)
 /** The `pilot_only` ones, as `crates/cli/tests/pilot.rs` checks them on the server. Like the server, the stub refuses an action sent by the other route. */
 const DECLARED = new URL('../../../cli/tests/pilot_only/', import.meta.url)
 const RESERVED = new Set(readdirSync(DECLARED).flatMap((f) => readFileSync(new URL(f, DECLARED), 'utf8').split('\n')))
@@ -76,6 +78,8 @@ const READS = {
   'agents.orchestrator.thread': () => ({ messages: [] }),
   'agents.progress.list': () => ({ stories: [{ story: 'ST-900', title: 'A story', source: 'store', repo: '/r/p', waiting: S.waiting, decision: 'd1', kind: 'Normal', steps: [], tasks: [] }] }),
   'agents.chantier.list': () => ({ chantiers: [{ chantier: 'st-900', project: 'p', rev: 3, digest: 'dg', actions: [{ action: 'resume', name: 'agents.chantier.reopen', label: 'Send back', enabled: true, takes_note: true, expects: { chantier: 'st-900', rev: 3 } }] }] }),
+  'agents.chantier.show': () => ({ chantier: 'st-900', project: 'p', current: S.waiting && 'da', end: '', rev: 3, digest: HANDED, phases: S.waiting ? [{ name: 'da', state: 'to_validate' }] : [], history: [], actions: [{ action: 'validate', name: 'agents.chantier.decide', option: 'validate', label: 'Validate', enabled: true, takes_note: false, confirm: false, expects: { chantier: 'st-900', rev: 3, digest: HANDED } }] }),
+  'agents.story.documents': () => ({ found: true, digest: 'd', docs: [{ name: 'da', text: 'An objection', n: 1, at: '' }], phases: [] }),
   'agents.setup.show': () => ({ repos: S.setup }),
   'agents.roadmap.left': () => ({ blocks: [{ repo: '/r/p', stories_left: 1, milestones: [{ milestone: 'M1', stories_left: 1, epics: [] }] }], totals: { stories_left: 1 } }),
   'anvil.project.list': () => ({ projects: [{ name: 'p', environment: 'personal', repos: ['/r/p'] }] }),
@@ -271,9 +275,9 @@ const CASES = [
     next: async (lost) => { if (lost) await move('#/cockpit?g=G2'); await MARK_DONE() }, held: '#/cockpit?g=G2' },
   { fn: 'setting', hash: '#/settings', action: 'pilot/anvil.settings.set', body: { input: { key: 'anvil.presence_minutes', value: '30' } }, read: 'presence', refused: `Refused: ${NO}`,
     prepare: () => fill(MINUTES, '30'), trigger: saveMinutes, done: () => p.evaluate((s) => document.querySelector(s)?.placeholder === '30', MINUTES) },
-  { fn: 'decide', hash: '#/roadmap?g=ST-900', open: true, action: 'pilot/agents.chantier.decide', body: { input: { chantier: 'ST-900', option: 'validate', cites: [], rev: 3, digest: 'dg' } }, read: 'agents.progress.list', refused: `Refused: ${NO}`,
-    trigger: () => click('Approve: next step'), done: async () => !(await shown()).includes('Plan waiting for your review'),
-    next: async (lost) => (lost ? onInbox() : click('Approve: next step')), nextAction: (lost) => (lost ? 'pilot/inbox.triage' : 'pilot/agents.chantier.decide') },
+  { fn: 'decide', hash: '#/roadmap/p?g=ST-900', open: true, action: 'pilot/agents.chantier.decide', body: { input: { chantier: 'st-900', rev: 3, digest: HANDED, option: 'validate', cites: [], project: 'p' } }, read: 'agents.progress.list', refused: NO,
+    prepare: () => click("Open the devil's advocate"), trigger: () => click('Approve'), done: async () => !(await button('Approve')),
+    next: async (lost) => (lost ? onInbox() : click('Approve')), nextAction: (lost) => (lost ? 'pilot/inbox.triage' : 'pilot/agents.chantier.decide') },
   { fn: 'switchModule', hash: '#/settings?m=diff', action: 'pilot/anvil.module.switch', body: { input: { module: 'diff', enabled: false } }, read: 'anvil.module.list', refused: NO,
     trigger: () => click('Diff module'), done: () => has('[aria-label="Diff module"][aria-checked="false"]') },
   { fn: 'run', hash: '#/inbox', open: true, action: 'pilot/inbox.triage', body: { input: { id: 'f1', to: 'story' } }, read: 'inbox.list', refused: `Refused: ${NO}`,
@@ -558,6 +562,7 @@ const limitSteps = [
     S.muteAfterWrite = S.mute = followUp(c.read)
     await unknownOnce(c.action, c.body)
     await waited()
+    // nothing is released for `decide`: the document read an approval makes again (ST-239 R-4) is never muted
     await c.trigger()
     await requested(c.action, 2)
   }]),

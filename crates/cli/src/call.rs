@@ -117,6 +117,7 @@ pub(crate) fn execute(
         ));
     }
     let input = modules::repo::declared(&action.name, input, store, &principal, clock)?;
+    let input = modules::merge_verdict::guard(&action.name, input, store, clock)?;
     let first = action.name.split('.').next().unwrap_or_default();
     let r = match modules::get(modules, first) {
         None => {
@@ -149,11 +150,13 @@ pub(crate) fn execute(
     let r = if action.name == "prs.merge" {
         // merged already: nothing may hide the result
         let projects = projects_of("agents", store).unwrap_or_default();
-        modules::with_close(&action.name, r, store, author, clock, &projects)
+        let forge = modules::envforge::EnvForge::new(5_000);
+        modules::with_close(&action.name, r, store, author, clock, &projects, &forge)
     } else {
         r
     };
     let r = modules::prs_triage::with_triage(&action.name, r, store, author, clock);
+    let r = modules::prs_triage::with_merge(&action.name, r, store, author, clock);
     settle(action, r)
 }
 

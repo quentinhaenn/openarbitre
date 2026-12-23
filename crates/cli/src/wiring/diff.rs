@@ -10,16 +10,18 @@ use std::time::{Duration, Instant};
 
 use anvil_codegraph::{Cache, EXTRACTOR_VERSION, FileIndex, Stats, blob_sha, extract_rust};
 use anvil_core::{
-    ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
-    Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
+    ActionDescriptor, ActionError, Change, Context, Field, LocalBoxFuture, LoggedAs, Module,
+    ModuleStore, Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
 };
+use anvil_diff::analyzers::indexed_version;
 use anvil_diff::summary::Summary;
-use anvil_diff::verdict::{self, Review};
+use anvil_diff::verdict::{self, Review, Unreadable};
 use anvil_diff::{checkout, comparison, hook, repo};
 use anvil_sources::forge::pr_locator;
 
 use super::foundation::{object, prop, string, text};
 use crate::store::{map_apply, map_store};
+pub(crate) use diff_review::merge_verdict;
 
 pub struct Diff;
 
@@ -46,6 +48,27 @@ fn current_dir() -> Result<PathBuf, ActionError> {
 /// `diff.summarize` and `diff.summary` answers: the contract keys.
 fn output() -> Schema {
     anvil_diff::summary::output_schema()
+}
+
+/// `diff.summary` answers: the contract keys and their age.
+fn summary_output() -> Schema {
+    let Schema::Object(mut props) = output() else {
+        unreachable!("the summary schema is an object")
+    };
+    let words = |w: &[&str]| Schema::Enum(w.iter().map(|w| w.to_string()).collect());
+    props.push(prop(
+        "freshness",
+        "Whether the summary still describes the head, computed at each read.",
+        true,
+        words(&["current", "stale", "unknown"]),
+    ));
+    props.push(prop(
+        "stale_because",
+        "What is known to differ; present only when stale.",
+        false,
+        Schema::List(Box::new(words(&["base", "analysis"]))),
+    ));
+    Schema::Object(props)
 }
 
 fn summarize_output() -> Schema {
@@ -75,9 +98,12 @@ async fn stored<S: Store>(
     Ok(body.and_then(|b| Summary::from_body(head, b.as_bytes())))
 }
 
-/// Decisions of the stored summary of `head`, if any (ST-181).
+/// Decisions of the stored summary of `head` by the current analysis, if any (ST-181, ST-225).
 pub(super) async fn decision_count<S: Store>(view: &ModuleStore<'_, S>, head: &str) -> Option<u64> {
     let summary = stored(view, head).await.ok()??;
+    if summary.analysis.as_deref() != Some(indexed_version()) {
+        return None;
+    }
     Some(summary.decisions?.len() as u64)
 }
 
@@ -139,14 +165,19 @@ pub(super) async fn clone_of<S: Store>(
         .and_then(|s| s.text("path"))
         .map(PathBuf::from)
         .ok_or_else(not_local)?;
-    let same = path.is_dir()
-        && checkout::origin_repo(&path).as_ref() == Some(&key)
-        && checkout::main_tree(&path).ok().as_deref() == Some(path.as_path());
-    same.then_some(path).ok_or_else(not_local)
+    clone_is(&path, &key).then_some(path).ok_or_else(not_local)
 }
 
-/// `git fetch origin refs/pull/<n>/head` in `root`: `FETCH_HEAD` only, no ref moves (RG-ST64-7.2).
-fn fetch_pull(root: &Path, n: u64) -> Result<(), String> {
+/// Whether `path` is the main tree of the clone of `key` (lowercased `(owner, repo)`).
+fn clone_is(path: &Path, key: &(String, String)) -> bool {
+    path.is_dir()
+        && checkout::origin_repo(path).as_ref() == Some(key)
+        && checkout::main_tree(path).ok().as_deref() == Some(path)
+}
+
+/// `git fetch origin <refspec>` in `root`, with a deadline. A refspec with no destination moves no
+/// ref, only `FETCH_HEAD` (RG-ST64-7.2).
+pub(super) fn fetch(root: &Path, refspec: &str) -> Result<(), String> {
     let mut c = Command::new("git");
     c.current_dir(root)
         .args([
@@ -157,7 +188,7 @@ fn fetch_pull(root: &Path, n: u64) -> Result<(), String> {
             "--quiet",
             "origin",
         ])
-        .arg(format!("refs/pull/{n}/head"))
+        .arg(refspec)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -199,11 +230,23 @@ fn pull_head(root: &Path, n: u64, head: Option<&str>) -> Result<String, ActionEr
     if let Some(h) = head.filter(|h| checkout::has_commit(root, h)) {
         return Ok(h.into());
     }
-    fetch_pull(root, n).map_err(|_| gone())?;
+    fetch(root, &format!("refs/pull/{n}/head")).map_err(|_| gone())?;
     let fetched = checkout::commit_sha(root, "FETCH_HEAD").ok_or_else(gone)?;
     match head {
         Some(h) if h != fetched => Err(gone()),
         _ => Ok(fetched),
+    }
+}
+
+/// Fetches the base branch when the clone lacks the commit the forge names; a failure is left to
+/// `diff.report`, which then says `base_unavailable`.
+fn fetch_base(root: &Path, input: &Value) {
+    let oid = diff_current::forge(input, "base_oid").filter(|o| head_ok(o));
+    let name = diff_current::forge(input, "base_ref");
+    if let Some((oid, name)) = oid.zip(name)
+        && !checkout::has_commit(root, oid)
+    {
+        let _ = fetch(root, &format!("refs/heads/{name}"));
     }
 }
 
@@ -280,6 +323,7 @@ async fn summarize<S: Store>(
         Some((owner, repo, n)) => {
             let root = clone_of(view, owner, repo).await?;
             let head = pull_head(&root, n, head)?;
+            fetch_base(&root, input);
             (root, Some(head))
         }
         None => {
@@ -291,11 +335,63 @@ async fn summarize<S: Store>(
     let computed = summarize_cached(&root, head.as_deref(), base, &super::code::cache_db())?.0;
     let written = computed.default_base && store(view, &computed.summary).await?;
     register(view, &repo::root(&root)?).await;
-    let reviews = match pr {
+    let (reviews, unread) = match pr {
         Some(p) => reviews_of(view, p).await?,
-        None => Vec::new(),
+        None => Default::default(),
     };
-    Ok(with_written(computed.summary.reviewed(&reviews), written))
+    Ok(with_written(
+        computed.summary.reviewed(&reviews, &unread),
+        written,
+    ))
+}
+
+/// The answer plus `freshness`, and `stale_because` when stale (docs/contract/ST-118.md, ST-225).
+fn with_age(v: Value, because: &[&str], known: bool) -> Value {
+    let Value::Object(mut m) = v else {
+        unreachable!("a summary is an object")
+    };
+    let word = match (because.is_empty(), known) {
+        (false, _) => "stale",
+        (true, true) => "current",
+        (true, false) => "unknown",
+    };
+    m.insert("freshness".into(), Value::Str(word.into()));
+    if !because.is_empty() {
+        let list = because.iter().map(|b| Value::Str((*b).into())).collect();
+        m.insert("stale_because".into(), Value::List(list));
+    }
+    Value::Object(m)
+}
+
+/// The most the age of a stored summary may take to read, in all (ST-225).
+const AGE_LIMIT: Duration = Duration::from_secs(2);
+
+/// Whether the stored base is still the merge base of the head with the local default branch;
+/// `None` when the clone cannot tell, or not within `AGE_LIMIT` (its git is then killed).
+async fn same_base<S: Store>(
+    view: &ModuleStore<'_, S>,
+    (owner, name): (&str, &str),
+    s: &Summary,
+) -> Option<bool> {
+    let until = Instant::now() + AGE_LIMIT;
+    let key = (owner.to_ascii_lowercase(), name.to_ascii_lowercase());
+    let id = format!("{}/{}", key.0, key.1);
+    let st = present(view.state(CLONE, &id).await.ok()?);
+    let path = PathBuf::from(st?.text("path")?);
+    let (head, base) = (s.head.clone(), s.base.clone());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let read = repo::within(until, || {
+            clone_is(&path, &key).then_some(())?;
+            comparison::guards(&path).ok()?;
+            let rev = checkout::default_base(&path)?;
+            Some(repo::merge_base_at(&path, &rev, &head).ok()? == base)
+        });
+        let _ = tx.send(read);
+    });
+    rx.recv_timeout(until.saturating_duration_since(Instant::now()))
+        .ok()
+        .flatten()
 }
 
 async fn summary<S: Store>(
@@ -309,9 +405,16 @@ async fn summary<S: Store>(
         .and_then(pr_locator)
         .ok_or_else(pr_invalid)?;
     let pr = text(input, "pr").unwrap_or_default();
-    let reviews = reviews_of(view, pr).await?;
+    let (reviews, unread) = reviews_of(view, pr).await?;
     if let Some(found) = stored(view, head).await? {
-        return Ok(found.reviewed(&reviews));
+        let analysis = found.analysis.as_deref().map(|a| a == indexed_version());
+        let base = same_base(view, (owner, repo), &found).await;
+        let because: Vec<&str> = [("base", base), ("analysis", analysis)]
+            .into_iter()
+            .filter_map(|(key, same)| (same == Some(false)).then_some(key))
+            .collect();
+        let known = base.is_some() && analysis.is_some();
+        return Ok(with_age(found.reviewed(&reviews, &unread), &because, known));
     }
     let root = clone_of(view, owner, repo).await?;
     comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
@@ -321,93 +424,44 @@ async fn summary<S: Store>(
             "no stored summary, and the head is not in the local clone",
         ));
     }
-    Ok(
-        summarize_cached(&root, Some(head), None, &super::code::cache_db())?
-            .0
-            .summary
-            .reviewed(&reviews),
-    )
+    let computed = summarize_cached(&root, Some(head), None, &super::code::cache_db())?.0;
+    Ok(with_age(
+        computed.summary.reviewed(&reviews, &unread),
+        &[],
+        true,
+    ))
 }
 
-/// The readable reviews of the pull request `pr`; an unreadable record is ignored.
+/// The reviews of the pull request `pr`: the readable ones, and the records that do not decode.
 async fn reviews_of<S: Store>(
     view: &ModuleStore<'_, S>,
     pr: &str,
-) -> Result<Vec<Review>, ActionError> {
+) -> Result<(Vec<Review>, Vec<Unreadable>), ActionError> {
     let prefix = verdict::prefix(pr);
     let all = view.records(REVIEW).await.map_err(map_store)?;
-    Ok(all
-        .into_iter()
-        .filter(|(id, _)| id.starts_with(&prefix))
-        .filter_map(|(id, st)| {
-            let st = present(Some(st))?;
-            Review::from_body(&id, st.text("body")?.as_bytes())
-        })
-        .collect())
-}
-
-/// `diff.review`: the pilot's judgement of one decision of the stored summary of `head`.
-async fn review<S: Store>(
-    input: &Value,
-    view: &ModuleStore<'_, S>,
-    now: u64,
-) -> Result<Output, ActionError> {
-    let head = text(input, "head")
-        .filter(|h| head_ok(h))
-        .ok_or_else(pr_invalid)?;
-    let pr = text(input, "pr")
-        .filter(|p| pr_locator(p).is_some())
-        .ok_or_else(pr_invalid)?;
-    let (id, digest) = (
-        text(input, "decision").unwrap_or_default(),
-        text(input, "digest").unwrap_or_default(),
-    );
-    let state = text(input, "state")
-        .and_then(verdict::State::parse)
-        .ok_or_else(|| {
-            refusal(
-                "review_state_invalid",
-                "state is accepted, rejected or to_review",
-            )
-        })?;
-    let reason = text(input, "reason");
-    let reason_ok = match reason {
-        None => true,
-        Some(r) => state != verdict::State::ToReview && verdict::valid_reason(r),
-    };
-    if !reason_ok {
-        return Err(refusal(
-            "review_reason_invalid",
-            "a reason is one line of at most 200 characters and only goes with accepted or rejected",
-        ));
+    let (mut reviews, mut unread) = (Vec::new(), Vec::new());
+    for (id, st) in all {
+        let Some(decision) = id.strip_prefix(&prefix) else {
+            continue;
+        };
+        let Some(st) = present(Some(st)) else {
+            continue;
+        };
+        let body = match st.fields.get(&Field("body".into())).map(|f| &f.change) {
+            Some(Change::Field { value, .. }) => Some(&value.0),
+            _ => None,
+        };
+        match body.and_then(|b| Review::from_body(&id, b)) {
+            Some(r) => reviews.push(r),
+            None => unread.push(Unreadable {
+                decision: decision.into(),
+                digest: body.map_or_else(String::new, |b| {
+                    anvil_codegraph::rust::items::sha256_hex(b)[..16].to_string()
+                }),
+            }),
+        }
     }
-    let decided = stored(view, head)
-        .await?
-        .and_then(|s| s.decisions)
-        .and_then(|ds| ds.into_iter().find(|d| d.id == id && d.digest() == digest))
-        .ok_or_else(|| {
-            refusal(
-                "review_stale",
-                "the decision is not in the stored summary of that head, or it changed",
-            )
-        })?;
-    let rec = Review {
-        decision: id.into(),
-        state,
-        reason: reason.map(String::from),
-        head: head.into(),
-        digest: digest.into(),
-        summary: decided.summary,
-        at: i64::try_from(now).unwrap_or(i64::MAX),
-    };
-    let change = Change::field("body", &rec.to_body());
-    view.apply(&[(REVIEW.into(), verdict::key(pr, id), change)])
-        .await
-        .map_err(map_apply)?;
-    Ok(object([
-        ("decision", Value::Str(id.into())),
-        ("state", Value::Str(state.as_str().into())),
-    ]))
+    Ok((reviews, unread))
 }
 
 /// The hooks directory the pilot's own git configuration names (`core.hooksPath` honoured).
@@ -539,44 +593,9 @@ impl<S: Store> Module<S> for Diff {
                     prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
                     prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
                 ],
-                output(),
+                summary_output(),
                 false,
             ),
-            ActionDescriptor {
-                pilot_only: true,
-                ..descriptor(
-                    "diff.review",
-                    "Records the pilot's judgement of one decision of a stored pull request summary; the last one wins and it applies while the decision's digest is unchanged.",
-                    vec![
-                        prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
-                        prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
-                        prop("decision", "Decision id.", true, string(None)),
-                        prop(
-                            "digest",
-                            "Digest of the decision as read.",
-                            true,
-                            string(None),
-                        ),
-                        prop(
-                            "state",
-                            "accepted, rejected or to_review.",
-                            true,
-                            string(None),
-                        ),
-                        prop(
-                            "reason",
-                            "One line, at most 200 characters.",
-                            false,
-                            string(None),
-                        ),
-                    ],
-                    Schema::Object(vec![
-                        prop("decision", "Decision id.", true, string(None)),
-                        prop("state", "State recorded.", true, string(None)),
-                    ]),
-                    true,
-                )
-            },
             descriptor(
                 "diff.hook.install",
                 "Installs the opt-in pre-push hook that stores the decision summary of each pushed branch; it never blocks the push.",
@@ -592,6 +611,7 @@ impl<S: Store> Module<S> for Diff {
         ]
         .into_iter()
         .chain(diff_interpret::descriptors())
+        .chain(diff_review::descriptors())
         .collect()
     }
 
@@ -605,10 +625,16 @@ impl<S: Store> Module<S> for Diff {
             match action {
                 "diff.summarize" => summarize(&input, &ctx.store).await,
                 "diff.summary" => summary(&input, &ctx.store).await,
-                "diff.review" => review(&input, &ctx.store, ctx.clock.now()).await,
                 "diff.hook.install" => install_hook(&ctx.store).await,
                 "diff.excerpt" => diff_read::excerpt(&input),
-                "diff.report" => diff_read::report(&input, &ctx.store).await,
+                "diff.report" => diff_read::report(&input, &ctx.store, ctx.clock.now()).await,
+                "diff.verdict" => diff_review::verdict(&input, ctx).await,
+                "diff.ask" => diff_review::ask(&input, ctx).await,
+                "diff.answer" => diff_review::pilot_answer(&input, ctx).await,
+                "diff.objection.resolve" => diff_review::resolve_objection(&input, ctx).await,
+                "diff.reviews" => diff_review::reviews(&input, &ctx.store).await,
+                "diff.gate" => merge_verdict::gate(&input, ctx).await,
+                "diff.override" => merge_verdict::overriding(&input, ctx).await,
                 "diff.interpret" => diff_interpret::interpret(&input, ctx).await,
                 "diff.policy.set" => diff_interpret::set_policy(&input, ctx).await,
                 "diff.interpretation.purge" => diff_interpret::purge(&input, ctx).await,
@@ -676,6 +702,23 @@ impl<S: Store> Module<S> for Diff {
                     });
                 }
             }
+            let review = |c: &str| diff_review::RECORDS.contains(&c);
+            for (category, id) in records.iter().filter(|(c, _)| review(c)) {
+                let Some(st) = present(view.state(category, id).await?) else {
+                    continue;
+                };
+                if diff_review::unreadable(category, st.text("body").as_deref()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "review_unreadable".into(),
+                        message: format!("{category} {id}: cannot be read"),
+                    });
+                }
+            }
             Ok(problems)
         })
     }
@@ -688,8 +731,14 @@ pub(crate) use diff_current::with_forge;
 #[path = "diff_interpret.rs"]
 mod diff_interpret;
 
+#[path = "diff_prepared.rs"]
+mod diff_prepared;
+
 #[path = "diff_read.rs"]
 mod diff_read;
+
+#[path = "diff_review.rs"]
+pub(crate) mod diff_review;
 
 #[cfg(test)]
 #[path = "diff_tests.rs"]
@@ -700,6 +749,10 @@ mod tests;
 mod review_tests;
 
 #[cfg(test)]
+#[path = "diff_prepared_tests.rs"]
+mod prepared_tests;
+
+#[cfg(test)]
 #[path = "diff_store_tests.rs"]
 mod store_tests;
 
@@ -708,3 +761,15 @@ mod store_tests;
 // The test shares `tests/support/fake_claude.rs` with the adapter tests.
 #[allow(clippy::duplicate_mod)]
 mod interpret_tests;
+
+#[cfg(test)]
+#[path = "diff_verdict_tests.rs"]
+mod verdict_tests;
+
+#[cfg(test)]
+#[path = "diff_merge_tests.rs"]
+mod merge_tests;
+
+#[cfg(test)]
+#[path = "diff_port_tests.rs"]
+mod port_tests;

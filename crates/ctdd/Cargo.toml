@@ -19,3 +19,7 @@ required-features = ["rt"]
 [[test]]
 name = "rt_off"
 required-features = ["rt"]
+
+[[test]]
+name = "rt_parallel"
+required-features = ["rt"]

@@ -199,5 +199,7 @@ pub fn allowed_actions(head: &str, at: Pointed, now: &Now) -> Vec<Action> {
         None if owed => &[Acknowledged],
         None => &[],
     };
-    verdicts.iter().copied().map(act).collect()
+    // a live decision also listed as withdrawn (RG-26)
+    let clear = (live.is_some() && owed).then_some(Acknowledged);
+    verdicts.iter().copied().chain(clear).map(act).collect()
 }

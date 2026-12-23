@@ -1250,6 +1250,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             let sheet = sheet.as_deref();
             ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store);
         }
+        ask.prompt += &self
+            .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id)
+            .await?;
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
         let spec = match self
@@ -1644,9 +1647,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         let now = ctx.clock.now();
         let ask_of = asks(&super::waiting(&ctx.store).await?);
         let listed = recs_now(&ctx.store, &data, now).await?;
-        let returned = returned_ids(&ctx.store, &listed).await?;
         let all: Vec<&Rec> = listed.iter().map(|(r, _)| r).collect();
         let (reg, observed) = (scope::Registry(ctx.projects), read_at(&data));
+        let returned = returned_ids(&ctx.store, &reg, &listed).await?;
         let since = observed_since(all.iter().copied(), observed, now);
         // the work item of each row, read once per (item, project)
         let mut items = BTreeMap::new();
@@ -2111,26 +2114,33 @@ struct Reserved {
 /// a gesture they deposited, a report (ST-194 T-2).
 async fn returned_ids<S: Store>(
     view: &ModuleStore<'_, S>,
+    reg: &scope::Registry<'_>,
     sessions: &[(Rec, State)],
 ) -> Result<std::collections::BTreeSet<String>, ActionError> {
     let mut out = std::collections::BTreeSet::new();
     let mut reported = std::collections::BTreeSet::new();
     for (_, st) in view.records("gesture").await.map_err(map_store)? {
         let session = st.text("session").unwrap_or_default();
+        if st.text("form").as_deref() == Some("point") {
+            // the project of the reporting session; a pilot's point (no session) names the item alone
+            let by = sessions.iter().find(|(r, _)| r.id == session);
+            let project = by.and_then(|(r, _)| scope::session_project(reg, r));
+            if session.is_empty() || project.is_some() {
+                reported.insert((project, st.text("chantier").unwrap_or_default()));
+            }
+        }
         if !session.is_empty() {
             out.insert(session);
         }
-        if st.text("form").as_deref() == Some("point") {
-            reported.insert(st.text("chantier").unwrap_or_default());
-        }
     }
     for (r, _) in sessions {
-        // ponytail: report points carry no session; per-session attribution needs a field (ST-194)
-        if reported.contains(&r.chantier) {
+        // ponytail: a pilot's point (no session) still matches every homonym (ST-194)
+        let mine = (scope::session_project(reg, r), r.chantier.clone());
+        if reported.contains(&(None, r.chantier.clone())) || reported.contains(&mine) {
             out.insert(r.id.clone());
             continue;
         }
-        let Some(work) = super::chantier::load(view, &r.chantier).await? else {
+        let Some(work) = scope::session_item(view, reg, r).await? else {
             continue;
         };
         if work

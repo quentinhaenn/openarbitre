@@ -1,14 +1,13 @@
 //! ST-53 T-1: the merge guard and the grammars (matrix rows 4 to 15, 25, 26, 41; INV-ST53-1, 2, 10).
 
 use anvil_prs::{
-    CheckState, Checked, Mergeable, Pr, PrState, Refusal, Verdict, blocker, decide, head_ok,
-    login_ok, message_ok, message_with_override, parse_locator, reason_ok, title_ok,
+    CheckState, Checked, Mergeable, Pr, PrState, Refusal, blocker, decide, head_ok, held_back,
+    login_ok, message_ok, parse_locator, title_ok,
 };
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// A guard row: the id it must give and the change that triggers it.
-type FnRow = (&'static str, fn(&mut Pr));
 type Row = (&'static str, Box<dyn Fn(&mut Pr)>);
 
 fn pr() -> Pr {
@@ -36,11 +35,12 @@ fn pr() -> Pr {
         changed_files: 0,
         paths_truncated: false,
         base_oid: String::new(),
+        body_hash: String::new(),
     }
 }
 
 fn dec(p: &Pr, head: &str) -> Result<Checked, Refusal> {
-    decide(p, head, None, None)
+    decide(p, head, "main", None, None)
 }
 
 fn id(r: Result<Checked, Refusal>) -> &'static str {
@@ -157,8 +157,21 @@ fn locators() {
         Some(("a.b", "c_d-e", "120"))
     );
     for bad in [
-        "../x#1", "a/b#01", "a/b#0", "a/b#", "a/b", "a#1", "a/b#1x", "a b/c#1", "a/b/c#1", "./b#1",
-        "a/..#1", "a/b#-1", "",
+        "../x#1",
+        "a/b#01",
+        "a/b#0",
+        "a/b#",
+        "a/b",
+        "a#1",
+        "a/b#1x",
+        "a b/c#1",
+        "a/b/c#1",
+        "./b#1",
+        "a/..#1",
+        "a/b#-1",
+        "",
+        // 2^64: the merge verdict cannot read it, so the merge must not either
+        "a/b#18446744073709551616",
     ] {
         assert_eq!(parse_locator(bad), None, "{bad}");
     }
@@ -199,183 +212,56 @@ fn logins() {
     assert!(!login_ok(&"a".repeat(40)));
 }
 
-fn fail(names: &[&str]) -> Verdict {
-    Verdict::Fail(names.iter().map(|n| n.to_string()).collect())
-}
-
+// CTDD: M-b (docs/contract/ST-208.md): `main` and `release` can be at one commit
 #[test]
-fn a_fail_verdict_refuses_and_lists_the_violated_rules() {
-    // row 47
-    let v = fail(&["no token in the URL", "sessions expire"]);
-    let r = decide(&pr(), HEAD, Some(&v), None).unwrap_err();
-    assert_eq!(r.id(), "pr_decision_failed");
-    assert_eq!(
-        r.message(),
-        "the decision summary fails: no token in the URL, sessions expire; a reason allows Merge anyway"
-    );
-}
-
-#[test]
-fn a_pass_verdict_merges_and_says_it_was_checked() {
-    // rows 48, 52
-    assert_eq!(
-        decide(&pr(), HEAD, Some(&Verdict::Pass), None),
-        Ok(Checked::Done)
-    );
-}
-
-#[test]
-fn no_verdict_merges_and_says_nothing_was_checked() {
-    // row 49
-    assert_eq!(decide(&pr(), HEAD, None, None), Ok(Checked::NotAvailable));
-}
-
-#[test]
-fn an_unreadable_summary_refuses() {
-    // row 50
-    let r = decide(&pr(), HEAD, Some(&Verdict::Unreadable), None).unwrap_err();
-    assert_eq!(r.id(), "pr_decision_unreadable");
-}
-
-#[test]
-fn the_github_facts_refuse_before_the_verdict_and_the_message_is_bounded() {
+fn a_pull_request_that_goes_elsewhere_than_shown_is_refused() {
+    let to = |p: &Pr, base: &str| decide(p, HEAD, base, None, None);
     let mut p = pr();
+    assert_eq!(to(&p, "main"), Ok(Checked::NotAvailable));
+    p.base = "release".into();
+    let r = to(&p, "main").unwrap_err();
+    assert_eq!(r.id(), "pr_target_moved");
+    assert!(r.message().contains("release"), "{}", r.message());
+    // said before what blocks it, after what is no longer the same commit or open
     p.draft = true;
-    assert_eq!(
-        decide(&p, HEAD, Some(&fail(&["x"])), None)
-            .unwrap_err()
-            .id(),
-        "pr_draft"
-    );
-    let many: Vec<String> = (0..25).map(|i| format!("r{i}")).collect();
-    let m = Refusal::DecisionFailed(many).message();
-    assert!(m.contains("r19;") && !m.contains("r20"), "{m}");
-    let long = Refusal::DecisionFailed(vec!["é".repeat(300)]).message();
-    let tail = "; a reason allows Merge anyway".len();
-    assert_eq!(
-        long.chars().count(),
-        "the decision summary fails: ".len() + 120 + tail
-    );
+    assert_eq!(id(to(&p, "main")), "pr_target_moved");
+    p.head = "f".repeat(40);
+    assert_eq!(id(to(&p, "main")), "pr_head_moved");
 }
 
-const WHY: &str = "hotfix, rule a is being rewritten";
-
+// CTDD: ST-208 N-a: the pilot's go covers a check the branch does not require, nothing else
 #[test]
-fn a_fail_with_a_valid_reason_is_overridden() {
-    // rows 54, 56
-    let v = fail(&["a", "b"]);
-    assert_eq!(
-        decide(&pr(), HEAD, Some(&v), Some(WHY)),
-        Ok(Checked::Overridden)
-    );
-    assert_eq!(
-        decide(&pr(), HEAD, Some(&v), Some("  padded  ")),
-        Ok(Checked::Overridden)
-    );
-    let u = Verdict::Unreadable;
-    assert_eq!(
-        decide(&pr(), HEAD, Some(&u), Some(WHY)),
-        Ok(Checked::Overridden)
-    );
-}
-
-#[test]
-fn a_fail_without_a_reason_is_still_refused() {
-    // row 53
-    let r = decide(&pr(), HEAD, Some(&fail(&["a"])), None).unwrap_err();
-    assert_eq!(r.id(), "pr_decision_failed");
-}
-
-#[test]
-fn a_blank_or_malformed_reason_is_refused_whatever_the_verdict() {
-    // rows 55, 58
-    let bad = [
-        "".to_string(),
-        "   ".into(),
-        "\t".into(),
-        "a\nb".into(),
-        "x".repeat(501),
-    ];
-    for reason in &bad {
-        for v in [None, Some(Verdict::Pass), Some(fail(&["a"]))] {
-            let r = decide(&pr(), HEAD, v.as_ref(), Some(reason)).unwrap_err();
-            assert_eq!(r.id(), "pr_override_reason_invalid", "{reason:?}");
+fn what_holds_back_an_authorized_merge_is_the_blocker_without_its_checks() {
+    let mut p = pr();
+    for checks in [
+        CheckState::Failure,
+        CheckState::Pending,
+        CheckState::None,
+        CheckState::Success,
+    ] {
+        p.checks = checks;
+        for (state, want) in [
+            ("clean", None),
+            ("unstable", None),
+            ("behind", Some("pr_behind")),
+            ("blocked", Some("pr_blocked")),
+            ("a word GitHub adds", Some("pr_blocked")),
+        ] {
+            p.merge_state = state.into();
+            assert_eq!(held_back(&p).map(|r| r.id()), want, "{checks:?} {state}");
         }
     }
-    assert_eq!(
-        decide(&pr(), HEAD, Some(&fail(&["a"])), Some(&"x".repeat(500))),
-        Ok(Checked::Overridden)
-    );
-}
-
-#[test]
-fn a_reason_with_a_pass_or_no_verdict_overrides_nothing() {
-    // row 57
-    assert_eq!(
-        decide(&pr(), HEAD, Some(&Verdict::Pass), Some(WHY)),
-        Ok(Checked::Done)
-    );
-    assert_eq!(
-        decide(&pr(), HEAD, None, Some(WHY)),
-        Ok(Checked::NotAvailable)
-    );
-}
-
-#[test]
-fn an_override_passes_no_other_row() {
-    // row 59
-    let v = fail(&["a"]);
-    let rows: Vec<FnRow> = vec![
-        ("pr_draft", |p| p.draft = true),
-        ("pr_head_moved", |p| p.head = "f".repeat(40)),
-        ("pr_checks_failed", |p| p.checks = CheckState::Failure),
-        ("pr_conflict", |p| p.mergeable = Mergeable::Conflicting),
-        ("pr_blocked", |p| p.merge_state = "blocked".into()),
-        ("pr_not_open", |p| p.state = PrState::Merged),
-    ];
-    for (want, edit) in rows {
-        let mut p = pr();
-        edit(&mut p);
-        assert_eq!(
-            decide(&p, HEAD, Some(&v), Some(WHY)).unwrap_err().id(),
-            want
-        );
-    }
-}
-
-#[test]
-fn the_override_leaves_two_trailer_lines_on_the_message() {
-    let v = fail(&["a", "b"]);
-    assert_eq!(
-        message_with_override("Fix login\n", WHY, &v),
-        "Fix login\n\nDecision-Override: hotfix, rule a is being rewritten\nDecision-Check: fail (a, b)"
-    );
-    assert_eq!(
-        message_with_override("", " why ", &Verdict::Unreadable),
-        "Decision-Override: why\nDecision-Check: unreadable"
-    );
-    let many: Vec<String> = (0..25).map(|i| format!("r{i}")).collect();
-    let m = message_with_override("m", "w", &Verdict::Fail(many));
-    assert!(m.ends_with("r19)") && !m.contains("r20"), "{m}");
-    assert!(reason_ok("one line") && !reason_ok("") && !reason_ok("a\nb"));
-    for blank in [
-        "\u{200B}",
-        "\u{200C}\u{200D}",
-        "\u{FEFF}",
-        " \u{200B} ",
-        "\u{200B}\u{FEFF}\u{200D}",
-    ] {
-        assert!(!reason_ok(blank), "{blank:?}");
-        assert_eq!(
-            decide(
-                &pr(),
-                HEAD,
-                Some(&Verdict::Fail(vec!["a".into()])),
-                Some(blank)
-            ),
-            Err(Refusal::OverrideReasonInvalid),
-            "{blank:?}"
-        );
-    }
-    assert!(reason_ok("a\u{200B}b") && reason_ok("\u{200B}x"));
+    p.merge_state = "clean".into();
+    p.mergeable = Mergeable::Unknown;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_mergeability_unknown");
+    p.mergeable = Mergeable::Conflicting;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_conflict");
+    p.draft = true;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_draft");
+    p.state = PrState::Closed;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_not_open");
+    // the merge from Review still refuses the unstable state
+    let mut p = pr();
+    p.merge_state = "unstable".into();
+    assert_eq!(blocker(&p).unwrap().id(), "pr_blocked");
 }

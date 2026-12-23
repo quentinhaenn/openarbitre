@@ -247,3 +247,11 @@ Verdict: not ready, two blocking findings. Both are corrected here: the limits o
 Second read, by the same reviewer, on the corrected version: both blocking findings corrected, the risk links, the lost address and the reload confirmed. One new blocking finding: a changed law, a removed rule or a lowered zone would be only inside a closed fold. Corrected here by the table "Where each risk is named", the rule on unknown kinds and AC-2; in the prototype, every kind of observation is now drawn and named. Also corrected: the row and the verdict of a decision say how many lines it does not explain and that no rule covers it; the merge link; the height of the next step. These last corrections were measured and looked at by the author, and will be read again with the review of delivery 1; #618 has no law or rule change, so no capture shows one.
 
 Third read, by another Opus reviewer with the code of delivery 1: every kind has a place through the rule on unknown kinds, but kinds the engine already emits were missing from the table, and a contradicted observation too. Added above; not re-read.
+
+## Later, in the UX pass
+
+On the second mock-up the pilot asked, as a question and not as a request, whether the right panel is still of much use. Review of the orchestrator (2026-12-22):
+
+- **Keep the right column**: it is where the code of a source is read. At level 1, three of its four lines (blockers, checks, rules) repeat the centre: keep there only the verdicts given, the target and the button, plus a blocker when there is one. Later, since two other streams edit this part.
+- **No icon alone for checks or rules**: "No check is reported" is short, and an icon would have to be learnt.
+- Ranking the risks: after the MVP, `docs/product-direction.md` §5.
