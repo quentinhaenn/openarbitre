@@ -53,3 +53,27 @@ The stored `prs.refresh` snapshot of the environment of the work item's reposito
 ## Choices where the brief is silent
 
 Stricter each time: truncated or non-`ok` list writes nothing; the forge confirms `Open`; only the list of the repository's environment counts; the origin of an ended holder is irrelevant (it holds nothing); a `not_found` session is not excluded (rule 1 names only released and lost).
+
+## Amendment after the independent review of a41123ce
+
+These rows supersede the text above where they differ.
+
+| # | Criterion | Tests |
+|---|---|---|
+| R1 | Rule 5, added: when the judged head branch (not a fork) belongs to a live work item (sessions of rule 1) that names **another** pull request, `prs.merge`, `diff.gate`, `diff.override` refuse `cycle_refused`; the reason names the item, the review it names and `agents.chantier.review` (by the pilot). Whoever set that review: the round, a session, the pilot | `another_pull_request_of_the_branch_...` (two), `a_merge_is_refused_when_the_work_item_of_the_branch_names_another_pull_request`; guard `a_work_item_that_names_another_pull_request_holds_only_its_own_live_branch` |
+| R5 | A branch of several live items stays refused until **each** names the judged pull request or is ended, even when one naming it is clean. The reason names the items still to name and the way out | `a_shared_branch_stays_refused_...`, `a_merge_that_two_work_items_could_own_is_refused` |
+| R3 | A search that fails does not stop question delivery, pushes or the limit scan; the next round retries | `a_search_that_fails_stops_nothing_and_the_next_round_retries` |
+| R4 | Rule 6 sentence, also true with two holders: "No single work item holds X: no agent will answer." | `cockpit.test.ts` |
+| R2 | The link opens the listed pull request whatever its capitals (Review's store lowercases the key) | `live.test.ts` |
+| R6 | A fork still merges through `prs.merge` when a work item's session has a branch of the same name | guard `a_fork_merges_past_...` |
+
+Briefs for the coder:
+
+- R1, R5: the review lookup and the branch lookup are no longer alternatives (`cycle_fact` in `merge_verdict.rs` stops at the first): after the items found by review, every other live item of the judged branch is checked. `cycle_by_branch` (`agents_chantier.rs`) and `owner` (`crates/agents/src/delivery.rs`).
+- R3: `push_round` (`agents_wake.rs`). Say the failure somewhere the pilot or a log can see it if a channel already exists; do not add one.
+- R2: `locatorIn` (`live.ts`, a stub today, already used by `ReviewG3.tsx`) returns the row's spelling, matched ignoring case. The `ComputeSummary` callback in `ReviewG3.tsx` compares `locatorOfSel(...) === loc`: it must use the same spelling.
+
+Limits left, for the pilot:
+
+- The way out of R5 (name the pull request on each item) gives it two holders, so the pilot's questions on it reach nobody (they are listed in Needs you).
+- R2 covers capitals only: a pull request outside the global scope or outside the account's list still shows as not listed in Review.
