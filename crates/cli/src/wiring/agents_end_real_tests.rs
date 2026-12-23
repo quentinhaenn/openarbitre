@@ -105,9 +105,13 @@ impl Real {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
-            projects: super::super::chantier::tests::one_world(vec![
-                self.repo.display().to_string(),
-            ]),
+            projects: super::super::chantier::tests::one_world(
+                [self.repo.clone(), self.dir.join("other")]
+                    .iter()
+                    .filter(|r| r.exists())
+                    .map(|r| r.display().to_string())
+                    .collect(),
+            ),
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
@@ -524,7 +528,6 @@ fn what_was_merged_and_is_not_the_validated_change_ends_outside_the_cycle() {
     }
 }
 
-// CTDD: RG-208-20, review F4 of PR 2a
 // CTDD: ST-208 RG-208-28: two repositories, the session works on the one that was merged
 #[test]
 fn the_validated_change_is_read_in_the_session_s_clone_not_the_work_item_s_repository() {
@@ -553,6 +556,7 @@ fn the_validated_change_is_read_in_the_session_s_clone_not_the_work_item_s_repos
     }
 }
 
+// CTDD: RG-208-20, review F4 of PR 2a
 #[test]
 fn a_work_item_that_moves_while_the_forge_is_read_is_not_ended() {
     let r = real("end-moved");
@@ -862,6 +866,10 @@ fn two_ends_at_once_ask_one_question_and_return_once_prop_5() {
             clock: SimClock::new(5_000),
             dir: dir.clone(),
             repo: repo.clone(),
+            reader: Moving {
+                inner: Shared(forge.clone()),
+                during: Rc::default(),
+            },
             forge,
         };
         me.review(ForgeState::Merged, &head);
@@ -887,4 +895,140 @@ fn two_ends_at_once_ask_one_question_and_return_once_prop_5() {
     let q = "cl-c-1".to_string();
     assert_eq!(got, [(0, q.clone()), (1, q)], "returned once, asked once");
     assert!(copy.exists());
+}
+
+impl Real {
+    /// The project's second repository, on another forge project.
+    fn second_repo(&self) -> PathBuf {
+        let other = self.dir.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        git(&other, &["init", "-q", "-b", "main"]);
+        let url = "https://github.com/acme/other.git";
+        git(&other, &["remote", "add", "origin", url]);
+        other
+    }
+
+    /// A stopped session `id` of `c` on `repo`.
+    fn session_on(&self, id: &str, c: &str, repo: &Path) {
+        let ctx = self.ctx();
+        let fields = [
+            ("chantier", c),
+            ("repo", repo.to_str().unwrap()),
+            ("state", "stopped"),
+            ("tool_ref", "fk"),
+        ];
+        let w: Vec<_> = fields
+            .iter()
+            .flat_map(|(k, v)| record("session", id, vec![(k, (*v).into())]))
+            .collect();
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+    }
+
+    /// `c` kept on `repo`: its last hand-over is by `last` and records no change, the ones
+    /// before it (the change among them) are by `first`.
+    fn handed(&self, c: &str, first: &str, last: &str, repo: &Path) {
+        let mut rec = self.rec(c);
+        let mut subs: Vec<_> = rec
+            .history
+            .iter_mut()
+            .filter(|e| e.kind == "submitted")
+            .collect();
+        let end = subs.pop().unwrap();
+        (end.by, end.head, end.change) = (last.into(), String::new(), None);
+        for e in subs {
+            e.by = first.into();
+        }
+        let extra = vec![("repo", repo.display().to_string())];
+        let ctx = self.ctx();
+        block_on(ctx.store.apply(&writes(&scoped("p", c), &rec, extra)))
+            .unwrap()
+            .unwrap();
+    }
+
+    /// What the envelope checks before it runs the merge gesture `go` granted.
+    fn take(&self, go: &Value) -> Result<(), ActionError> {
+        let ctx = self.ctx();
+        let id = txt(go, "id");
+        let who = super::super::exec_ticket::for_call(&ctx.principal, &id, 0);
+        let store = self.dir.join("s.db");
+        block_on(self.agents.take(&ctx, &id, &who, &store))
+            .expect("ready")
+            .map(drop)
+    }
+
+    fn shown_change(&self, c: &str) -> Option<Value> {
+        match self.run("agents.chantier.show", &[("chantier", c)]) {
+            Ok(Value::Object(o)) => o.get("change").cloned(),
+            other => panic!("show: {other:?}"),
+        }
+    }
+}
+
+/// Item `c` of a two-repository project: `code` was handed over by `s-1` from the merged
+/// repository, `review` last by `s-b` from the other one, which is also the item's.
+fn two_repositories(tag: &str) -> (Real, PathBuf, String) {
+    let r = real(tag);
+    let (copy, head) = r.on_github();
+    r.validated("c", 6, &head);
+    let other = r.second_repo();
+    r.session_on("s-b", "c", &other);
+    r.handed("c", "s-1", "s-b", &other);
+    (r, copy, head)
+}
+
+// CTDD: ST-208 RG-208-28: the change is read where the session that submitted it worked
+#[test]
+fn a_later_phase_handed_over_from_another_repository_does_not_move_the_read() {
+    let (r, _, head) = two_repositories("later-other-repo");
+    r.forge_merges(&head, MERGE);
+    assert_eq!(txt(&r.end("c"), "end"), "ended");
+    assert_eq!(r.ending("c"), (End::Ended, Alert::None, vec![]));
+}
+
+// CTDD: ST-208 RG-208-28, RG-208-34: no record of that session, no other repository instead
+#[test]
+fn a_change_whose_submitter_has_no_record_is_unreadable_never_read_elsewhere() {
+    let r = real("lost-submitter");
+    let (copy, head) = r.on_github();
+    r.validated("c", 6, &head);
+    // the item's repository and the last submitter's could both read it
+    r.handed("c", "s-gone", "s-1", &r.repo);
+    r.on_main(ForgeState::Open, &head);
+    let refused = r.go(&copy, &head, "main").unwrap_err();
+    assert_eq!(refused.id(), "pr_patch_changed");
+    r.forge_merges(&head, MERGE);
+    assert_eq!(txt(&r.end("c"), "end"), "outside_cycle");
+    assert_eq!(r.ending("c"), bypassed("patch_unreadable"));
+}
+
+// CTDD: ST-208 RG-208-40, RG-208-41, RG-208-43: two repositories, the go, `show` and `rebind`
+#[test]
+fn a_two_repository_item_reads_the_change_where_it_was_recorded_at_the_go_show_and_rebind() {
+    let (r, copy, head) = two_repositories("two-repos-go");
+    r.on_main(ForgeState::Open, &head);
+    let go = r.go(&copy, &head, "main").expect("the validated change");
+    r.take(&go).expect("still the validated change at the run");
+    assert_eq!(r.shown_change("c"), None);
+
+    let main = git(&r.repo, &["rev-parse", "origin/main"]);
+    let pushed = commit(&copy, "g.txt", "pushed after the validation");
+    r.push(&copy);
+    r.on_main(ForgeState::Open, &pushed);
+    let refused = r.go(&copy, &pushed, "main").unwrap_err();
+    assert_eq!(refused.id(), "pr_patch_changed");
+    let change = r.shown_change("c").expect("it differs");
+    let read = ["differs", "head", "base", "target", "unreadable"].map(|k| txt(&change, k));
+    assert_eq!(read, ["patch", &pushed, &main, "main", ""]);
+
+    let seen = [
+        ("chantier", "c"),
+        ("head", &*pushed),
+        ("base", &*main),
+        ("target", "main"),
+    ];
+    r.run("agents.chantier.rebind", &seen).expect("accepted");
+    assert_eq!(r.shown_change("c"), None);
+    r.go(&copy, &pushed, "main").expect("the accepted change");
+    r.forge_merges(&pushed, MERGE);
+    assert_eq!(txt(&r.end("c"), "end"), "ended");
 }

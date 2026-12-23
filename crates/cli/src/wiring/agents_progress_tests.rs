@@ -269,18 +269,98 @@ fn a_store_story_takes_its_title_from_the_latest_sheet() {
         ("sheet", "10", "Draft.\n\n# ST-52: New title \n\n## Need\n"),
         ("da", "11", "# Objections"),
     ] {
-        let key = anvil_agents::key::scoped("p", &format!("st-52.{kind}.{n}"));
-        for (k, v) in [
-            ("project", "p"),
-            ("story", "st-52"),
-            ("kind", kind),
-            ("n", n),
-            ("text", text),
-        ] {
-            f.put_field("story_doc", &key, k, v);
-        }
+        doc(&f, "p", "st-52", kind, n, text);
     }
     assert_eq!(txt(&listed(&f)[0], "title"), "ST-52: New title");
+}
+
+/// Revision `n` of the `kind` document of `story` in project `p`.
+fn doc(f: &Fx, p: &str, story: &str, kind: &str, n: &str, text: &str) {
+    let key = anvil_agents::key::scoped(p, &format!("{story}.{kind}.{n}"));
+    for (k, v) in [
+        ("project", p),
+        ("story", story),
+        ("kind", kind),
+        ("n", n),
+        ("text", text),
+    ] {
+        f.put_field("story_doc", &key, k, v);
+    }
+}
+
+/// Projects `a` and `b`, each with a work item `st-52`, and the session `s-a` of `a`.
+fn two_st52(tag: &str) -> Fx {
+    let mut f = fx(tag);
+    accept_cards(&f.store, &["a", "b"]);
+    let (ra, rb) = (f.dir.join("ra"), f.dir.join("rb"));
+    let (ra, rb) = (ra.to_str().unwrap(), rb.to_str().unwrap());
+    f.projects = vec![project("a", &[ra]), project("b", &[rb])];
+    for repo in [ra, rb] {
+        let ctx = f.ctx(None);
+        let gate = f
+            .agents
+            .launch_gate(&ctx, "st-52", repo, "story-writer", None);
+        let w = block_on(gate).expect("ready").unwrap().writes;
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+    }
+    f.put_field("session", "s-a", "chantier", "st-52");
+    f.put_field("session", "s-a", "repo", ra);
+    f
+}
+
+/// The titles the session `s-a` receives.
+fn titles_of_a(f: &Fx) -> Vec<String> {
+    let out = f.run_as(Some("s-a"), LIST, object([])).unwrap();
+    each(val_list(&out, "stories"), "title")
+}
+
+// CTDD: RG-197-8
+#[test]
+fn two_projects_with_the_same_story_show_each_its_own_sheet_title() {
+    let f = two_st52("pr-titles");
+    doc(&f, "a", "st-52", "sheet", "1", "# ST-52: Alpha");
+    doc(&f, "b", "st-52", "sheet", "2", "# ST-52: Beta");
+    assert_eq!(each(&listed(&f), "title"), ["ST-52: Alpha", "ST-52: Beta"]);
+    assert_eq!(titles_of_a(&f), ["ST-52: Alpha"]);
+}
+
+// CTDD: RG-197-8
+#[test]
+fn a_session_never_receives_the_title_of_another_project_s_sheet() {
+    let f = two_st52("pr-titles-foreign");
+    doc(&f, "b", "st-52", "sheet", "1", "# ST-52: Beta");
+    doc(&f, "b", "st-60", "sheet", "1", "# ST-60: Beta only");
+    assert_eq!(titles_of_a(&f), [""]);
+}
+
+// CTDD: RG-197-8
+#[test]
+fn a_hash_line_in_a_code_block_is_not_a_title() {
+    let f = fx("pr-title-fence");
+    f.up_to("st-52", 0);
+    let fenced = "Run it:\n\n```sh\n# build first\nmake\n```\n";
+    doc(&f, "p", "st-52", "sheet", "1", fenced);
+    assert_eq!(txt(&listed(&f)[0], "title"), "");
+    let after = format!("{fenced}\n# ST-52: Real title\n");
+    doc(&f, "p", "st-52", "sheet", "2", &after);
+    assert_eq!(txt(&listed(&f)[0], "title"), "ST-52: Real title");
+}
+
+// CTDD: RG-197-8
+#[test]
+fn a_latest_sheet_without_a_heading_gives_no_title_whatever_an_older_one_had() {
+    let f = fx("pr-title-gone");
+    f.up_to("st-52", 0);
+    doc(&f, "p", "st-52", "sheet", "1", "# ST-52: Old title");
+    doc(
+        &f,
+        "p",
+        "st-52",
+        "sheet",
+        "2",
+        "## Need\n\nNo heading of its own.",
+    );
+    assert_eq!(txt(&listed(&f)[0], "title"), "");
 }
 
 // CTDD: RG-197-8

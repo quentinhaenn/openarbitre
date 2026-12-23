@@ -179,3 +179,15 @@ fn st206_a_block_spanning_two_functions_has_no_block_symbol_but_each_fragment_it
     assert_eq!(at("s.rs#1:old:5"), Some("s.rs::b"));
     assert_eq!(at("s.rs#1:new:3"), Some("s.rs::a"));
 }
+
+// CTDD: ST-206 amendment ST-225: a change of extractor changes the label of what reads its symbols
+#[test]
+fn st225_the_shipped_analyzers_name_the_current_extractor_version() {
+    let current = format!("extractor-{}", anvil_codegraph::EXTRACTOR_VERSION);
+    let naming: Vec<&str> = anvil_diff::analyzers::all()
+        .iter()
+        .filter(|a| a.version().ends_with(&current))
+        .map(|a| a.name())
+        .collect();
+    assert_eq!(naming, ["impact", "structural", "tests"]);
+}

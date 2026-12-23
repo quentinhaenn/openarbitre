@@ -327,9 +327,22 @@ fn the_verdict_is_read_at_the_return_not_at_the_decision_row_59() {
     assert_eq!(f.stored("c").freed, 2);
 }
 
+/// A forge that is down: every read fails, unlike a review that is not there.
+struct Down;
+
+impl anvil_core::Forge for Down {
+    fn read<'a>(
+        &'a self,
+        _: ForgeKind,
+        _: &'a str,
+    ) -> anvil_core::LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+        Box::pin(std::future::ready(Err(PortError::Unreachable)))
+    }
+}
+
 #[test]
 fn a_forge_failure_at_the_return_keeps_the_copy_unreadable_row_60() {
-    let f = fx("forge-down");
+    let mut f = fx("forge-down");
     f.merged("c");
     let copy = f.copy("c", "s-1", "h1", 1);
     // the end is already settled by a first call that kept nothing back
@@ -337,9 +350,7 @@ fn a_forge_failure_at_the_return_keeps_the_copy_unreadable_row_60() {
     f.end("c").unwrap();
     f.agents.repo.set_clean(&copy, true);
     // every read of the review fails: once for the item, once for the copy
-    let mut rec = f.get("c");
-    rec.review = "acme/app#404".into();
-    f.put("c", &rec);
+    f.agents.forge = Box::new(Down);
     let out = f.end("c").unwrap();
     assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: unreadable")]);
     assert_eq!(f.listed(), [copy]);
@@ -938,6 +949,45 @@ fn an_ended_item_that_names_no_review_waits_for_the_pilots_answer_rg_240_3() {
         ["compose s-1: not_proven", "session s-1: not_proven"]
     );
     held(&f);
+    f.settle("c", "release").unwrap();
+    freed(&f);
+}
+
+#[test]
+fn an_item_closed_outside_the_cycle_frees_nothing_without_a_merge_rg_240_3() {
+    let cases = [
+        ("open", Some(ForgeState::Open)),
+        ("closed", Some(ForgeState::Closed)),
+        ("absent", None),
+    ];
+    for (tag, state) in cases {
+        let f = ended_by_the_close(&format!("outside-{tag}"), End::OutsideCycle);
+        match state {
+            Some(s) => f.forge.put(ForgeKind::Review, REVIEW_AT, review(s, "h1")),
+            None => {
+                let mut rec = f.get("c");
+                rec.review = "acme/app#404".into();
+                f.put("c", &rec);
+            }
+        }
+        let out = f.end("c").unwrap();
+        assert_eq!(
+            list_of(&out, "kept"),
+            ["compose s-1: not_proven", "session s-1: not_proven"],
+            "{tag}"
+        );
+        held(&f);
+    }
+}
+
+// `Clean up` is `end` on an item the close ended: it is sent with the `rev` the page showed
+#[test]
+fn clean_up_with_an_old_rev_is_refused_and_frees_nothing_rg_240_2() {
+    let f = ended_by_the_close("cleanup-stale", End::Ended);
+    let before_the_close = f.get("c").history.len() as i64 - 1;
+    let e = end_at(&f, Some(before_the_close)).unwrap_err();
+    assert_eq!(e.id(), "rev_stale");
+    held(&f);
 }
 
 #[test]
@@ -975,6 +1025,8 @@ fn resources_of_an_ended_item_say_what_a_pass_would_do_rg_240_6() {
     let open = review(ForgeState::Open, "h1");
     f.forge.put(ForgeKind::Review, REVIEW_AT, open);
     assert_eq!(verdicts(&f), both("kept: not_proven"));
+    f.forge.fail_next(PortError::Unreachable);
+    assert_eq!(verdicts(&f), both("kept: unreadable"));
     held(&f);
 }
 
@@ -997,8 +1049,8 @@ fn a_live_session_of_an_ended_item_keeps_its_own_reason_rg_240_3() {
 #[test]
 fn an_abandoned_item_has_no_merge_to_wait_for_rg_240_5() {
     let f = ended_by_the_close("again-abandoned", End::Abandoned);
-    let open = review(ForgeState::Open, "h1");
-    f.forge.put(ForgeKind::Review, REVIEW_AT, open);
+    // the forge is down: nothing waits for it
+    f.forge.fail_next(PortError::Unreachable);
     let out = f.end("c").unwrap();
     assert_eq!(list_of(&out, "kept"), Vec::<String>::new());
     freed(&f);

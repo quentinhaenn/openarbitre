@@ -695,3 +695,71 @@ fn a_stored_refusal_is_read_over_http_in_list_and_show() {
     let show = read("/api/agents.chantier.show?input=%7B%22chantier%22%3A%22alpha%22%7D");
     assert_eq!(show["launch_refused"], want, "{show}");
 }
+
+// CTDD: RG-240-1: only the pilot ends a work item, through every surface as built
+#[test]
+fn only_the_pilot_ends_a_work_item_on_the_command_line_mcp_and_http_rg_240_1() {
+    use support::surfaces::{Env, gui, mcp};
+    let f = fx("end-surfaces");
+    merged_with_a_copy(&f);
+    let session = f.c.ok(&["agents", "session", "list"])["sessions"][0]["id"].clone();
+    let session = session.as_str().expect("a session");
+    let rev = f.show("alpha")["rev"].as_i64().expect("rev");
+    let vars = f.vars(&[]);
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vars.iter().map(|(k, v)| (k.into(), v.into())).collect(),
+    };
+    // from here on: nothing written, the forge never called
+    let writes = std::cell::Cell::new(f.c.writes());
+    let forget = || {
+        let _ = std::fs::remove_file(f.dir.join("gh-tokens"));
+        writes.set(f.c.writes());
+    };
+    let untouched = |who: &str| {
+        assert_eq!(f.c.writes(), writes.get(), "{who}: the store changed");
+        assert_eq!(gh_tokens(&f), Vec::<String>::new(), "{who}: forge called");
+    };
+    let refusal = |d: &Json| d["error"]["id"].as_str().unwrap_or_default().to_string();
+
+    forget();
+    let n = rev.to_string();
+    let end = [
+        "agents",
+        "chantier",
+        "end",
+        "--chantier",
+        "alpha",
+        "--rev",
+        &n,
+    ];
+    let (code, d) = f.run(&end, &[]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"), "{d}");
+    untouched("command line");
+    let (code, d) = f.as_session(session, &end);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"), "{d}");
+    untouched("command line of a session");
+
+    let input = serde_json::json!({"chantier": "alpha", "rev": rev});
+    let mut client = mcp::Client::start(&env);
+    let tools = client.tools();
+    assert!(tools.iter().any(|t| t == "agents_chantier_show"));
+    assert!(!tools.iter().any(|t| t == "agents_chantier_end"));
+    let r = client.call("agents_chantier_end", input.clone());
+    assert_eq!(refusal(&r["structuredContent"]), "pilot_only", "{r}");
+    client.close();
+    untouched("mcp");
+
+    let server = gui::Server::start(&env, &[]);
+    let port = server.port;
+    // the reconcile `serve` runs at its start is over
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    forget();
+    let r = gui::page(port, "POST", "/api/agents.chantier.end", &input.to_string());
+    assert_eq!(refusal(&r.json()), "presence_required", "{}", r.body);
+    untouched("plain http");
+    let body = serde_json::json!({ "input": input }).to_string();
+    let r = gui::page(port, "POST", "/api/pilot/agents.chantier.end", &body);
+    assert_eq!(refusal(&r.json()), "presence_required", "{}", r.body);
+    untouched("pilot route without a window");
+}

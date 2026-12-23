@@ -85,6 +85,24 @@ fn a_report_point_clears_it_only_from_its_own_project() {
     assert_eq!(alert_of_two(&w, "s-a"), "");
 }
 
+// CTDD: ST-194: a point that cannot be placed in a project proves nothing
+#[test]
+fn a_report_point_of_an_unknown_session_or_project_clears_nobody() {
+    let w = w("ended-unplaced");
+    idle(&w, "s-a", "c", "story-writer");
+    point_by(&w, "pt-gone", "c", "s-gone");
+    assert_eq!(alert_of_two(&w, "s-a"), "ended without returning");
+    // no project owns `/nowhere`, for the depositor nor for its neighbour
+    for id in ["s-x", "s-y"] {
+        idle(&w, id, "c", "story-writer");
+        w.set(id, "repo", "/nowhere");
+    }
+    point_by(&w, "pt-x", "c", "s-x");
+    for id in ["s-a", "s-y"] {
+        assert_eq!(alert_of_two(&w, id), "ended without returning", "{id}");
+    }
+}
+
 #[test]
 fn an_idle_session_that_returned_nothing_is_alerted_st194() {
     let w = w("ended-1");

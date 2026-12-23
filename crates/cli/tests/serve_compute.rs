@@ -65,7 +65,7 @@ impl Held {
         let shim = bin.join("git");
         // gives up after 30 s so a failed test leaves no process behind
         let script = format!(
-            "#!/bin/sh\necho x >> '{0}/calls'\nn=0\n[ -e '{0}/free' ] && free=1\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ] && [ -z \"$free\" ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
+            "#!/bin/sh\necho x >> '{0}/calls'\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nexec '{1}' \"$@\"\n",
             home.display(),
             real.trim()
         );
@@ -218,15 +218,14 @@ fn a_refused_request_never_enters_the_queue() {
 }
 
 #[test]
-fn a_stored_summary_is_read_while_two_reports_compute() {
+fn a_stored_summary_answers_while_git_is_stalled_for_good() {
     let h = Held::new("serve-compute-summary");
     let s = Server::start(&h.env, &[]);
-    let _two: Vec<_> = (1..=2).map(|n| h.report(s.port, n)).collect();
+    let two: Vec<_> = (1..=2).map(|n| h.report(s.port, n)).collect();
     until("two reports started", || h.calls() >= 2);
     let _third = h.report(s.port, 3);
     std::thread::sleep(Duration::from_millis(400));
-    // the reports stay held; the few git reads of the summary's age are not (ST-225)
-    std::fs::write(h.home.join("free"), "").unwrap();
+    // no git answers from here on: the summary cannot tell its age, and says so (ST-225)
     let input = format!(
         "%7B%22pr%22%3A%22o%2Fr%231%22%2C%22head%22%3A%22{}%22%7D",
         h.head
@@ -238,7 +237,8 @@ fn a_stored_summary_is_read_while_two_reports_compute() {
         &format!("/api/diff.summary?input={input}"),
         "",
     );
-    assert_eq!(r.json()["ok"], true, "{}", r.body);
-    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+    assert_eq!(r.json()["data"]["freshness"], "unknown", "{}", r.body);
+    assert!(two.iter().all(|r| r.try_recv().is_err()), "still computing");
     h.release();
 }
