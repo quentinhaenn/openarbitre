@@ -9,6 +9,7 @@ use anvil_agents::launcher::SimLauncher;
 use anvil_core::{Author, Module, ModuleStore, Principal, ProjectRef, SimForge, SimRepo, conforms};
 
 use super::super::chantier::tests::{Fx, STD_X, fx, fx_builtin, refused, txt, val};
+use super::super::end::{Closed, Merged, close_merged};
 use super::super::wake::pushes;
 use super::super::work::tests::prove;
 use super::super::*;
@@ -652,4 +653,354 @@ fn the_built_module_reads_a_refusal_recorded_in_the_store() {
         .unwrap();
     let text = anvil_core::encode(&v);
     assert!(text.contains("rejection_outstanding"), "{text}");
+}
+
+// ---- ST-245: a work item finds its own pull request (.ctdd/stories/ST-245/01_sheet.md)
+
+const BRANCH: &str = "an/c/s-1";
+
+/// What `prs.refresh` stored for `env`, read by the account `login`.
+fn listed_as(f: &Fx, env: &str, login: &str, status: &str, truncated: bool, rows: &[Value]) {
+    let view = ModuleStore::new(&f.store, "prs", Author::UiUser, &f.clock);
+    let body = anvil_core::encode(&object([
+        ("viewer", Value::Str(login.into())),
+        ("truncated", Value::Bool(truncated)),
+        ("prs", Value::List(rows.to_vec())),
+    ]));
+    let fields = [
+        ("body", body.as_str()),
+        ("fetched_at", "1"),
+        ("attempted_at", "1"),
+        ("version", "1"),
+        ("status", status),
+        ("account", login),
+    ];
+    let changes: Vec<_> = fields
+        .iter()
+        .map(|(k, v)| {
+            let c = anvil_core::Change::field(k, v.as_bytes());
+            ("snapshot".to_string(), env.to_string(), c)
+        })
+        .collect();
+    block_on(view.apply(&changes)).unwrap().unwrap();
+}
+
+/// The good list of the account `me` of the environment `personal`.
+fn listed(f: &Fx, rows: &[Value]) {
+    listed_as(f, "personal", "me", "ok", false, rows);
+}
+
+fn bind(f: &Fx, env: &str, login: &str) {
+    let view = ModuleStore::new(&f.store, "prs", Author::UiUser, &f.clock);
+    let c = anvil_core::Change::field("login", login.as_bytes());
+    block_on(view.apply(&[("account".into(), env.into(), c)]))
+        .unwrap()
+        .unwrap();
+}
+
+fn row(locator: &str, head_ref: &str, fork: bool, state: &str) -> Value {
+    let s = |x: &str| Value::Str(x.into());
+    object([
+        ("locator", s(locator)),
+        ("head_ref", s(head_ref)),
+        ("cross_repo", Value::Bool(fork)),
+        ("state", s(state)),
+        ("head", s("h1")),
+        ("base", s("main")),
+    ])
+}
+
+fn open_pr(locator: &str, head_ref: &str) -> Value {
+    row(locator, head_ref, false, "open")
+}
+
+/// The forge says `locator` is open.
+fn on_forge(f: &Fx, locator: &str) {
+    f.pull(locator, anvil_core::ForgeState::Open, Some("main"));
+}
+
+/// Session `id` of `c`, on the current attempt, on `branch`.
+fn working(f: &Fx, c: &str, id: &str, branch: &str) {
+    f.session(id, c, "story-writer");
+    let attempt = f.get(c).attempt().to_string();
+    f.put_field("session", id, "attempt", &attempt);
+    f.put_field("session", id, "branch", branch);
+}
+
+/// Work item `c` without a review, in a clone of `acme/app` (environment `personal`), its session
+/// `s-1` on `BRANCH`; the list and the forge hold `acme/app#7` from that branch.
+fn unnamed(tag: &str) -> (Fx, Sim) {
+    let (f, sim) = played(fx(tag));
+    f.open("c", "story-writer").unwrap();
+    let app = f.repo_at("app", "git@github.com:Acme/app.git");
+    f.put_field("chantier", "c", "repo", &app);
+    working(&f, "c", "s-1", BRANCH);
+    let mem = anvil_memory::ops::Ctx::new(&f.clock, Author::UiUser, "declare");
+    anvil_core::ready(anvil_memory::ops::set_project(
+        &f.store,
+        &mem,
+        "p",
+        "personal",
+        &[app],
+    ))
+    .unwrap();
+    bind(&f, "personal", "me");
+    listed(&f, &[open_pr(PR, BRANCH)]);
+    on_forge(&f, PR);
+    (f, sim)
+}
+
+/// The session `by` hands over the current phase of `c`.
+fn submitted(f: &Fx, c: &str, by: &str) {
+    let rec = f.get(c);
+    let role = rec.phases[rec.current().unwrap()].roles[0].clone();
+    f.put(c, &rec.submit(&role, by, 1).unwrap().next);
+}
+
+/// `(review, rev, history length)`.
+fn named(f: &Fx, c: &str) -> (String, u64, usize) {
+    let rec = f.get(c);
+    (rec.review.clone(), rec.rev(), rec.history.len())
+}
+
+/// One round after `change`: `(review of c, whether rev and history are the ones before)`.
+fn after_round(tag: &str, change: impl FnOnce(&Fx)) -> (String, bool) {
+    let (f, _) = unnamed(tag);
+    change(&f);
+    let before = named(&f, "c");
+    round(&f);
+    let after = named(&f, "c");
+    (after.0.clone(), (after.1, after.2) == (before.1, before.2))
+}
+
+fn found(tag: &str, change: impl FnOnce(&Fx)) {
+    assert_eq!(after_round(tag, change), (PR.to_string(), true), "{tag}");
+}
+
+fn not_found(tag: &str, change: impl FnOnce(&Fx)) {
+    assert_eq!(after_round(tag, change), (String::new(), true), "{tag}");
+}
+
+#[test]
+fn the_round_names_the_pull_request_of_the_sessions_branch_and_moves_no_rev() {
+    let (f, _) = unnamed("find-ok");
+    let before = named(&f, "c");
+    round(&f);
+    assert_eq!(named(&f, "c"), (PR.into(), before.1, before.2));
+    round(&f);
+    assert_eq!(named(&f, "c"), (PR.into(), before.1, before.2));
+}
+
+#[test]
+fn a_stopped_session_of_the_current_attempt_counts() {
+    found("find-stopped", |f| {
+        f.put_field("session", "s-1", "state", "stopped");
+    });
+}
+
+#[test]
+fn the_last_submitter_counts_after_its_attempt() {
+    found("find-last", |f| {
+        submitted(f, "c", "s-1");
+        f.put_field("session", "s-1", "attempt", "999");
+    });
+}
+
+#[test]
+fn an_old_attempt_that_submitted_nothing_last_does_not_count() {
+    not_found("find-old", |f| {
+        f.put_field("session", "s-1", "attempt", "999");
+    });
+}
+
+#[test]
+fn a_released_or_lost_session_does_not_count() {
+    for flag in ["released", "lost"] {
+        // the current attempt
+        not_found(&format!("find-{flag}"), |f| {
+            f.put_field("session", "s-1", flag, "1");
+        });
+        // the last submitter
+        not_found(&format!("find-last-{flag}"), |f| {
+            submitted(f, "c", "s-1");
+            f.put_field("session", "s-1", flag, "1");
+        });
+    }
+}
+
+#[test]
+fn two_open_pull_requests_of_one_branch_name_none() {
+    not_found("find-two", |f| {
+        listed(f, &[open_pr(PR, BRANCH), open_pr("acme/app#8", BRANCH)]);
+        on_forge(f, "acme/app#8");
+    });
+}
+
+#[test]
+fn two_sessions_of_the_item_with_a_pull_request_each_name_none() {
+    not_found("find-two-sessions", |f| {
+        working(f, "c", "s-0", "an/c/s-0");
+        f.put_field("session", "s-0", "attempt", "999");
+        submitted(f, "c", "s-0");
+        let other = open_pr("acme/app#8", "an/c/s-0");
+        listed(f, &[open_pr(PR, BRANCH), other]);
+        on_forge(f, "acme/app#8");
+    });
+}
+
+#[test]
+fn a_branch_of_two_work_items_names_neither() {
+    let (f, _) = unnamed("find-shared");
+    f.open("d", "story-writer").unwrap();
+    let app = f.field("chantier", "c", "repo");
+    f.put_field("chantier", "d", "repo", &app);
+    working(&f, "d", "s-2", BRANCH);
+    round(&f);
+    assert_eq!(
+        (f.get("c").review, f.get("d").review),
+        ("".into(), "".into())
+    );
+}
+
+#[test]
+fn a_fork_a_closed_or_a_merged_pull_request_is_not_taken() {
+    not_found("find-fork", |f| {
+        listed(f, &[row(PR, BRANCH, true, "open")]);
+    });
+    for state in ["closed", "merged"] {
+        not_found(&format!("find-row-{state}"), |f| {
+            listed(f, &[row(PR, BRANCH, false, state)]);
+        });
+    }
+    // the list is older than the forge
+    for (tag, state) in [
+        ("closed", anvil_core::ForgeState::Closed),
+        ("merged", anvil_core::ForgeState::Merged),
+    ] {
+        not_found(&format!("find-since-{tag}"), |f| {
+            f.pull(PR, state, Some("main"));
+        });
+    }
+}
+
+#[test]
+fn a_candidate_the_forge_cannot_read_is_not_taken() {
+    // `#9` is listed and unknown to the forge
+    not_found("find-forge", |f| {
+        listed(f, &[open_pr("acme/app#9", BRANCH)]);
+    });
+}
+
+#[test]
+fn the_same_branch_of_another_repository_is_not_taken() {
+    not_found("find-other-repo", |f| {
+        listed(f, &[open_pr("acme/other#7", BRANCH)]);
+        on_forge(f, "acme/other#7");
+    });
+    found("find-both-repos", |f| {
+        let other = open_pr("acme/other#7", BRANCH);
+        listed(f, &[other, open_pr(PR, BRANCH)]);
+        on_forge(f, "acme/other#7");
+    });
+}
+
+#[test]
+fn an_origin_that_cannot_be_read_names_nothing() {
+    not_found("find-no-origin", |f| {
+        let bare = f.repo_at("bare", "");
+        f.put_field("chantier", "c", "repo", &bare);
+        f.put_field("session", "s-1", "repo", &bare);
+    });
+}
+
+#[test]
+fn a_list_that_cannot_be_trusted_names_nothing() {
+    let rows = [open_pr(PR, BRANCH)];
+    not_found("find-list-failed", |f| {
+        listed_as(
+            f,
+            "personal",
+            "me",
+            "failed:GitHub cannot be reached",
+            false,
+            &rows,
+        );
+    });
+    not_found("find-list-cut", |f| {
+        listed_as(f, "personal", "me", "ok", true, &rows);
+    });
+    not_found("find-list-account", |f| {
+        // the environment is bound to another login since this list was read
+        bind(f, "personal", "someone-else");
+    });
+    not_found("find-list-env", |f| {
+        // only the other environment lists it
+        listed(f, &[]);
+        bind(f, "employer", "boss");
+        listed_as(f, "employer", "boss", "ok", false, &rows);
+    });
+}
+
+#[test]
+fn a_pull_request_a_live_work_item_holds_is_not_taken() {
+    not_found("find-held", |f| held(f, "d", "s-2", PR));
+}
+
+#[test]
+fn an_ended_work_item_holds_nothing() {
+    found("find-held-ended", |f| {
+        held(f, "d", "s-2", PR);
+        let mut rec = f.get("d");
+        rec.end = anvil_agents::chantier::End::Ended;
+        f.put("d", &rec);
+    });
+}
+
+#[test]
+fn a_review_already_set_stays() {
+    let (f, _) = unnamed("find-kept");
+    let kv = [("chantier", "c"), ("locator", "acme/app#3")];
+    f.run("agents.chantier.review", &kv, &[]).unwrap();
+    let before = named(&f, "c");
+    assert_eq!(before.0, "acme/app#3", "the pilot's");
+    round(&f);
+    assert_eq!(named(&f, "c"), before);
+}
+
+#[test]
+fn a_question_reaches_the_session_in_the_round_that_finds_its_pull_request() {
+    let (f, sim) = unnamed("find-chain");
+    sim.ask(PR, "q-1");
+    round(&f);
+    assert_eq!(f.get("c").review, PR);
+    assert_eq!(sent(&f), ["request s-1 pending"]);
+    assert_eq!(f.field("delivery", &format!("{PR}/q-1"), "work_item"), "c");
+    let v = f.run(LISTED, &[], &[]).unwrap();
+    let Value::Object(o) = &v else { panic!() };
+    assert_eq!(o.get("unrouted"), Some(&Value::List(vec![])));
+}
+
+#[test]
+fn the_work_item_found_by_the_round_closes_at_the_merge() {
+    let (f, _) = unnamed("find-close");
+    while let Some(n) = f.get("c").current() {
+        let rec = f.get("c");
+        let role = rec.phases[n].roles[0].clone();
+        let sent = rec.submit(&role, "s-1", 1).unwrap().next;
+        f.put("c", &sent.decide("validate", 1).map_or(sent, |d| d.next));
+    }
+    let app = f.field("chantier", "c", "repo");
+    f.records_a_change("c");
+    f.put_field("session", "s", "repo", &app);
+    round(&f);
+    assert_eq!(f.get("c").review, PR);
+    f.pull(PR, anvil_core::ForgeState::Merged, Some("main"));
+    let merged = Merged {
+        target: PR,
+        head_ref: BRANCH,
+        fork: false,
+    };
+    let ctx = f.ctx(None);
+    let closed = block_on(close_merged(&ctx, &f.dir, &merged, &f.reader())).unwrap();
+    assert_eq!(closed, Closed::Ended("c".into()));
 }
