@@ -103,6 +103,7 @@ fn object_at(state: ForgeState) -> ForgeObject {
         state,
         version: 1,
         head: None,
+        base: Some("main".into()),
         passed: false,
     }
 }
@@ -119,6 +120,7 @@ fn finished(tag: &str, state: Option<ForgeState>) -> Fx {
     f.put(C, &rec);
     f.put_field("chantier", C, "review", REVIEW_AT);
     if let Some(s) = state {
+        f.merged_as_validated(C);
         f.forge.put(ForgeKind::Review, REVIEW_AT, object_at(s));
     }
     f
@@ -230,7 +232,10 @@ fn catalogue_accepts_the_new_properties() {
             "digest",
             "confirm",
             "extend_cap",
-            "answer"
+            "answer",
+            "head",
+            "base",
+            "target"
         ]
     );
     assert!(matches!(
@@ -1772,7 +1777,7 @@ fn golden_08_lists_resume_extend_cap() {
     }
 }
 
-/// `rebind` is `NOT_YET` (plan preflight delta b): no golden lists it until S-A1 PR 2.
+/// `rebind` needs the change read now, which no golden has.
 #[test]
 fn golden_19_lists_rebind_only_with_patch_changed() {
     let with = ids_of("19_pr_patch_changed", "actions");

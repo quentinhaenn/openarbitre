@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use anvil_core::{Item, PortError, Recipient, StoredStatus, Value, decode};
 
 use crate::exec::{Executing, Interrupt};
+use crate::gesture::parse_object;
 use crate::key::{canonical, strip_control, text, texts};
 use crate::refusal::*;
 
@@ -48,24 +49,39 @@ pub(crate) fn int_of(o: &Obj, k: &str) -> Result<i64, Malformed> {
     }
 }
 
-/// `{"fingerprint","at"}`.
+/// `{"fingerprint","at"}`, and for a merge the branch it goes into and the commit it merges
+/// (ST-208 T-e, N-a).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authorized {
     pub fingerprint: String,
     pub at: i64,
+    pub target_branch: String,
+    pub head: String,
 }
 
 impl Authorized {
     pub fn encode(&self) -> String {
         let at = Value::Int(self.at);
-        canonical(vec![("fingerprint", text(&self.fingerprint)), ("at", at)])
+        let mut f = vec![("fingerprint", text(&self.fingerprint)), ("at", at)];
+        for (k, v) in [("target_branch", &self.target_branch), ("head", &self.head)] {
+            if !v.is_empty() {
+                f.push((k, text(v)));
+            }
+        }
+        canonical(f)
     }
 
     pub fn decode(t: &str) -> Result<Option<Self>, Malformed> {
         let Some(o) = object(t)? else { return Ok(None) };
+        let optional = |k: &str| match o.contains_key(k) {
+            true => str_of(&o, k),
+            false => Ok(String::new()),
+        };
         Ok(Some(Self {
             fingerprint: str_of(&o, "fingerprint")?,
             at: int_of(&o, "at")?,
+            target_branch: optional("target_branch")?,
+            head: optional("head")?,
         }))
     }
 }
@@ -175,6 +191,10 @@ pub struct Extension {
     pub chantier: String,
     /// Declared scope (`merge` is gated by the work item's phases, ST-39).
     pub scope: String,
+    pub repo: String,
+    pub command: String,
+    /// Locator of the first object when it is a code review.
+    pub review: String,
     /// The depositor was a started session proven by its token (`verified` = 1).
     pub verified: bool,
     pub last_outcome: Option<Outcome>,
@@ -225,6 +245,17 @@ impl Extension {
             interrupt: interrupt.map(|i| i.at),
             chantier: t("chantier"),
             scope: t("scope"),
+            repo: t("repo"),
+            command: t("command"),
+            review: match decode(&t("objects")) {
+                Some(Value::List(l)) => match l.into_iter().next() {
+                    Some(Value::Str(o)) => parse_object(&o)
+                        .filter(|o| o.kind == "code_review")
+                        .map_or_else(String::new, |o| o.locator),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            },
             verified: t("verified") == "1",
             last_outcome,
             deferred_until: t("deferred_until").parse().ok(),
@@ -282,8 +313,21 @@ pub enum Go {
     CheckCopy,
 }
 
-/// RG-ST44-1.1 steps 1 to 6, the first failure wins. `fingerprint` is the one displayed.
-pub fn grant_checks(f: &Facts, fingerprint: &str) -> Result<Go, Refusal> {
+/// What the pilot was shown when giving the go; `branch` and `head` are empty unless it is a merge.
+#[derive(Debug, Clone, Copy)]
+pub struct Shown<'a> {
+    pub fingerprint: &'a str,
+    pub branch: &'a str,
+    pub head: &'a str,
+}
+
+/// RG-ST44-1.1 steps 1 to 6, the first failure wins.
+pub fn grant_checks(f: &Facts, shown: &Shown) -> Result<Go, Refusal> {
+    let Shown {
+        fingerprint,
+        branch,
+        head,
+    } = *shown;
     if f.ext.form != "authorize" {
         return not_authorizable("not a gesture to authorize");
     }
@@ -292,7 +336,12 @@ pub fn grant_checks(f: &Facts, fingerprint: &str) -> Result<Go, Refusal> {
         return not_authorizable("addressed to an agent");
     }
     match &f.ext.authorized {
-        Some(a) if a.fingerprint == fingerprint && fingerprint == f.ext.fingerprint => {
+        Some(a)
+            if a.fingerprint == fingerprint
+                && fingerprint == f.ext.fingerprint
+                && a.target_branch == branch
+                && a.head == head =>
+        {
             return Ok(Go::Unchanged);
         }
         Some(a) if a.fingerprint != fingerprint => return changed(),

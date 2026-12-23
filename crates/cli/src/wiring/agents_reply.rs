@@ -68,6 +68,8 @@ pub fn show_descriptor() -> ActionDescriptor {
             word("authorization", "yes if the pilot gave the go.", true),
             word("stale", "yes if a go met a moved copy.", true),
             out("command"),
+            word("target_branch", "Branch the merge goes into.", false),
+            word("head", "Commit the merge takes.", false),
             out("target"),
             out("scope"),
             out("category"),
@@ -260,6 +262,10 @@ impl<R: Repo> Agents<R> {
             })
             .collect();
         let (target, command) = (t("target"), t("command"));
+        let go = ext.authorized.as_ref().filter(|_| ext.scope == "merge");
+        let branch = go.map_or_else(String::new, |a| a.target_branch.clone());
+        let head = go.map_or_else(String::new, |a| a.head.clone());
+        let merge = go.and_then(|a| super::super::pulls::merge_text(&ext.review, &a.head));
         let modified_at = st
             .text("modified_at")
             .or_else(|| st.text("deposited_at"))
@@ -287,7 +293,9 @@ impl<R: Repo> Agents<R> {
             ("stale", super::yes(ext.stale.is_some())),
         ];
         for (out_k, val) in [
-            ("command", command),
+            ("command", merge.unwrap_or(command)),
+            ("target_branch", branch),
+            ("head", head),
             ("target", target),
             ("scope", t("scope")),
             ("category", t("category")),

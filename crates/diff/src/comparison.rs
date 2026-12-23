@@ -293,8 +293,73 @@ pub fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>,
     if out.status.code() == Some(1) && out.stderr.is_empty() {
         return Ok(None);
     }
-    let err = String::from_utf8_lossy(&out.stderr);
-    Err(SegError::Git(
-        err.lines().next().unwrap_or("git failed").into(),
-    ))
+    Err(git_failed(&out.stderr))
+}
+
+/// `(first parent, merge)` of the merge made on `target` itself whose second parent is `head`; one
+/// that came with another branch is not.
+pub fn merge_of(
+    root: &Path,
+    target: &str,
+    head: &str,
+) -> Result<Option<(String, String)>, SegError> {
+    let range = format!("{head}..{target}");
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "rev-list",
+        "--merges",
+        "--parents",
+        "--first-parent",
+        "--reverse",
+        &range,
+    ];
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
+    if !out.status.success() {
+        return Err(git_failed(&out.stderr));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    Ok(text.lines().find_map(|line| {
+        let mut ids = line.split(' ');
+        let (merge, first) = (ids.next()?, ids.next()?);
+        (ids.next()? == head).then(|| (first.into(), merge.into()))
+    }))
+}
+
+/// The commits of `to` that none of `not` has, oldest first, each with whether it is a merge.
+pub fn commits_between(
+    root: &Path,
+    not: &[&str],
+    to: &str,
+) -> Result<Vec<(String, bool)>, SegError> {
+    let not: Vec<String> = not.iter().map(|n| format!("^{n}")).collect();
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "rev-list",
+        "--parents",
+        "--topo-order",
+        "--reverse",
+        to,
+    ];
+    let args: Vec<&str> = args
+        .into_iter()
+        .chain(not.iter().map(String::as_str))
+        .collect();
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
+    if !out.status.success() {
+        return Err(git_failed(&out.stderr));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let row = |l: &str| {
+        let mut ids = l.split(' ');
+        Some((ids.next()?.to_string(), ids.count() > 1))
+    };
+    Ok(text.lines().filter_map(row).collect())
+}
+
+/// Git's first stderr line as an error.
+fn git_failed(stderr: &[u8]) -> SegError {
+    let err = String::from_utf8_lossy(stderr);
+    SegError::Git(err.lines().next().unwrap_or("git failed").into())
 }

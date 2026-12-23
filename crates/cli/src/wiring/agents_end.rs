@@ -6,24 +6,28 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anvil_agents::adapters::docker::DockerError;
+use anvil_agents::change::{patch_differs, validated_change};
 use anvil_agents::chantier::{Actor, Applied, Call, End, PilotEvent, Step};
 use anvil_agents::refusal::{
-    CHANTIER_NOT_ENDED, NOT_PILOT_ACTION, PHASE_TRANSITION_REFUSED, REV_STALE, Refusal,
+    CHANTIER_NOT_ENDED, NOT_PILOT_ACTION, PATCH_UNREADABLE, PHASE_CHANGED, PHASE_NOT_VALIDATED,
+    PHASE_TRANSITION_REFUSED, PR_PATCH_CHANGED, REV_STALE, Refusal,
 };
 use anvil_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
     release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
 };
-use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Repo};
+use anvil_core::{Author, Clock, ForgeKind, ForgeObject, ForgeState, PortError, ProjectRef, Repo};
 use anvil_diff::checkout;
 use anvil_sqlite::SqliteStore;
 
+use super::change::pr_at;
 use super::chantier::{
-    CAT, Stored, as_locator, close_item, load, pilot_apply, read_stored, rev_input, rev_of,
-    stale_error, write_stored,
+    CAT, Stored, as_locator, change_root, close_item, load, pilot_apply, read_stored, rev_input,
+    rev_of, stale_error, write_stored,
 };
 use super::session::{Rec, lock, recs};
 use super::*;
+use crate::modules::envforge::RepoForge;
 
 pub const RESOURCES: &str = "agents.chantier.resources";
 pub const END: &str = "agents.chantier.end";
@@ -556,6 +560,17 @@ impl<R: Repo> Agents<R> {
         abandon: bool,
     ) -> Result<Output, ActionError> {
         let data = self.data()?;
+        // the forge and git are read before the lock; the `rev` they were read at is checked under it
+        let seen = match read_stored(ctx, name, project).await? {
+            Some(st) if !abandon && ctx.principal.session().is_none() => {
+                (st.rec.end == End::None).then_some(st)
+            }
+            _ => None,
+        };
+        let seen = match seen {
+            Some(st) => Some((st.rec.rev(), self.ended_state(&ctx.store, &st).await)),
+            None => None,
+        };
         let _lock = lock(&data)?;
         let st = write_stored(ctx, name, project)
             .await?
@@ -566,10 +581,15 @@ impl<R: Repo> Agents<R> {
         }
         // read after the item and the session check: every surface answers those first
         let rev = rev?;
+        let mut bypassed = None;
         let ev = if abandon {
             Some(PilotEvent::Abandon)
         } else if st.rec.end == End::None {
-            let end = self.ended_state(&st).await.map_err(to_error)?;
+            let Some((_, read)) = seen.filter(|(at, _)| *at == st.rec.rev()) else {
+                return Err(to_error(moved_since()));
+            };
+            let (end, why) = read.map_err(to_error)?;
+            bypassed = why;
             Some(PilotEvent::End { end })
         } else {
             // already ended: the recorded end's replay or the current rev; else no effect (RG-208-7)
@@ -588,7 +608,7 @@ impl<R: Repo> Agents<R> {
         let unproven = self.merge_read(&st).await;
         let st = match ev {
             Some(ev) => match pilot_apply(name, &st, &ev, rev, "", ctx.clock.now())? {
-                Applied::Step(step) => settle_end(ctx, st, step).await?,
+                Applied::Step(step) => settle_end(ctx, st, because(step, bypassed)).await?,
                 Applied::Replay { .. } => st,
             },
             None => st,
@@ -600,13 +620,23 @@ impl<R: Repo> Agents<R> {
         Ok(report(name, &st, &out))
     }
 
-    /// RG-ST39-2.3: the end `st` is in, read from the forge (its only reader; see `merge_read`).
-    async fn ended_state(&self, st: &Stored) -> Result<End, Refusal> {
+    /// RG-ST39-2.3, RG-208-27: the end `st` is in, read from the forge and git, and why it is
+    /// outside the cycle (its only reader; see `merge_read`).
+    async fn ended_state<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        st: &Stored,
+    ) -> Result<(End, Option<&'static str>), Refusal> {
         let not = |why: String| Refusal::new(CHANTIER_NOT_ENDED, "chantier", why);
-        let merged = match st.rec.review.as_str() {
-            "" => None,
+        let (merged, bypassed) = match st.rec.review.as_str() {
+            "" => (None, None),
             loc => match self.forge.read(&st.repo, ForgeKind::Review, loc).await {
-                Ok(o) => Some(o.state == ForgeState::Merged),
+                Ok(o) if o.state == ForgeState::Merged => {
+                    let unread = |_| not("the sessions cannot be read".into());
+                    let all = recs(view).await.map_err(unread)?;
+                    (Some(true), bypass(st, change_root(&all, st), loc, &o))
+                }
+                Ok(_) => (Some(false), None),
                 Err(e) => {
                     return Err(not(format!(
                         "the review cannot be read ({e:?}): unreadable"
@@ -614,7 +644,8 @@ impl<R: Repo> Agents<R> {
                 }
             },
         };
-        st.rec.end_for(merged).ok_or_else(|| {
+        let end = st.rec.end_with(merged, bypassed.is_none());
+        end.map(|end| (end, bypassed)).ok_or_else(|| {
             let why = match st.rec.current() {
                 Some(i) => format!(
                     "phase {} is {}",
@@ -785,6 +816,34 @@ impl<R: Repo> Agents<R> {
 }
 
 /// Writes the final state and closes the open decision item in one batch.
+/// Why the merge of `o` is not one the cycle validated, `None` when it is (RG-208-27).
+fn bypass(st: &Stored, root: &str, locator: &str, o: &ForgeObject) -> Option<&'static str> {
+    if st.rec.current().is_some() {
+        return Some(PHASE_NOT_VALIDATED);
+    }
+    let old = validated_change(&st.rec);
+    let pr = pr_at(Path::new(root), locator, o, old);
+    patch_differs(&st.rec, pr.as_ref().ok()).map(|what| match what {
+        "unreadable" => PATCH_UNREADABLE,
+        _ => PR_PATCH_CHANGED,
+    })
+}
+
+/// `step` with `why` on its `cycle_bypassed` entry.
+fn because(mut step: Step, why: Option<&str>) -> Step {
+    let entries = step.next.history.iter_mut();
+    let entry = entries.rev().find(|e| e.kind == "cycle_bypassed");
+    if let (Some(e), Some(why)) = (entry, why) {
+        e.warnings = vec![why.into()];
+    }
+    step
+}
+
+fn moved_since() -> Refusal {
+    let why = "the work item moved while its pull request was read: try again";
+    Refusal::new(PHASE_CHANGED, "rev", why)
+}
+
 async fn settle_end<S: Store>(
     ctx: &Context<'_, S>,
     st: Stored,
@@ -811,6 +870,8 @@ pub(crate) enum Closed {
     Nothing,
     /// The work item (its name) is now `ended`.
     Ended(String),
+    /// What was merged is not the validated change: now `outside_cycle`, with its alert.
+    Outside(String),
     /// Matched, but a phase is not validated or the review is not proven its own: unchanged.
     NotReady(String),
     /// Matched and ready, but the write failed: unchanged.
@@ -822,6 +883,7 @@ impl Closed {
     pub(crate) fn warning(&self) -> Option<&'static str> {
         match self {
             Closed::NotReady(_) => Some("close_not_ready"),
+            Closed::Outside(_) => Some("outside_cycle"),
             Closed::Failed(_) => Some("close_failed"),
             Closed::Nothing | Closed::Ended(_) => None,
         }
@@ -838,12 +900,14 @@ pub(crate) struct Merged<'a> {
 
 /// Ends the work item the merged review belongs to, when `Chantier::gate` passes: its last
 /// `submitted` entry was made by a session not released, on the source branch, in the target
-/// repository (`docs/decisions/session-resource-lifecycle.md`, Q-1). The final state only, no git
-/// write, no cleanup pass (that stays `agents.chantier.end`). Same lock as `end_run` (`data`).
+/// repository (`docs/decisions/session-resource-lifecycle.md`, Q-1). `ended` when the review merged
+/// the validated change, else `outside_cycle` (RG-208-28). The final state only, no cleanup pass
+/// (that stays `agents.chantier.end`). The forge and git are read outside the lock of `end_run`.
 pub(crate) async fn close_merged<S: Store>(
     ctx: &Context<'_, S>,
     data: &Path,
     merged: &Merged<'_>,
+    forge: &dyn RepoForge,
 ) -> Closed {
     let head_ref = merged.head_ref;
     if head_ref.is_empty() {
@@ -856,10 +920,13 @@ pub(crate) async fn close_merged<S: Store>(
     let Some(first) = held.first().map(|r| r.chantier.clone()) else {
         return Closed::Nothing;
     };
-    let Ok(_lock) = lock(data) else {
-        return Closed::Failed(first);
+    let picked = {
+        let Ok(_lock) = lock(data) else {
+            return Closed::Failed(first);
+        };
+        merged_items(ctx, merged, held).await
     };
-    let (mut found, elsewhere) = match merged_items(ctx, merged, held).await {
+    let (mut found, elsewhere) = match picked {
         Ok(found) => found,
         Err(name) => return Closed::Failed(name),
     };
@@ -869,6 +936,26 @@ pub(crate) async fn close_merged<S: Store>(
     if !proven || !found.is_empty() || st.rec.gate(&name).is_err() {
         return Closed::NotReady(name);
     }
+    let read = forge.read(&st.repo, ForgeKind::Review, merged.target).await;
+    let Some(o) = read.ok().filter(|o| o.state == ForgeState::Merged) else {
+        return Closed::Failed(name);
+    };
+    let Ok(all) = recs(&ctx.store).await else {
+        return Closed::Failed(name);
+    };
+    let bypassed = bypass(&st, change_root(&all, &st), merged.target, &o);
+    let Ok(_lock) = lock(data) else {
+        return Closed::Failed(name);
+    };
+    let now = load(&ctx.store, &st.key).await;
+    let same = |n: &Stored| n.rec.rev() == st.rec.rev() && n.rec.end == End::None;
+    let Some(st) = now.ok().flatten().filter(same) else {
+        return Closed::Failed(name);
+    };
+    let end = match bypassed {
+        None => End::Ended,
+        Some(_) => End::OutsideCycle,
+    };
     // the system's end: no `rev`, no event key (RG-208-25)
     let call = Call {
         actor: Actor::System,
@@ -877,14 +964,14 @@ pub(crate) async fn close_merged<S: Store>(
         lazy_digest: "",
         now: ctx.clock.now(),
     };
-    let ended = match st.rec.apply(&PilotEvent::End { end: End::Ended }, &call) {
-        Ok(Applied::Step(step)) => settle_end(ctx, st, step).await.is_ok(),
+    let settled = match st.rec.apply(&PilotEvent::End { end }, &call) {
+        Ok(Applied::Step(step)) => settle_end(ctx, st, because(step, bypassed)).await.is_ok(),
         _ => false,
     };
-    if ended {
-        Closed::Ended(name)
-    } else {
-        Closed::Failed(name)
+    match (settled, end) {
+        (false, _) => Closed::Failed(name),
+        (true, End::Ended) => Closed::Ended(name),
+        (true, _) => Closed::Outside(name),
     }
 }
 
@@ -932,6 +1019,7 @@ pub(crate) fn with_close(
     author: Author,
     clock: &dyn Clock,
     projects: &[ProjectRef],
+    forge: &dyn RepoForge,
 ) -> crate::cli::Outcome {
     if name != "prs.merge" {
         return r;
@@ -960,7 +1048,7 @@ pub(crate) fn with_close(
         projects,
     };
     let data = exec::data_dir(store.path());
-    let closed = crate::store::block_on(close_merged(&ctx, &data, &merged))
+    let closed = crate::store::block_on(close_merged(&ctx, &data, &merged, forge))
         .unwrap_or(Closed::Failed(String::new()));
     if let (Some(w), Ok(Value::Object(o))) = (closed.warning(), &mut r) {
         o.insert("warnings".into(), Value::List(vec![Value::Str(w.into())]));

@@ -13,6 +13,7 @@ export type Pr = {
   author: string
   headRef: string
   head: string
+  base: string
   state: 'open' | 'closed' | 'merged'
   draft: boolean
   reviewRequested: boolean
@@ -56,6 +57,7 @@ export function toPrList(d: Obj): PrList | null {
         author: str(o, 'author') ?? '',
         headRef: str(o, 'head_ref') ?? '',
         head,
+        base: str(o, 'base') ?? '',
         state: str(o, 'state') === 'merged' ? 'merged' : str(o, 'state') === 'closed' ? 'closed' : 'open',
         draft: o.draft === true,
         reviewRequested: o.review_requested === true,
@@ -142,7 +144,7 @@ export function holder(pr: Pick<Pr, 'headRef' | 'crossRepo'>, sessions: Session[
 
 /** The active request of scope merge citing this PR (RG-ST53-6.3). */
 export const agentRequest = (pr: Pick<Pr, 'locator'>, cards: Card[]): Card | null =>
-  cards.find((c) => c.scope === 'merge' && c.objects.some((o) => o.kind === 'code_review' && o.locator === pr.locator)) ?? null
+  cards.find((c) => c.scope === 'merge' && c.objects.some((o) => o.kind === 'code_review' && o.locator.toLowerCase() === pr.locator.toLowerCase())) ?? null
 
 /** The project of a row: the holder's, else the one of the request, else none (RG-ST53-6.2). */
 export function projectOf(session: Session | null, request: Card | null, at: { session: (id: string) => string; request: (id: string) => { project: string } }, none: string): string {
@@ -152,18 +154,19 @@ export function projectOf(session: Session | null, request: Card | null, at: { s
 }
 
 /** The question asked before a merge while the session works or a phase waits (RG-ST53-2.2); `null` when none is needed. `phase`: the work item's current (first unvalidated) phase. */
-export function confirmText(s: Session | null, phase: string): string | null {
+export function confirmText(s: Session | null, phase: string, base: string): string | null {
   const busy = s && (s.state === 'active' || s.state === 'waiting_permission')
   const parts = [busy ? `The session ${s.role || s.id} is still ${s.state === 'active' ? 'working' : 'waiting for your permission'} on this branch.` : '', s && phase ? `The step “${phase}” of its story is not validated yet.` : '']
   const text = parts.filter(Boolean).join(' ')
-  return text ? `${text} Merge anyway?` : null
+  return text ? `${text} Merge into ${base} anyway?` : null
 }
 
 /** The input of `prs.merge` (the page never sends a decision: the server's gate adds it). */
-export const mergeInput = (environment: string, pr: Pick<Pr, 'locator' | 'head'>, title: string, message: string, reason = ''): Obj => ({
+export const mergeInput = (environment: string, pr: Pick<Pr, 'locator' | 'head' | 'base'>, title: string, message: string, reason = ''): Obj => ({
   environment,
   locator: pr.locator,
   head: pr.head,
+  base: pr.base,
   title,
   message,
   ...(reason.trim() ? { override_reason: reason.trim() } : {}),
@@ -183,7 +186,7 @@ const BLOCKER: Record<string, string> = {
   pr_checks_pending: 'Checks are still running.',
   pr_checks_missing: 'It has no checks.',
   pr_behind: 'The branch is behind its base.',
-  pr_blocked: 'The repository’s rules block the merge (a review is probably missing).',
+  pr_blocked: 'The repository’s rules block the merge (a review or a required check is probably missing).',
 }
 
 /** Why Merge now is off for a row, in words; the server's own sentence if the id is new. */
@@ -200,6 +203,7 @@ export const PR_SENTENCE: Record<string, [string, boolean]> = {
   pr_not_found: ['GitHub does not know this pull request for this account.', false],
   pr_not_open: ['the pull request is not open any more.', true],
   pr_head_moved: ['the pull request changed since you saw it: read it again before merging.', false],
+  pr_target_moved: ['the pull request now merges into another branch than the one you saw: read it again before merging.', true],
   pr_merge_refused: ['GitHub refused the merge.', true],
   pr_forbidden: ['this GitHub account may not merge here.', false],
   pr_merge_unconfirmed: ['the merge may or may not have happened: refresh the list before trying again.', true],

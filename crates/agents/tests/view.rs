@@ -602,6 +602,9 @@ fn closed_view_types_carry_no_declared_text() {
         confirm: c,
         extend_cap,
         answer,
+        head,
+        base,
+        target,
     } = expects;
     assert_eq!(
         (action.as_str(), label.as_str()),
@@ -615,6 +618,7 @@ fn closed_view_types_carry_no_declared_text() {
     assert_eq!(chantier.as_deref(), Some("at-10"));
     assert_eq!((id, phase.as_deref(), rev), (None, Some("sheet"), Some(7)));
     assert_eq!((digest, c, extend_cap, answer), (None, None, None, None));
+    assert_eq!((head, base, target), (None, None, None));
 }
 
 // ---- T-3: last_transition, attempt, final items ----
@@ -836,6 +840,26 @@ fn back_code_on_code_not_listed() {
 #[test]
 fn rebind_not_listed_without_patch_changed() {
     let s = validated().pr(PrState::Open);
+    assert!(!s.actions().contains(&"rebind".to_string()));
+}
+
+// CTDD: ST-208 T-c: the row carries what the pilot saw, all of it
+#[test]
+fn rebind_is_listed_with_the_head_the_base_and_the_target_read_now() {
+    let mut s = validated().pr(PrState::Open);
+    s.rec.review = "acme/app#7".into();
+    s.patch_changed = Some(Since { since: None });
+    s.rebind = Some(pr_now());
+    let v = s.view();
+    let row = v.actions.iter().find(|a| a.action == "rebind").unwrap();
+    assert_eq!((row.name, row.confirm), ("agents.chantier.rebind", true));
+    let x = &row.expects;
+    let sent = [&x.head, &x.base, &x.target].map(|v| v.as_deref());
+    assert_eq!(sent, [Some("h9"), Some("m9"), Some("main")]);
+    assert_eq!(x.rev, Some(s.rec.rev()));
+    // unreadable: raised, nothing to accept
+    s.rebind = None;
+    assert_eq!(s.raised()[0], "pr_patch_changed");
     assert!(!s.actions().contains(&"rebind".to_string()));
 }
 

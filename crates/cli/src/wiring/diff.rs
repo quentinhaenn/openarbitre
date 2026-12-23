@@ -170,8 +170,9 @@ pub(super) async fn clone_of<S: Store>(
     same.then_some(path).ok_or_else(not_local)
 }
 
-/// `git fetch origin refs/pull/<n>/head` in `root`: `FETCH_HEAD` only, no ref moves (RG-ST64-7.2).
-fn fetch_pull(root: &Path, n: u64) -> Result<(), String> {
+/// `git fetch origin <refspec>` in `root`, with a deadline. A refspec with no destination moves no
+/// ref, only `FETCH_HEAD` (RG-ST64-7.2).
+pub(super) fn fetch(root: &Path, refspec: &str) -> Result<(), String> {
     let mut c = Command::new("git");
     c.current_dir(root)
         .args([
@@ -182,7 +183,7 @@ fn fetch_pull(root: &Path, n: u64) -> Result<(), String> {
             "--quiet",
             "origin",
         ])
-        .arg(format!("refs/pull/{n}/head"))
+        .arg(refspec)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -224,7 +225,7 @@ fn pull_head(root: &Path, n: u64, head: Option<&str>) -> Result<String, ActionEr
     if let Some(h) = head.filter(|h| checkout::has_commit(root, h)) {
         return Ok(h.into());
     }
-    fetch_pull(root, n).map_err(|_| gone())?;
+    fetch(root, &format!("refs/pull/{n}/head")).map_err(|_| gone())?;
     let fetched = checkout::commit_sha(root, "FETCH_HEAD").ok_or_else(gone)?;
     match head {
         Some(h) if h != fetched => Err(gone()),

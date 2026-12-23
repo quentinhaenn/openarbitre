@@ -432,6 +432,7 @@ fn a_go_covers_only_the_order_it_sealed() {
         copy: "/w",
         revision: "c0ffee",
         rel_dir: "sub",
+        object: "",
     };
     assert!(bound(&fp, &o));
     let others = [
@@ -450,4 +451,17 @@ fn a_go_covers_only_the_order_it_sealed() {
         assert!(!bound(&fp, &other), "{other:?}");
     }
     assert!(!bound("", &o));
+    // the object is part of the order for a merge, which has no command to name it
+    assert!(bound(&fp, &Order { object: "x", ..o }));
+    let pr = "code_review:acme/app#36";
+    let merge = fp.replace("draft", "merge").replace("v1", pr);
+    let o = Order {
+        scope: "merge",
+        object: pr,
+        ..o
+    };
+    assert!(bound(&merge, &o));
+    for object in ["", "code_review:acme/app#37"] {
+        assert!(!bound(&merge, &Order { object, ..o }), "{object}");
+    }
 }

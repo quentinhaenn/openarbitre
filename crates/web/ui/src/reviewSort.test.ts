@@ -4,7 +4,7 @@ import { toPrList } from './prs.ts'
 import { groupRows, scoreWords, SORT_MODES, sortRows, type ReviewRow, type SortMode } from './review.ts'
 
 const row = (n: number, o: Partial<ReviewRow> = {}): ReviewRow => ({
-  environment: 'employer', locator: `acme/app#${n}`, title: 't', author: 'a', headRef: 'b', head: 'h', state: 'open', draft: false,
+  environment: 'employer', locator: `acme/app#${n}`, title: 't', author: 'a', headRef: 'b', head: 'h', base: 'main', state: 'open', draft: false,
   reviewRequested: false, crossRepo: false, checks: 'success', items: [], roles: [], additions: 1, deletions: 0,
   updatedAt: '2026-12-01T00:00:00Z', group: 1, impact: 'low', difficulty: 'S', ...o,
 })

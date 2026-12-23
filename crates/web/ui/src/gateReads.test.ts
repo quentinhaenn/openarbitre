@@ -112,7 +112,7 @@ test('merge: an earlier refusal blocks it, in the words of the gate', () => {
   const m = mergeRow(listed(), H, read({ decisions: [], stale_reviews: [held()] }))
   assert.deepEqual(m, { label: 'Merge', state: 'need', word: 'blocked', text: 'Decision d1, refused before this analysis: too wide.' })
   const u = unsettledLine(read({ decisions: [], stale_reviews: [held()] }))
-  assert.equal(u, '1 earlier refusal still blocks the merge. The merge is refused, then asks for a written reason.')
+  assert.equal(u, '1 earlier refusal still blocks the merge. Take it back, or judge the decision that now has its name.')
 })
 
 test('checks: a success says what succeeded, was skipped or is neutral', () => {

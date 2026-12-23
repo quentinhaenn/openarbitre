@@ -43,6 +43,7 @@ fn review(state: ForgeState, head: &str) -> ForgeObject {
         state,
         version: 1,
         head: Some(head.into()),
+        base: None,
         passed: false,
     }
 }
@@ -54,8 +55,7 @@ impl Fx {
         let kv = [("chantier", c), ("locator", REVIEW_AT)];
         self.run("agents.chantier.review", &kv, &[]).unwrap();
         self.agents.repo.add("/r", "main", "h0");
-        let merged = review(ForgeState::Merged, "h1");
-        self.forge.put(ForgeKind::Review, REVIEW_AT, merged);
+        self.merged_as_validated(c);
     }
 
     fn end(&self, c: &str) -> Result<Value, ActionError> {

@@ -28,6 +28,11 @@ mod card;
 #[cfg(test)]
 #[path = "agents_card_tests.rs"]
 mod card_tests;
+#[path = "agents_change.rs"]
+mod change;
+#[cfg(test)]
+#[path = "agents_change_tests.rs"]
+mod change_tests;
 #[path = "agents_chantier.rs"]
 mod chantier;
 #[path = "agents_dates.rs"]
@@ -905,7 +910,11 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 // `command` first: the CLI conformance walker takes a usage line ending in
                 // `<COMMAND>` for a command group.
                 [
-                    vec![word("command", "The command, one or several lines.", true)],
+                    vec![word(
+                        "command",
+                        "The command, one or several lines; none for a merge.",
+                        false,
+                    )],
                     common(),
                     vec![
                         word("scope", scope, false),

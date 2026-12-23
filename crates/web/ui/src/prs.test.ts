@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
+  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, PR_SENTENCE, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'an/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -67,22 +67,27 @@ test('the project comes from the holder, else the request, else none', () => {
 
 test('an agent request is an active merge request citing this PR, nothing else', () => {
   assert.equal(agentRequest(pr, [request({})])?.id, 'cf9c1111')
+  assert.equal(agentRequest({ ...pr, locator: 'Acme/App#7' }, [request({})])?.id, 'cf9c1111', 'GitHub ignores the case')
   assert.equal(agentRequest(pr, [request({ scope: 'production' })]), null)
   assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'code_review', locator: 'acme/app#8' }] })]), null)
   assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'ci_run', locator: 'acme/app#7' }] })]), null)
 })
 
 test('a merge asks once, naming the session and the unvalidated step', () => {
-  assert.equal(confirmText(session({}), 'Plan'), 'The session Login hotfix is still working on this branch. The step “Plan” of its story is not validated yet. Merge anyway?')
-  assert.equal(confirmText(session({ state: 'waiting_permission' }), ''), 'The session Login hotfix is still waiting for your permission on this branch. Merge anyway?')
-  assert.equal(confirmText(session({ state: 'stopped' }), 'Plan'), 'The step “Plan” of its story is not validated yet. Merge anyway?')
-  assert.equal(confirmText(session({ state: 'stopped' }), ''), null)
-  assert.equal(confirmText(null, 'Plan'), null)
+  assert.equal(confirmText(session({}), 'Plan', 'release'), 'The session Login hotfix is still working on this branch. The step “Plan” of its story is not validated yet. Merge into release anyway?')
+  assert.equal(confirmText(session({ state: 'waiting_permission' }), '', 'release'), 'The session Login hotfix is still waiting for your permission on this branch. Merge into release anyway?')
+  assert.equal(confirmText(session({ state: 'stopped' }), 'Plan', 'release'), 'The step “Plan” of its story is not validated yet. Merge into release anyway?')
+  assert.equal(confirmText(session({ state: 'stopped' }), '', 'release'), null)
+  assert.equal(confirmText(null, 'Plan', 'main'), null)
+})
+
+test('a refused merge into another branch says to read it again', () => {
+  assert.deepEqual(PR_SENTENCE.pr_target_moved, ['the pull request now merges into another branch than the one you saw: read it again before merging.', true])
 })
 
 test('the merge input carries the reason only when there is one, never a decision', () => {
-  const p = { locator: 'acme/app#7', head: 'a'.repeat(40) }
-  assert.deepEqual(mergeInput('employer', p, 't', '', '  '), { environment: 'employer', locator: 'acme/app#7', head: 'a'.repeat(40), title: 't', message: '' })
+  const p = { locator: 'acme/app#7', head: 'a'.repeat(40), base: 'release' }
+  assert.deepEqual(mergeInput('employer', p, 't', '', '  '), { environment: 'employer', locator: 'acme/app#7', head: 'a'.repeat(40), base: 'release', title: 't', message: '' })
   const o = mergeInput('personal', p, 't', 'm', ' hotfix ')
   assert.equal(o.override_reason, 'hotfix')
   assert.equal('decision_state' in o, false)

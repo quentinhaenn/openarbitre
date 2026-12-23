@@ -26,6 +26,7 @@ impl Fx {
             }
         }
         self.put(c, &rec);
+        self.records_a_change(c);
         let app = self.repo_at("app", "git@github.com:Acme/app.git");
         self.put_field("chantier", c, "repo", &app);
     }
@@ -46,12 +47,13 @@ impl Fx {
 
     fn close_from(&self, target: &str, head_ref: &str, fork: bool) -> Closed {
         let ctx = self.ctx(None);
+        self.pull(target, anvil_core::ForgeState::Merged, Some("main"));
         let merged = Merged {
             target,
             head_ref,
             fork,
         };
-        block_on(close_merged(&ctx, &self.dir, &merged)).expect("ready")
+        block_on(close_merged(&ctx, &self.dir, &merged, &self.reader())).expect("ready")
     }
 
     /// Projects `a` and `b`, each with a validated work item `c` on its own repository; the last
@@ -119,7 +121,19 @@ fn merged(head_ref: &str) -> Value {
 
 fn hook(f: &Fx, name: &str, r: Result<Value, ActionError>) -> Result<Value, ActionError> {
     let ctx = f.ctx(None);
-    with_close(name, r, &f.store, Author::UiUser, &f.clock, ctx.projects)
+    {
+        let forge = f.reader();
+        f.pull("acme/app#36", anvil_core::ForgeState::Merged, Some("main"));
+        with_close(
+            name,
+            r,
+            &f.store,
+            Author::UiUser,
+            &f.clock,
+            ctx.projects,
+            &forge,
+        )
+    }
 }
 
 fn warnings(v: &Value) -> Option<&Value> {
@@ -276,6 +290,7 @@ fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
         state: ForgeState::Merged,
         version: 1,
         head: Some("h1".into()),
+        base: Some("main".into()),
         passed: false,
     };
     f.forge.put(ForgeKind::Review, "acme/app#36", merged);

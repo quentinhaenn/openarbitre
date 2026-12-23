@@ -218,6 +218,18 @@ pub fn canon_diff(root: &Path, base: &str, head: &str) -> Result<Vec<u8>, SegErr
     canon_diff_capped(root, base, head, MAX_GIT_BYTES)
 }
 
+/// `CANON` with rename detection off and `extra` (ST-208 RG-208-38): a renamed file reads as deleted
+/// and created, so its new path and all its lines are seen.
+pub fn canon_diff_no_renames(
+    root: &Path,
+    extra: &[&str],
+    base: &str,
+    head: &str,
+) -> Result<Vec<u8>, SegError> {
+    let extra = [&["--no-renames"], extra].concat();
+    canon_run(root, &extra, base, head, MAX_GIT_BYTES)
+}
+
 /// Sections of `CANON` between the commits, from `--raw -z`, before the text is read (RG-28).
 pub fn section_count(root: &Path, base: &str, head: &str) -> Result<usize, SegError> {
     let out = canon_run(root, &["--raw", "-z"], base, head, MAX_GIT_BYTES)?;

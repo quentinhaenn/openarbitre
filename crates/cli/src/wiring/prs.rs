@@ -187,6 +187,7 @@ fn merge_input() -> Vec<Property> {
         environment(),
         prop("locator", "owner/repo#n.", true, s()),
         prop("head", "Head commit the pilot saw.", true, s()),
+        prop("base", "Branch the pilot saw it merge into.", true, s()),
         prop("title", "Merge commit title.", true, s()),
         prop("message", "Merge commit message; may be empty.", true, s()),
         prop(
@@ -548,10 +549,11 @@ impl Prs {
         input: &Value,
     ) -> Result<Output, ActionError> {
         let t = |k: &str| text(input, k).unwrap_or_default();
-        let (env, locator, head, title, message) = (
+        let (env, locator, head, base, title, message) = (
             t("environment"),
             t("locator"),
             t("head"),
+            t("base"),
             t("title"),
             t("message"),
         );
@@ -560,6 +562,9 @@ impl Prs {
         }
         if !head_ok(head) {
             return Err(invalid("the head is 40 lowercase hexadecimal digits"));
+        }
+        if base.is_empty() {
+            return Err(invalid("the base is the branch shown"));
         }
         if !title_ok(title) {
             return Err(invalid("the title is 1 to 256 characters on one line"));
@@ -571,7 +576,7 @@ impl Prs {
         let token = self.token(&ctx.store, env).await?;
         let pr = self.forge.get(&token, locator).map_err(read_error)?;
         let reason = text(input, "override_reason");
-        let checked = decide(&pr, head, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
+        let checked = decide(&pr, head, base, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
         let sent = match (checked, reason, &verdict) {
             (Checked::Overridden, Some(r), Some(v)) => message_with_override(message, r, v),
             _ => message.to_string(),

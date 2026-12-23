@@ -183,6 +183,8 @@ impl W {
         let auth = Authorized {
             fingerprint: self.field("gesture", id, "fingerprint"),
             at,
+            target_branch: String::new(),
+            head: String::new(),
         };
         let v = if at == 0 {
             String::new()

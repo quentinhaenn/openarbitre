@@ -2,17 +2,21 @@
 //! work item, its sessions and the forge are planted; the copies, the branches and the removal
 //! are the real thing. The binary with a fake tool is in `crates/cli/tests/agents_chantier.rs`.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 
-use anvil_agents::chantier::Chantier;
+use anvil_agents::change::Change;
+use anvil_agents::chantier::{Alert, Chantier};
+use anvil_agents::key::scoped;
 use anvil_core::{
     Author, ForgeKind, ForgeObject, ForgeState, LocalBoxFuture, Module, ModuleStore, SimClock,
     SimForge,
 };
 use anvil_sources::git::Git;
 
+use super::super::change::read_change;
 use super::super::chantier::tests::{Shared, legacy_specs, txt};
 use super::super::chantier::writes;
 use super::*;
@@ -34,6 +38,28 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
+type During = Rc<RefCell<Option<Box<dyn FnOnce()>>>>;
+
+/// A forge that runs `during` once, while it is being read.
+#[derive(Clone)]
+struct Moving {
+    inner: Shared,
+    during: During,
+}
+
+impl anvil_core::Forge for Moving {
+    fn read<'a>(
+        &'a self,
+        kind: ForgeKind,
+        locator: &'a str,
+    ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+        if let Some(f) = self.during.borrow_mut().take() {
+            f();
+        }
+        anvil_core::Forge::read(&self.inner, kind, locator)
+    }
+}
+
 struct Real {
     dir: PathBuf,
     repo: PathBuf,
@@ -41,6 +67,7 @@ struct Real {
     clock: SimClock,
     agents: Agents<Git>,
     forge: Rc<SimForge>,
+    reader: Moving,
 }
 
 fn real(tag: &str) -> Real {
@@ -56,7 +83,11 @@ fn real(tag: &str) -> Real {
     git(&repo, &["add", "a.txt"]);
     git(&repo, &["commit", "-q", "-m", "one"]);
     let forge = Rc::new(SimForge::default());
-    let agents = Agents::new(Git, Shared(forge.clone())).with_data(dir.clone());
+    let reader = Moving {
+        inner: Shared(forge.clone()),
+        during: Rc::default(),
+    };
+    let agents = Agents::new(Git, reader.clone()).with_data(dir.clone());
     let store = crate::store::open(&dir.join("s.db")).expect("store");
     Real {
         dir,
@@ -65,6 +96,7 @@ fn real(tag: &str) -> Real {
         clock: SimClock::new(1_000),
         agents,
         forge,
+        reader,
     }
 }
 
@@ -127,10 +159,19 @@ impl Real {
 
     /// `c` with every phase validated, `repo` as its repository and the review given.
     fn finished(&self, c: &str) {
+        self.validated(c, 6, "");
+    }
+
+    /// `c` with `n` phases validated, the last submission made by `s-1` with `change`.
+    fn validated(&self, c: &str, n: usize, head: &str) {
+        let change = (!head.is_empty()).then(|| self.change(head)).flatten();
         let mut rec = Chantier::create(&legacy_specs(), "system", 1);
-        while let Some(i) = rec.current() {
+        for i in 0..n {
             let role = rec.phases[i].roles[0].clone();
-            let sub = rec.submit(&role, "s", 1).unwrap().next;
+            let mut sub = rec.submit(&role, "s-1", 1).unwrap().next;
+            let last = sub.history.iter_mut().rfind(|e| e.kind == "submitted");
+            let last = last.unwrap();
+            (last.head, last.change) = (head.into(), change.clone());
             rec = sub.decide("validate", 1).unwrap().next;
         }
         let extra = vec![
@@ -148,11 +189,123 @@ impl Real {
         .unwrap();
     }
 
+    /// The repository's `origin` is `acme/app`, served from a directory; `gh` is a clone of it
+    /// where the forge merges. The copy of `c`, one commit pushed as pull request 7.
+    fn on_github(&self) -> (PathBuf, String) {
+        let bare = self.dir.join("origin.git");
+        let (from, to) = (self.repo.to_str().unwrap(), bare.to_str().unwrap());
+        git(&self.dir, &["clone", "-q", "--bare", from, to]);
+        let url = "https://github.com/acme/app.git";
+        git(&self.repo, &["remote", "add", "origin", url]);
+        git(&self.repo, &["config", &format!("url.{to}.insteadOf"), url]);
+        git(&self.repo, &["fetch", "-q", "origin"]);
+        git(&self.dir, &["clone", "-q", to, "gh"]);
+        for (k, v) in [("user.name", "t"), ("user.email", "t@example.com")] {
+            git(&self.dir.join("gh"), &["config", k, v]);
+        }
+        let copy = self.copy("c", "s-1");
+        self.put_branch(&copy);
+        let head = commit(&copy, "f.txt", "feature");
+        self.push(&copy);
+        (copy, head)
+    }
+
+    fn put_branch(&self, copy: &Path) {
+        let ctx = self.ctx();
+        let branch = git(copy, &["branch", "--show-current"]);
+        let w = record("session", "s-1", vec![("branch", branch)]);
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+    }
+
+    fn push(&self, copy: &Path) {
+        git(copy, &["push", "-q", "origin", "HEAD:refs/pull/7/head"]);
+    }
+
+    /// The change `head` brings to `main`.
+    fn change(&self, head: &str) -> Option<Change> {
+        let main = git(&self.repo, &["rev-parse", "origin/main"]);
+        let mut read = read_change(&self.repo, &main, head).expect("readable");
+        read.target = "main".into();
+        Some(read)
+    }
+
+    /// The forge merges pull request 7, at `head`, into `main`, with `how`.
+    fn forge_merges(&self, head: &str, how: &[&str]) {
+        let gh = self.dir.join("gh");
+        git(&gh, &["fetch", "-q", "origin", "refs/pull/7/head"]);
+        git(&gh, &[&["merge", "-q"], how, &["FETCH_HEAD"]].concat());
+        if how == ["--squash"] {
+            git(&gh, &["commit", "-q", "-m", "squash"]);
+        }
+        git(&gh, &["push", "-q", "origin", "main"]);
+        self.on_main(ForgeState::Merged, head);
+    }
+
+    fn on_main(&self, state: ForgeState, head: &str) {
+        let o = ForgeObject {
+            state,
+            version: 1,
+            head: Some(head.into()),
+            base: Some("main".into()),
+            passed: false,
+        };
+        self.forge.put(ForgeKind::Review, REVIEW_AT, o);
+    }
+
+    /// While the forge is read, the lock is free and `c` gets one more history entry.
+    fn moves_during_the_read(&self, c: &str) {
+        let (dir, c) = (self.dir.clone(), c.to_string());
+        let f = move || {
+            let lock = std::fs::File::create(dir.join("sessions.lock")).unwrap();
+            lock.try_lock().expect("not held while the forge is read");
+            let store = crate::store::open(&dir.join("s.db")).expect("store");
+            let clock = SimClock::new(9_000);
+            let view = ModuleStore::new(&store, "agents", Author::UiUser, &clock);
+            let mut st = block_on(load(&view, &scoped("p", &c)))
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            let e = st.rec.history.last().unwrap().clone();
+            st.rec.history.push(e);
+            let w = record(CAT, &st.key, st.rec.fields());
+            block_on(view.apply(&w)).unwrap().unwrap();
+        };
+        *self.reader.during.borrow_mut() = Some(Box::new(f));
+    }
+
+    fn rec(&self, c: &str) -> Chantier {
+        let ctx = self.ctx();
+        block_on(load(&ctx.store, &scoped("p", c)))
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .rec
+    }
+
+    /// `end`, the alert and the reasons of the `cycle_bypassed` entry of `c`.
+    fn ending(&self, c: &str) -> (End, Alert, Vec<String>) {
+        let rec = self.rec(c);
+        let e = rec.history.iter().find(|e| e.kind == "cycle_bypassed");
+        (rec.end, rec.alert, e.map_or(vec![], |e| e.warnings.clone()))
+    }
+
+    fn close(&self) -> Closed {
+        let ctx = self.ctx();
+        let merged = Merged {
+            target: REVIEW_AT,
+            head_ref: "an/c/s-1",
+            fork: false,
+        };
+        let to = close_merged(&ctx, &self.dir, &merged, &self.reader);
+        block_on(to).expect("ready")
+    }
+
     fn review(&self, state: ForgeState, head: &str) {
         let o = ForgeObject {
             state,
             version: 1,
             head: Some(head.into()),
+            base: None,
             passed: false,
         };
         self.forge.put(ForgeKind::Review, REVIEW_AT, o);
@@ -308,6 +461,366 @@ fn a_review_head_unknown_locally_keeps_the_copy_unreadable_r3() {
     assert_eq!(kept(&out), [format!("copy {path}: unreadable")]);
     assert!(copy.exists());
     let _ = Module::<anvil_sqlite::SqliteStore>::id(&r.agents);
+}
+
+fn bypassed(why: &str) -> (End, Alert, Vec<String>) {
+    (End::OutsideCycle, Alert::CycleBypassed, vec![why.into()])
+}
+
+const MERGE: &[&str] = &["--no-ff", "--no-edit"];
+
+// CTDD: RG-208-27, RG-208-34
+#[test]
+fn a_pull_request_merged_at_its_validated_change_ends_the_work_item() {
+    let r = real("at-patch");
+    let (_, head) = r.on_github();
+    r.validated("c", 6, &head);
+    // main moves elsewhere before the merge, and this clone has not seen it
+    let gh = r.dir.join("gh");
+    commit(&gh, "other.txt", "other");
+    git(&gh, &["push", "-q", "origin", "main"]);
+    r.forge_merges(&head, MERGE);
+    assert_eq!(txt(&r.end("c"), "end"), "ended");
+    assert_eq!(r.ending("c"), (End::Ended, Alert::None, vec![]));
+}
+
+// CTDD: RG-208-27
+#[test]
+fn what_was_merged_and_is_not_the_validated_change_ends_outside_the_cycle() {
+    let after = |r: &Real, copy: &Path| {
+        let head = commit(copy, "g.txt", "pushed after the validation");
+        r.push(copy);
+        r.forge_merges(&head, MERGE);
+    };
+    let squash = |r: &Real, copy: &Path| {
+        r.forge_merges(&git(copy, &["rev-parse", "HEAD"]), &["--squash"]);
+    };
+    let no_target = |r: &Real, copy: &Path| {
+        let head = git(copy, &["rev-parse", "HEAD"]);
+        r.forge_merges(&head, MERGE);
+        r.review(ForgeState::Merged, &head);
+    };
+    let elsewhere = |r: &Real, copy: &Path| {
+        r.forge_merges(&git(copy, &["rev-parse", "HEAD"]), MERGE);
+        let url = "https://github.com/acme/other.git";
+        git(&r.repo, &["remote", "set-url", "origin", url]);
+        let served = format!("url.{}.insteadOf", r.dir.join("origin.git").display());
+        git(&r.repo, &["config", "--add", &served, url]);
+    };
+    type Merge<'a> = &'a dyn Fn(&Real, &Path);
+    let cases: [(&str, Merge<'_>, &str); 4] = [
+        ("after", &after, "pr_patch_changed"),
+        ("squashed", &squash, "patch_unreadable"),
+        ("no-target", &no_target, "patch_unreadable"),
+        ("elsewhere", &elsewhere, "patch_unreadable"),
+    ];
+    for (tag, merge, why) in cases {
+        let r = real(tag);
+        let (copy, head) = r.on_github();
+        r.validated("c", 6, &head);
+        merge(&r, &copy);
+        assert_eq!(txt(&r.end("c"), "end"), "outside_cycle", "{tag}");
+        assert_eq!(r.ending("c"), bypassed(why), "{tag}");
+    }
+}
+
+// CTDD: RG-208-20, review F4 of PR 2a
+// CTDD: ST-208 RG-208-28: two repositories, the session works on the one that was merged
+#[test]
+fn the_validated_change_is_read_in_the_session_s_clone_not_the_work_item_s_repository() {
+    // the reconciler's end, then the pilot's `end`
+    for by_hand in [false, true] {
+        let r = real(&format!("two-repos-{by_hand}"));
+        let (_, head) = r.on_github();
+        r.validated("c", 6, &head);
+        let other = r.dir.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        git(&other, &["init", "-q", "-b", "main"]);
+        let url = "https://github.com/acme/other.git";
+        git(&other, &["remote", "add", "origin", url]);
+        let ctx = r.ctx();
+        let extra = vec![("repo", other.display().to_string())];
+        // the review moved the record under its project's key
+        let w = writes(&scoped("p", "c"), &r.rec("c"), extra);
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+        r.forge_merges(&head, MERGE);
+        if by_hand {
+            assert_eq!(txt(&r.end("c"), "end"), "ended");
+        } else {
+            assert_eq!(r.close(), Closed::Ended("c".into()));
+        }
+        assert_eq!(r.ending("c"), (End::Ended, Alert::None, vec![]));
+    }
+}
+
+#[test]
+fn a_work_item_that_moves_while_the_forge_is_read_is_not_ended() {
+    let r = real("end-moved");
+    let (_, head) = r.on_github();
+    r.validated("c", 6, &head);
+    r.forge_merges(&head, MERGE);
+    let next = (r.rec("c").rev() + 1) as i64;
+    r.moves_during_the_read("c");
+    // the pilot's `rev` is the one the move gives: only the read is out of date
+    let args = object([
+        ("chantier", Value::Str("c".into())),
+        ("rev", Value::Int(next)),
+    ]);
+    let ctx = r.ctx();
+    let run: LocalBoxFuture<'_, _> = r.agents.execute("agents.chantier.end", args, &ctx);
+    let e = block_on(run).expect("ready").unwrap_err();
+    assert_eq!(e.id(), "phase_changed");
+    assert_eq!(r.ending("c"), (End::None, Alert::None, vec![]));
+}
+
+// CTDD: RG-208-28, arbitration 1
+#[test]
+fn a_merge_from_the_interface_closes_by_the_change_it_brought() {
+    let at = |tag: &str, n: usize| {
+        let r = real(tag);
+        let (copy, head) = r.on_github();
+        r.validated("c", n, &head);
+        (r, copy, head)
+    };
+    let (r, _, head) = at("close-same", 6);
+    r.forge_merges(&head, MERGE);
+    assert_eq!(r.close(), Closed::Ended("c".into()));
+    assert_eq!(r.ending("c"), (End::Ended, Alert::None, vec![]));
+
+    let (r, copy, _) = at("close-after", 6);
+    let head = commit(&copy, "g.txt", "pushed after the validation");
+    r.push(&copy);
+    r.forge_merges(&head, MERGE);
+    assert_eq!(r.close(), Closed::Outside("c".into()));
+    assert_eq!(r.ending("c"), bypassed("pr_patch_changed"));
+
+    let (r, _, head) = at("close-moved", 6);
+    r.forge_merges(&head, MERGE);
+    r.moves_during_the_read("c");
+    assert_eq!(r.close(), Closed::Failed("c".into()), "read out of date");
+    assert_eq!(r.ending("c"), (End::None, Alert::None, vec![]));
+
+    let (r, _, head) = at("close-open", 6);
+    r.on_main(ForgeState::Open, &head);
+    assert_eq!(r.close(), Closed::Failed("c".into()), "not merged");
+
+    let (r, _, head) = at("close-early", 5);
+    r.forge_merges(&head, MERGE);
+    assert_eq!(r.close(), Closed::NotReady("c".into()), "a phase is left");
+    assert_eq!(r.ending("c"), (End::None, Alert::None, vec![]));
+}
+
+impl Real {
+    /// The go on a merge gesture deposited from `copy`, displayed as `head` into `branch`.
+    fn go(&self, copy: &Path, head: &str, branch: &str) -> Result<Value, ActionError> {
+        let s = |v: &str| Value::Str(v.into());
+        let one = |v: &str| Value::List(vec![s(v)]);
+        let args = object([
+            ("title", s("Merge pull request 7")),
+            ("tool", s("t")),
+            ("repo", s(self.repo.to_str().unwrap())),
+            ("copy", s(copy.to_str().unwrap())),
+            ("scope", s("merge")),
+            ("unblocks", Value::List(vec![])),
+            ("object", one(&format!("code_review:{REVIEW_AT}"))),
+        ]);
+        let ctx = self.ctx();
+        let run: LocalBoxFuture<'_, _> =
+            self.agents.execute("agents.gesture.authorize", args, &ctx);
+        let id = txt(&block_on(run).expect("ready").expect("deposited"), "id");
+        let st = block_on(ctx.store.state("gesture", &id)).unwrap().unwrap();
+        let fp = st.unwrap().text("fingerprint").unwrap();
+        let kv = [
+            ("id", &*id),
+            ("fingerprint", &*fp),
+            ("target_branch", branch),
+            ("head", head),
+        ];
+        self.run("agents.gesture.grant", &kv)
+    }
+}
+
+// CTDD: RG-208-34, RG-208-40, RG-208-41, review F4 and F5 of PR 2a
+#[test]
+fn a_merge_go_is_refused_unless_the_pull_request_is_the_validated_change() {
+    let at = |tag: &str| {
+        let r = real(tag);
+        let (copy, head) = r.on_github();
+        r.validated("c", 6, &head);
+        r.on_main(ForgeState::Open, &head);
+        (r, copy, head)
+    };
+    let id = |r: Result<Value, ActionError>| {
+        let e = r.unwrap_err();
+        (e.id().to_string(), e.message().to_string())
+    };
+    let (r, copy, head) = at("go-same");
+    r.go(&copy, &head, "main").expect("the validated change");
+
+    // main moves elsewhere and is merged into the branch: another head, the same change
+    let gh = r.dir.join("gh");
+    commit(&gh, "other.txt", "other");
+    git(&gh, &["push", "-q", "origin", "main"]);
+    git(&copy, &["fetch", "-q", "origin"]);
+    git(&copy, &["merge", "-q", "--no-edit", "origin/main"]);
+    r.push(&copy);
+    let head = git(&copy, &["rev-parse", "HEAD"]);
+    r.on_main(ForgeState::Open, &head);
+    r.go(&copy, &head, "main").expect("only main moved");
+
+    let head = commit(&copy, "g.txt", "pushed after the validation");
+    r.push(&copy);
+    r.on_main(ForgeState::Open, &head);
+    let (what, why) = id(r.go(&copy, &head, "main"));
+    assert_eq!(what, "pr_patch_changed", "{why}");
+
+    // `main` and `release` at one commit: same head, same merge base, same patch
+    let (r, copy, head) = at("go-release");
+    git(&r.dir.join("gh"), &["push", "-q", "origin", "main:release"]);
+    let mut o = ForgeObject {
+        state: ForgeState::Open,
+        version: 2,
+        head: Some(head.clone()),
+        base: Some("release".into()),
+        passed: false,
+    };
+    r.forge.put(ForgeKind::Review, REVIEW_AT, o.clone());
+    let (what, why) = id(r.go(&copy, &head, "release"));
+    assert_eq!(what, "pr_patch_changed");
+    assert!(why.contains("another branch"), "{why}");
+    o.head = Some("f".repeat(40));
+    o.base = Some("main".into());
+    r.forge.put(ForgeKind::Review, REVIEW_AT, o);
+    let (what, why) = id(r.go(&copy, &"f".repeat(40), "main"));
+    assert_eq!(what, "pr_patch_changed", "a head no one can fetch");
+    assert!(why.contains("fetch"), "{why}");
+
+    let (r, copy, head) = at("go-moved");
+    r.moves_during_the_read("c");
+    let (what, why) = id(r.go(&copy, &head, "main"));
+    assert_eq!(what, "phase_changed", "{why}");
+}
+
+// CTDD: RG-208-42, RG-208-43, T-c
+#[test]
+fn a_changed_pull_request_is_shown_then_accepted_by_rebind() {
+    let r = real("rebind");
+    let (copy, first) = r.on_github();
+    r.validated("c", 6, &first);
+    r.on_main(ForgeState::Open, &first);
+    let show = || r.run("agents.chantier.show", &[("chantier", "c")]).unwrap();
+    let of = |v: &Value, k: &str| match v {
+        Value::Object(o) => o.get(k).cloned(),
+        _ => None,
+    };
+    let list = |v: &Value, k: &str| match of(v, k) {
+        Some(Value::List(l)) => l,
+        other => panic!("{k}: {other:?}"),
+    };
+    let ids = |v: &Value| -> Vec<String> {
+        list(v, "actions")
+            .iter()
+            .map(|a| txt(a, "action"))
+            .collect()
+    };
+    let s = show();
+    assert_eq!(of(&s, "change"), None, "the validated change");
+    assert!(!ids(&s).contains(&"rebind".into()));
+
+    // main moves, is merged, and the merge brings one more line
+    let gh = r.dir.join("gh");
+    commit(&gh, "other.txt", "other");
+    git(&gh, &["push", "-q", "origin", "main"]);
+    let main = git(&gh, &["rev-parse", "main"]);
+    git(&copy, &["fetch", "-q", "origin"]);
+    git(&copy, &["merge", "-q", "--no-edit", "origin/main"]);
+    let merge = git(&copy, &["rev-parse", "HEAD"]);
+    let head = commit(&copy, "g.txt", "after");
+    r.push(&copy);
+    r.on_main(ForgeState::Open, &head);
+    let e = r.go(&copy, &head, "main").unwrap_err();
+    assert_eq!(e.id(), "pr_patch_changed");
+    let s = show();
+    let c = of(&s, "change").expect("it differs");
+    let read = ["differs", "head", "base", "target"].map(|k| txt(&c, k));
+    assert_eq!(read, ["patch", &head, &main, "main"]);
+    let line = |l: &Value| (txt(l, "path"), txt(l, "side"), txt(l, "text"));
+    let lines: Vec<_> = list(&c, "lines").iter().map(line).collect();
+    assert_eq!(lines, [("g.txt".into(), "added".into(), "+after".into())]);
+    let commit_of = |c: &Value| {
+        (
+            txt(c, "sha"),
+            of(c, "merge"),
+            txt(c, "session"),
+            of(c, "fenced"),
+        )
+    };
+    let yes = |b| Some(Value::Bool(b));
+    let commits: Vec<_> = list(&c, "commits").iter().map(commit_of).collect();
+    let by_s1 = |sha: &str, merge| (sha.to_string(), yes(merge), "s-1".to_string(), yes(false));
+    assert_eq!(
+        commits,
+        [by_s1(&merge, true), by_s1(&head, false)],
+        "not main's own commit"
+    );
+    assert_eq!(of(&c, "truncated"), yes(false));
+    assert!(ids(&s).contains(&"rebind".into()));
+
+    // each of what the pilot saw is checked, then the change is the validated one
+    let rebind = |head: &str, base: &str, target: &str| {
+        let kv = [
+            ("chantier", "c"),
+            ("head", head),
+            ("base", base),
+            ("target", target),
+        ];
+        r.run("agents.chantier.rebind", &kv)
+    };
+    for (h, b, t) in [
+        (&*first, &*main, "main"),
+        (&head, &first, "main"),
+        (&head, &main, "release"),
+    ] {
+        assert_eq!(
+            rebind(h, b, t).unwrap_err().id(),
+            "phase_changed",
+            "{h} {b} {t}"
+        );
+    }
+    rebind(&head, &main, "main").expect("accepted");
+    r.go(&copy, &head, "main").expect("the accepted change");
+    let s = show();
+    assert_eq!(of(&s, "change"), None);
+    let last = list(&s, "history").pop().unwrap();
+    assert_eq!(
+        (txt(&last, "kind"), txt(&last, "by")),
+        ("rebound".into(), "pilot".into())
+    );
+    assert_eq!(
+        rebind(&head, &main, "main").unwrap_err().id(),
+        "patch_unchanged"
+    );
+}
+
+// CTDD: RG-208-42: the pull request is read before the lock
+#[test]
+fn a_rebind_of_an_item_that_moved_while_the_pull_request_was_read_is_refused() {
+    let r = real("rebind-moved");
+    let (copy, first) = r.on_github();
+    r.validated("c", 6, &first);
+    let head = commit(&copy, "g.txt", "after");
+    r.push(&copy);
+    r.on_main(ForgeState::Open, &head);
+    r.moves_during_the_read("c");
+    let base = git(&r.repo, &["rev-parse", "origin/main"]);
+    let kv = [
+        ("chantier", "c"),
+        ("head", &*head),
+        ("base", &*base),
+        ("target", "main"),
+    ];
+    let e = r.run("agents.chantier.rebind", &kv).unwrap_err();
+    assert_eq!(e.id(), "rev_stale");
 }
 
 /// R-6: the time `resources` takes on a copy with a build directory. Run by hand:

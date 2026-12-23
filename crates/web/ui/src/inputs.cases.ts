@@ -26,7 +26,7 @@ export type Pair = { action: string; input: Obj }
 
 const card = toCard({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
-  fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [],
+  fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [], target_branch: 'main', head: 'abc1234def',
   objects: [{ kind: 'code_review', locator: 'o/r#7', seen_version: '7' }], options: [], steps: [],
 })!
 const actions: Action[] = [{ t: 'go' }, { t: 'withdraw' }, { t: 'done' }, { t: 'defer', minutes: 60 }, { t: 'sendBack' }, { t: 'tick', index: 1, on: true }, { t: 'subAdd', text: 'more' }, { t: 'choose', key: 'a', label: 'A' }]
@@ -106,7 +106,7 @@ export const CASES: Pair[] = [
   { action: 'prs.version', input: listInput('employer') },
   { action: 'prs.refresh', input: refreshInput('employer') },
   { action: 'prs.refresh', input: refreshInput('personal', true) },
-  { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc' }, 'Merge', 'msg') },
+  { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc', base: 'main' }, 'Merge', 'msg') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
   { action: 'diff.summarize', input: summarizeInput('o/r#7', 'a'.repeat(40)) },

@@ -31,6 +31,11 @@ export type Card = {
   scope?: string
   copy?: string
   target?: string
+  /** The branch and the head a merge go is fixed to (ST-208). */
+  targetBranch?: string
+  head?: string
+  /** Why a merge cannot be authorized: its branch or head is unknown. */
+  goLocked?: string
   category?: string
   address?: string
   question?: string
@@ -90,6 +95,16 @@ export function runOf(state: State, outcome: Outcome | undefined, authorizedAt: 
   return outcome.result === 'success' ? 'done' : outcome.result === 'failure' ? 'failed' : outcome.result === 'unknown' ? 'unknown' : undefined
 }
 
+/** Stale reasons of a merge a new go answers (ST-208). */
+const MOVED = ['target_moved', 'pr_head_moved']
+/** A go cleared because the pull request moved: it can be given again from the card. */
+export const goAgain = (c: Pick<Card, 'kind' | 'state' | 'staleReason'>) => c.kind === 'authorize' && c.state === 'stale' && MOVED.includes(c.staleReason ?? '')
+
+/** A merge whose go is still to give: the pull requests can be read again before it. */
+export const canReread = (c: Pick<Card, 'kind' | 'state' | 'staleReason' | 'scope'>) => c.scope === 'merge' && c.kind === 'authorize' && (c.state === 'waiting' || goAgain(c))
+
+const UNPINNED = 'This pull request is not in the last refresh, so its commit and its target branch are unknown. Refresh the pull requests, then authorize. If it is still missing, it is closed or not in your lists: send the request back.'
+
 /** `null` when the document is not a gesture card. */
 export function toCard(d: Obj): Card | null {
   const kind = KINDS.find((k) => k === str(d, 'form'))
@@ -106,7 +121,13 @@ export function toCard(d: Obj): Card | null {
   const od = d.outcome as Obj | undefined
   const outcome: Outcome | undefined = od && str(od, 'result') && num(od, 'at') !== undefined ? { result: str(od, 'result')!, at: num(od, 'at')!, cause: str(od, 'cause'), code: num(od, 'code') } : undefined
   const run = runOf(state, outcome, num(d, 'authorized_at'), d.run_lost === true)
-  const baseActions: Action[] =
+  const scope = str(d, 'scope')
+  const targetBranch = str(d, 'target_branch') || undefined
+  const head = str(d, 'head') || undefined
+  const staleReason = str(d, 'stale_reason')
+  const again = goAgain({ kind, state, staleReason })
+  const goLocked = canReread({ kind, state, staleReason, scope }) && !(targetBranch && head) ? UNPINNED : undefined
+  const offered: Action[] =
     state === 'waiting'
       ? kind === 'authorize'
         ? [{ t: 'go' }, { t: 'sendBack' }, { t: 'done' }]
@@ -116,8 +137,11 @@ export function toCard(d: Obj): Card | null {
       : state === 'authorized'
         ? [{ t: 'withdraw' }, { t: 'sendBack' }]
         : state === 'stale'
-          ? [{ t: 'sendBack' }]
+          ? again
+            ? [{ t: 'go' }, { t: 'sendBack' }]
+            : [{ t: 'sendBack' }]
           : []
+  const baseActions = goLocked ? offered.filter((a) => a.t !== 'go') : offered
   const actions = run === 'unknown' ? baseActions.filter((a) => a.t !== 'done') : baseActions
   const when = (k: string) => (num(d, k) === undefined ? '' : clockText(num(d, k)!))
   const answer = d.answer as Obj | undefined
@@ -126,7 +150,9 @@ export function toCard(d: Obj): Card | null {
     waiting: undefined,
     blocked: `Blocked by: ${strings(d, 'blockers').map((b) => (b === 'unknown' ? 'unknown (source unreachable)' : b)).join(', ')}`,
     authorized: `Authorized at ${when('authorized_at')}`,
-    stale: `${str(d, 'stale_reason') === 'origin_changed' ? 'Its work item or project changed' : `Source changed (${str(d, 'stale_reason') ?? ''})`}: ${str(d, 'stale_instruction') ?? ''}`,
+    stale: again
+      ? 'The pull request moved after your go, so nothing was merged. Read what it is now, then authorize it again.'
+      : `${staleReason === 'origin_changed' ? 'Its work item or project changed' : `Source changed (${staleReason ?? ''})`}: ${str(d, 'stale_instruction') ?? ''}`,
     executing: `Running since ${when('executing_since')}`,
     answered: `Answered: ${answer ? (str(answer, 'label') ?? '') : ''}`,
     done: 'Done',
@@ -149,7 +175,10 @@ export function toCard(d: Obj): Card | null {
     state,
     actions,
     command: str(d, 'command'),
-    scope: str(d, 'scope'),
+    scope,
+    targetBranch,
+    head,
+    goLocked,
     copy: str(d, 'copy'),
     target,
     category: str(d, 'category'),
@@ -167,7 +196,7 @@ export function toCard(d: Obj): Card | null {
     status: (run && runStatus[run]) || status[state],
     run,
     unknownLine: run === 'unknown' ? `Outcome unknown, do not retry · ${cause}${at ? ` · since ${at}` : ''}` : undefined,
-    staleReason: str(d, 'stale_reason'),
+    staleReason,
     staleInstruction: str(d, 'stale_instruction'),
     modifiedAt,
     deferredUntil: num(d, 'deferred_until'),
@@ -181,11 +210,11 @@ export const noVersionSentence = 'This request has no version to confirm: reload
 
 /** The pilot action and its body for `POST /api/pilot/<name>`; the page adds `confirm` and `proof`; null without a fingerprint. */
 export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: { input: Obj; seen: { fingerprint: string; version?: string } } } | null {
-  if (!c.fingerprint) return null
+  if (!c.fingerprint || (a.t === 'go' && c.goLocked)) return null
   const id = c.id
   const [name, input]: [string, Obj] =
     a.t === 'go'
-      ? ['agents.gesture.grant', { id, fingerprint: c.fingerprint }]
+      ? ['agents.gesture.grant', { id, fingerprint: c.fingerprint, ...(c.scope === 'merge' ? { target_branch: c.targetBranch, head: c.head } : {}) }]
       : a.t === 'withdraw'
         ? ['agents.gesture.revoke', { id }]
         : a.t === 'done'
@@ -271,15 +300,17 @@ export const withExtras = (body: Obj, confirm?: string, proof?: Obj): Obj => ({
 })
 
 // Plain words (jargon.md): where a scope lands, and its effect.
-const WHERE: Record<string, string> = { production: 'the live product', preprod: 'the test environment', merge: 'the main branch', draft: 'a draft' }
+const WHERE: Record<string, string> = { production: 'the live product', preprod: 'the test environment', draft: 'a draft' }
 const EFFECT: Record<string, string> = {
   production: 'Changes the live product that customers use.',
-  merge: 'Changes the main branch.',
   preprod: 'Test environment only. Customers see nothing.',
   draft: 'A draft: nothing is published or visible to others.',
 }
-export const whereWords = (scope?: string) => (scope && WHERE[scope]) || undefined
-export const effectWords = (scope?: string) => (scope && EFFECT[scope]) || undefined
+/** A merge names its branch, and stays vague without one. */
+export const whereWords = (scope?: string, branch?: string) =>
+  scope === 'merge' ? (branch ? `the branch ${branch}` : 'a branch of the repository') : (scope && WHERE[scope]) || undefined
+export const effectWords = (scope?: string, branch?: string) =>
+  scope === 'merge' ? `Changes ${branch ? `the branch ${branch}` : 'a branch of the repository'}.` : (scope && EFFECT[scope]) || undefined
 
 /** The badge of a row: what kind of request, not a guessed risk. */
 export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: string; tone: 'critical' | 'live' | 'merge' | 'test' | 'hands' | 'choice' } {
@@ -305,9 +336,10 @@ const SENTENCE: Record<string, [string, boolean]> = {
   nothing_to_name: ['nothing names this production change, so it cannot be confirmed.', false],
   object_changed: ['the pull request changed since you looked; read it again.', true],
   not_verifiable: ['the pull request cannot be checked now.', true],
-  gesture_changed: ['the agent changed this request; read it again.', false],
+  gesture_changed: ['this request or its pull request changed since you saw it; read it again.', true],
   gesture_not_playable: ['this request is blocked.', true],
-  gesture_revision_stale: ['the working copy, the work item or the project of this request changed.', true],
+  gesture_revision_stale: ['the working copy, the work item, the project or the pull request of this request changed.', true],
+  merge_not_pinned: ['this merge carries its own command, which Anvil no longer runs. Send it back: its agent asks again with the pull request only.', false],
   gesture_executing: ['this request is running.', false],
   gesture_not_authorizable: ['this request cannot be authorized.', true],
   gesture_note_invalid: ['the note must be one line of 200 characters at most.', false],
@@ -348,8 +380,8 @@ export const outcomeLine = (r: Result): { ok: boolean; text: string } =>
 export const folder = (p?: string) => p?.replace(/\/+$/, '').split('/').pop() || undefined
 
 /** What a row offers: Review opens the panel; only a plain authorize outside production, merge and critical targets goes from the row. */
-export const rowVerb = (c: Pick<Card, 'kind' | 'state' | 'scope' | 'critical' | 'run'>) =>
-  c.run === 'unknown' ? 'Check live state' : c.state === 'stale' ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
+export const rowVerb = (c: Pick<Card, 'kind' | 'state' | 'scope' | 'critical' | 'run' | 'staleReason'>) =>
+  c.run === 'unknown' ? 'Check live state' : c.state === 'stale' && !goAgain(c) ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
 
 /** `owner/repo#N` of the main review object, as a pull request; anything else gives null (no link built from odd text). */
 export const prOf = (c: Pick<Card, 'objects'>) => {

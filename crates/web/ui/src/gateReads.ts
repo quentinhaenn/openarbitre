@@ -206,7 +206,7 @@ export function mergeHereOff(l: Listed, head: string): string | null {
 export function unsettledLine(g: GateRead): string | null {
   if (g.kind === 'off') return 'No decision check is offered here: the merge runs without one.'
   const held = g.kind === 'read' ? heldOf(g.review.stale).length : 0
-  const refused = held ? `${heldWords(held)} The merge is refused, then asks for a written reason.` : ''
+  const refused = held ? `${heldWords(held)} Take it back, or judge the decision that now has its name.` : ''
   if (g.kind !== 'read' || g.review.kind !== 'list') return [refused, 'The decisions are not read here. The server reads the summary itself when you merge.'].filter(Boolean).join(' ')
   const { total, toReview: n } = decisionCounts(g.review.items)
   const broken = violated(g)
