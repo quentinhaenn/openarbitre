@@ -268,6 +268,81 @@ class Runner(unittest.TestCase):
         cargo("nextest", "run", "writes")
         self.assertEqual(self.left(), [])
 
+    def test_a_worktree_never_tests_what_another_one_built(self):
+        # ST-229: one function body apart, sources older than the first build, one shared build folder
+        (REPO / "target").mkdir(exist_ok=True)
+        base = Path(tempfile.mkdtemp(prefix="st229-worktrees-", dir=REPO / "target"))
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
+        for name, answer in (("good", 42), ("bad", 41)):
+            (base / name / "src").mkdir(parents=True)
+            (base / name / ".git").write_text("")
+            (base / name / "Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n')
+            (base / name / "src/lib.rs").write_text(f"/// ```\n/// assert_eq!(probe::answer(), 42)\n/// ```\npub fn answer() -> u32 {{ {answer} }}\n#[test] fn right() {{ assert_eq!(answer(), 42) }}\n")
+            for p in (base / name).rglob("*.*"):
+                os.utime(p, (1.7e9, 1.7e9))
+
+        def cargo(name, folder, *args):
+            env = {**self.env, "CARGO_INCREMENTAL": "0"}
+            if args[-1] == "--doc":  # cargo gives the runner of a doctest nothing else to judge
+                env["CARGO_TARGET_DIR"] = str(folder)
+            else:
+                args = (*args, "--target-dir", str(folder))
+            r = subprocess.run(["cargo", *args], cwd=base / name, env=env, capture_output=True, text=True, timeout=120)
+            return r.returncode, r.stdout + r.stderr
+
+        for args in (("test", "--lib"), ("test", "--doc"), ("nextest", "run")):
+            with self.subTest(args=args):
+                self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
+                code, said = cargo("bad", base / "good/target", *args)
+                self.assertNotEqual(code, 0, "the other worktree's program passed")
+                self.assertIn("Unset CARGO_TARGET_DIR", said)
+                self.assertNotIn("1 passed", said)
+                code, said = cargo("bad", base / "bad/target", *args)
+                self.assertNotEqual(code, 0)
+                self.assertIn("1 failed", said, "in its own folder it tests its own code")
+                self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
+        self.assertEqual(cargo("good/src", "../build/out", "test", "--doc")[0], 0, "its own folder, but relative to where cargo was started")
+
+    def test_a_build_folder_over_its_limit_stops_nextest_before_the_first_test(self):
+        copy = Path(self.base.name) / "copy"
+        program = copy / f"target/debug/deps/probe-{1:016x}"
+        program.parent.mkdir(parents=True)
+        (copy / ".git").write_text("")
+        program.write_text("#!/bin/sh\necho ran\n")
+        program.chmod(0o700)
+        du = Path(self.base.name) / "bin/du"
+        du.parent.mkdir()
+
+        def run(phase, kb):
+            du.write_text(f'#!/bin/sh\necho "$@" >> {du}.log\necho "{kb}\t$2"\n')
+            du.chmod(0o700)
+            env = {**self.env, "PATH": f"{du.parent}:{self.env['PATH']}", "CARGO_MANIFEST_DIR": str(copy), "NEXTEST_TEST_PHASE": phase}
+            r = subprocess.run([RUNNER, "--cargo", program], env=env, capture_output=True, text=True, timeout=20)
+            return r.returncode == 0 and r.stdout == "ran\n", r.stderr
+
+        def measured():
+            log = Path(f"{du}.log")
+            return log.read_text().splitlines() if log.exists() else []
+
+        over = 8 * 1024 * 1024 + 1
+        for phase in ("", "run"):
+            self.assertTrue(run(phase, over)[0], "only the start of a nextest run is stopped")
+        self.assertEqual(measured(), [])
+        for _ in range(2):  # refused until it is emptied
+            ran, said = run("list", over)
+            self.assertFalse(ran)
+            self.assertIn("cargo clean --profile dev", said)
+        self.assertTrue(run("list", over - 1)[0])
+        self.assertEqual(measured(), [f"-sk {program.parents[1]}"] * 3)
+        self.assertTrue(run("list", over)[0], "measured once an hour")
+        checked = copy / "target/.anvil-size-checked"
+        os.utime(checked, (time.time() - 3700,) * 2)
+        self.assertFalse(run("list", over)[0])
+        for _ in range(2):
+            ran, said = run("list", "no number: ")
+            self.assertFalse(ran)
+            self.assertIn("cannot be read", said)
+
 
 if __name__ == "__main__":
     unittest.main()
