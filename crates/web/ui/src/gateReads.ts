@@ -130,7 +130,7 @@ function listedVerdicts(g: Extract<GateRead, { kind: 'read' }>, head: string): L
 }
 const violated = (g: GateRead) => (g.kind === 'read' ? (g.rules ?? []).filter((r) => r.state === 'violated').map((r) => r.name) : [])
 /** Never `pass`: no merge verdict is served before the merge itself. */
-export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
+export function mergeRow(l: Listed, head: string, g: GateRead, owed = 0): LedgerRow {
   if (l && l.pr.state !== 'open') return { label: 'Merge', state: 'info', word: l.pr.state, text: `GitHub reports this pull request as ${l.pr.state}.` }
   const why = unlisted(l, head)
   if (!l || l.pr.head !== head) return unknown('Merge', why!)
@@ -141,6 +141,7 @@ export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
     const broken = violated(g)
     if (broken.length) facts.push(`${broken.length === 1 ? 'Rule' : 'Rules'} violated: ${broken.join(', ')}.`)
   }
+  if (owed) facts.push(`${count(owed, 'refusal')} of yours ${owed === 1 ? 'stands' : 'stand'}: lift or settle each before merging.`)
   const blocked = why === null ? mergeOff(l.pr, false) : null
   if (blocked) facts.push(blocked)
   const unread = g.kind === 'read' ? '' : ' The decision summary is not read, so nothing is claimed about it.'
@@ -169,31 +170,12 @@ export function verdictOff(a: { offered: boolean; listed: Pick<Pr, 'head' | 'sta
   if (a.listed.head !== a.head) return 'The head moved since this report was read: read it again.'
   return null
 }
-/** Why Accept is off for a decision of the summary left apart: its sources are not on the page (ST-235 R-3). */
-export const unlinkedLock = (g: GateRead, base: string): string =>
-  `Accept is locked: this decision could not be matched to the report's sources.${g.kind === 'read' && g.base !== base ? ' Compute the decision summary again.' : ''}`
 /** Why Accept alone is off, `null` when there are sources and every one was shown (ST-235 R-3). */
 export function acceptWaits(open: number, total: number, unread: number): string | null {
   if (total === 0) return 'Accept is locked: the report gives no source for this decision. You can refuse it.'
   if (open >= total) return null
   if (open + unread >= total) return `Accept is locked: ${count(unread, 'source')} could not be read. Retry ${unread === 1 ? 'it' : 'them'}, or refuse.`
   return `Open every source to accept: ${open} of ${total} opened${unread ? `, ${unread} could not be read` : ''}.`
-}
-/** Why a report decision carries no verdict control. */
-export function unjudgedWords(g: GateRead, base: string): string {
-  if (g.kind === 'loading') return 'Reading the decision summary…'
-  if (g.kind === 'read' && g.base !== base) return `No verdict can be recorded on this decision: the decision summary was computed against another base (${short(g.base)}).`
-  return g.kind === 'read' && g.review.kind === 'list'
-    ? 'No verdict can be recorded on this decision yet: no single decision of the summary the merge gate reads states the same change.'
-    : 'No verdict can be recorded on this decision: the list of decisions the merge gate reads is not available.'
-}
-/** The verdict on record, and the head it was given at: its digest covers the sentence and the paths, not the content. */
-export function recordedWords(i: RDecision, head: string): string | null {
-  if (i.review === 'to_review') return null
-  const at = i.reviewedHead === undefined ? 'at an unknown head' : i.reviewedHead === head ? 'at this head' : `at another head (${short(i.reviewedHead)})`
-  const why = i.review === 'rejected' ? `: ${(i.reason ?? 'no reason recorded').replace(/\.$/, '')}` : ''
-  const since = i.reviewedHead === head ? '' : i.review === 'rejected' ? '. The files may have changed since' : ': the files may have changed since'
-  return `You ${i.review === 'accepted' ? 'accepted' : 'refused'} this decision ${at}${why}${since}${i.review === 'accepted' || since ? '.' : ''}`
 }
 /** Why Merge is off on the page, `null` when it is on: the head read must be the head listed, then what the old list asks. */
 export function mergeHereOff(l: Listed, head: string): string | null {
