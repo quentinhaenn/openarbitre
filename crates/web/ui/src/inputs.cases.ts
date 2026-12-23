@@ -10,7 +10,7 @@ import { progressInput, storyInput } from './progress.ts'
 import { callInput, itemVerbs, sessionVerbs, type Verb } from './pilotWrites.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
-import { diffReviewInput } from './review.ts'
+import { askInput, overrideInput, reviewsInput, settleInput, verdictInput } from './verdicts.ts'
 import { calendarRefreshInput, listInput, refreshInput } from './snapshot.ts'
 import { summarizeInput } from './summarize.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
@@ -107,8 +107,13 @@ export const CASES: Pair[] = [
   { action: 'prs.refresh', input: refreshInput('employer') },
   { action: 'prs.refresh', input: refreshInput('personal', true) },
   { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc', base: 'main' }, 'Merge', 'msg') },
-  { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
-  { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
+  { action: 'diff.reviews', input: reviewsInput('o/r#7') },
+  { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'rejected', 'too risky') },
+  { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'accepted') },
+  { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'acknowledged') },
+  { action: 'diff.ask', input: askInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'why?') },
+  { action: 'diff.objection.resolve', input: settleInput('o/r#7', 'config:x', 'fixed since') },
+  { action: 'diff.override', input: overrideInput('o/r#7', { head: 'a'.repeat(40), report: 'rep-1', version: 4 }, ['analysis_partial'], 'too large') },
   { action: 'diff.summarize', input: summarizeInput('o/r#7', 'a'.repeat(40)) },
   { action: 'diff.report', input: reportInput('o/r#7', 'a'.repeat(40)) },
   { action: 'diff.excerpt', input: excerptInput('/r', 'a'.repeat(40), 'a/b.rs', 'new', { start: 3, end: 5 }, 12) },

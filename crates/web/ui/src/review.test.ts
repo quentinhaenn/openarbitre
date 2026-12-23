@@ -3,7 +3,7 @@ import type { Obj } from './api.ts'
 import { test } from 'node:test'
 import { toPrList } from './prs.ts'
 import {
-  ageWords, checkKind, rowKey, toggleOpen, decisionCounts, diffReviewInput, heldLine, heldOf, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError,  reviewRows, ruleCoverage, staleBanner, toReview,
+  ageWords, checkKind, rowKey, toggleOpen, decisionCounts, heldLine, heldOf, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError,  reviewRows, ruleCoverage, staleBanner, toReview,
 } from './review.ts'
 
 const row = (o: object) => ({ locator: 'acme/app#1', head: 'a'.repeat(40), title: 't', checks: 'success', roles: ['assignee'], ...o })
@@ -115,12 +115,6 @@ test('a refusal a new analysis no longer matches is held, with its own words (ST
 
 test('the banner leaves out what is held and what was taken back', () => {
   assert.equal(staleBanner(toReview({ stale_reviews: [held(), held({ decision: 'd2', state: 'to_review', blocks: undefined })] }).stale), null)
-})
-
-test('the diff.review input', () => {
-  assert.deepEqual(diffReviewInput('acme/app#1', 'h', { id: 'd1', digest: 'dg' }, 'rejected', 'why'), { pr: 'acme/app#1', head: 'h', decision: 'd1', digest: 'dg', state: 'rejected', reason: 'why' })
-  assert.deepEqual(diffReviewInput('acme/app#1', 'h', { id: 'd1', digest: 'dg' }, 'accepted'), { pr: 'acme/app#1', head: 'h', decision: 'd1', digest: 'dg', state: 'accepted' })
-  assert.deepEqual(diffReviewInput('acme/app#1', 'h', { id: 'd1', digest: 'dg' }, 'to_review', 'ignored'), { pr: 'acme/app#1', head: 'h', decision: 'd1', digest: 'dg', state: 'to_review' })
 })
 
 test('memory notes: file seeds from the locator repo, statements shown', () => {
