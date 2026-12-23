@@ -38,7 +38,7 @@ Until then a worktree made outside Anvil is cleaned by hand, one at a time, afte
 
 - Object files, which hold the debug information, were 54 to 68 % of `debug/deps`.
 - With point 5, from an empty folder, `anvil` and one integration test with all their dependencies: 0.97 GB, 69 s.
-- Whole workspace: **not measured yet**.
+- Whole workspace (2026-12-23, `main` at `f53a661a` merged in): all the test programs, 3.0 GB; with clippy on all targets, 3.1 GB. The 8 GB limit leaves about 5 GB for the builds later edits replace. The folder already held 1 GB of dependencies, so its 47 s are not the time of a cold build.
 - `syspolicyd` (the macOS check of new programs): about 350 % of a core in one reading out of three during that build. macOS protections stay as they are.
 - Spotlight lists no file under `~/Perso`: excluding build folders would gain nothing.
 
