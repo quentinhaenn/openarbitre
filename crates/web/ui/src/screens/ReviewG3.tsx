@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
 import '../g3.css'
-import { checksRow, freshWords, linkDecisions, mergeHereOff, mergeRow, recordedWords, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
+import { checksRow, freshWords, linkDecisions, mergeHereOff, mergeRow, rulesRow, short, unsettledLine, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
 import { groupBy, observationWarnings, quoteFolds, quoteWords, rankDecisions, risks, storyWords, unexplainedWarning, usesOf, type Ranked, type Risk } from '../folds.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
@@ -17,7 +17,7 @@ import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, 
 import { countWords, groupPrs, readClosed, writeClosed, type RepoGroup } from '../prGroups.ts'
 import { NO_PROJECT } from '../projects.ts'
 import { COVERAGE_WORDS, ENVIRONMENTS, RISK_WORDS } from '../prs.ts'
-import { heldLine, heldOf, mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
+import { reviewRows, type RDecision, type ReviewRow } from '../review.ts'
 import { go, hashOf, parseRoute, useRoute, type Route } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useMedia } from '../shell.tsx'
@@ -26,7 +26,8 @@ import { problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { missingLine, sourceTitle } from '../sources.ts'
 import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
-import { GateSection, useGate, VerdictWell } from './GateReads.tsx'
+import { owedLines, verdictsRowOf, type Reviews } from '../verdicts.ts'
+import { GateSection, judgedWords, OwedRows, useGate, useReviews, VerdictWell } from './GateReads.tsx'
 import { MergeBox } from './MergeBox.tsx'
 
 const models = new WeakMap<object, Model>()
@@ -107,7 +108,9 @@ const openFolds = new Set<string>() // the folds left open, so that a restored p
 const St = ({ rune, tone, children }: { rune: string; tone?: string; children: ReactNode }) => <span className={`st ${tone ?? ''}`}><Rune id={rune} />{children}</span>
 const LSTATE = { unknown: ['perthro', 'calm'], need: ['naudiz', 'need'], info: ['struck-block', 'calm'] } as const
 /** What a live page knows of the decision summary. */
-type Judge = { gate: GateRead; byId: Map<string, RDecision>; rest: RDecision[]; listed: Listed; again: () => void }
+type Judge = { gate: GateRead; byId: Map<string, RDecision>; rest: RDecision[]; listed: Listed; rv: Reviews | null; again: () => void }
+/** The pilot's state on a report decision, as the engine serves it; `null` while unknown. */
+const judgedOf = (judge: Judge, id: string) => (judge.rv?.kind === 'read' ? (judge.rv.decisions?.find((x) => x.id === id) ?? null) : null)
 
 /** The whole quote of a statement's source, when it says more than the statement. */
 const Quote = ({ q }: { q: StmtView['quote'] }) => q ? <><blockquote>{q.text}</blockquote><span className="by">{q.from}</span></> : null
@@ -255,15 +258,8 @@ function Verdicts({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
   const open = proofs.count(fx.id, d.id, d.evidence)
   const g = gate(open, d.evidence.length)
   if (fx.live) {
-    const item = judge.byId.get(d.id)
     const unreadable = d.evidence.filter((e) => proofs.cause({ fx: fx.id, dec: d.id, key: e.key }) !== null)
-    if (item) return <VerdictWell key={item.id} item={item} locator={fx.live.locator} head={m.head} listed={judge.listed} open={open} total={d.evidence.length} unreadable={unreadable} name={`decision ${d.index}`} again={judge.again} />
-    return (
-      <section className="verdict" aria-label={`Verdict on decision ${d.index}`}>
-        <h3 className="runhead">Verdict</h3>
-        <p className="hintl" role="status">{unjudgedWords(judge.gate, fx.report.base.resolved)}</p>
-      </section>
-    )
+    return <VerdictWell key={d.id} id={d.id} judged={judgedOf(judge, d.id)} reviews={judge.rv} locator={fx.live.locator} head={m.head} listed={judge.listed} open={open} total={d.evidence.length} unreadable={unreadable} name={`decision ${d.index}`} again={judge.again} />
   }
   return (
     <section className="verdict" aria-label={`Verdict on decision ${d.index}`}>
@@ -604,10 +600,11 @@ function Ledger({ rows, live }: { rows: LedgerRow[]; live: boolean }) {
 function useRanked(fx: Fixture | undefined, listed: Listed) {
   const base = fx ? modelOf(fx) : null
   const { gate: summary, again } = useGate(fx?.live, base?.head ?? '')
+  const { rv, again: againReviews } = useReviews(fx?.live)
   const g = useRoute().g
   const frozen = useRef<{ fx: string; loading: boolean; rank: ReturnType<typeof rankDecisions> }>(undefined)
   if (!fx || !base) return null
-  const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, again }
+  const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, rv, again: () => (again(), againReviews()) }
   const rows = (base.decisions ?? []).map((d): Ranked => {
     const item = judge.byId.get(d.id)
     const ids = fx.report.decisions?.find((x) => x.id === d.id)?.observations ?? []
@@ -615,12 +612,12 @@ function useRanked(fx: Fixture | undefined, listed: Listed) {
     return {
       id: d.id, path: d.evidence[0]?.path ?? item?.files[0] ?? d.id, uses: cites.reduce((n, o) => n + usesOf(o), 0),
       risk: item?.risk === 'high' || item?.risk === 'medium' || item?.risk === 'low' ? item.risk : null,
-      refused: item?.review === 'rejected', contradicted: [d, ...cites].some((x) => x.evidence.some((e) => e.role === 'contradicts')),
+      refused: judgedOf(judge, d.id)?.state === 'rejected', contradicted: [d, ...cites].some((x) => x.evidence.some((e) => e.role === 'contradicts')),
     }
   })
   // an open decision keeps the order it was opened in: a verdict renumbers nothing until the summary
   const open = !!g && rows.some((x) => x.id === g || judge.byId.get(x.id)?.id === g)
-  if (!open || frozen.current?.fx !== fx.id || frozen.current.loading) frozen.current = { fx: fx.id, loading: summary.kind === 'loading', rank: rankDecisions(rows) }
+  if (!open || frozen.current?.fx !== fx.id || frozen.current.loading) frozen.current = { fx: fx.id, loading: summary.kind === 'loading' || (!!fx.live && rv === null), rank: rankDecisions(rows) }
   const { rank } = frozen.current
   const order = [...rank.listed, ...rank.rest]
   const ds = base.decisions && order.map((id, i) => ({ ...base.decisions!.find((d) => d.id === id)!, index: i + 1 }))
@@ -636,6 +633,7 @@ function Row({ fx, d, view }: { fx: Fixture; d: DecView; view: Ranking }) {
   const { m, judge, rows } = view
   const row = rows.get(d.id)!
   const item = judge.byId.get(d.id)
+  const judged = judgedOf(judge, d.id)
   const covered = coverage(judge, d.id)
   const uncited = loose(m, d)
   const failed = d.guarantees.filter((g) => ['fail', 'failed', 'violated'].includes(g.result)).length
@@ -649,12 +647,12 @@ function Row({ fx, d, view }: { fx: Fixture; d: DecView; view: Ranking }) {
     d.risks.length > 0 && plural(d.risks.length, 'risk'),
     d.questions.length > 0 && plural(d.questions.length, 'open question'),
     failed > 0 && `${plural(failed, 'guarantee')} failed`,
-    item && recordedWords(item, m.head),
+    judged && judged.state !== 'to_review' && judgedWords(judged),
     !item && judge.gate.kind === 'read' && 'not matched in the decision summary',
   ].filter(Boolean).join(' · ')
   const alert = m.alert
   return (
-    <li>
+    <li data-state={judged?.state}>
       <a data-dec={d.id} href={hashOf({ ...r, g: d.id })} onClick={(e) => (e.preventDefault(), toDecision(r, d.id, fx, null))}>
         <span className="num">{String(d.index).padStart(2, '0')}</span><span className="hl">{d.headline}</span>
         <span className="importance">{meta} · <b>{d.evidence.length ? `${plural(d.evidence.length, 'source')}, ${opened} opened` : 'no source: refuse only'}</b></span>
@@ -701,16 +699,13 @@ function placeOf(x: Risk, m: Model, report: Fixture['report']): string[] | null 
 /** "Risks and blockers": never folded, one closed line per risk (AC-2). */
 function Risks({ fx, view, list, rows }: { fx: Fixture; view: Ranking; list: Risk[]; rows: LedgerRow[] }) {
   const { m, judge } = view
-  const blockers = blockersOf(rows, judge.gate.kind === 'read').filter((b) => b.words !== NO_BLOCKER || !m.owed.length)
+  const owed = owedLines(judge.rv).length
+  const blockers = blockersOf(rows, judge.gate.kind === 'read').filter((b) => b.words !== NO_BLOCKER || !owed)
   return (
     <section data-risks tabIndex={-1} aria-label="Risks and blockers">
       <h2 className="dh first"><span className="runhead">Risks and blockers</span></h2>
       <div data-blocker>
-        {m.owed.length > 0 && (
-          <div className="owed" role="group" aria-label="Refusals, independent of the current report">
-            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: 'var(--text-base)/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at ? new Date(w.owed.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : ''} · {w.owed?.reason.replaceAll('_', ' ')}. The decision is withdrawn from the report (last state: {w.lastState.replaceAll('_', ' ')}, {w.reason.replaceAll('_', ' ')}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">{fx.live ? 'Acknowledge: not available yet.' : 'Acknowledge: not served by the fixture.'}</span></p></div>)}
-          </div>
-        )}
+        <OwedRows reviews={judge.rv} locator={fx.live?.locator ?? ''} head={m.head} listed={judge.listed} again={judge.again} box="owed" />
         {blockers.map((b) => <p key={b.words} className="blk0"><St rune={b.need ? 'naudiz' : 'perthro'} tone={b.need ? 'need' : 'calm'}>{b.words}</St></p>)}
       </div>
       {judge.gate.kind === 'loading' && <p className="hintl" role="status">Reading the decision summary…</p>}
@@ -757,7 +752,7 @@ function Summary({ fx, view, list, rows }: { fx: Fixture; view: Ranking; list: R
         <><h2 className="dh"><span className="runhead">Withdrawn decisions</span></h2>
           <ul>{m.withdrawn.filter((w) => !w.owed).map((w) => <li key={w.id}><span className="mono">{w.id}</span> · {w.reason.replaceAll('_', ' ')}</li>)}</ul></>
       )}
-      {fx.live && <div data-other tabIndex={-1}><GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} /></div>}
+      {fx.live && <div data-other tabIndex={-1}><GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} again={judge.again} /></div>}
     </>
   )
 }
@@ -820,8 +815,9 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
   const { m, judge } = view
   const ds = m.decisions ?? []
   const d = ds.find((x) => x.id === shown)
-  const merge = fx.live ? mergeRow(judge.listed, m.head, judge.gate) : null
-  const rows = merge ? [checksRow(judge.listed, m.head), rulesRow(judge.gate), verdictsRow(judge.gate, m.head), merge] : m.ledger
+  const owed = owedLines(judge.rv)
+  const merge = fx.live ? mergeRow(judge.listed, m.head, judge.gate, owed.length) : null
+  const rows = merge ? [checksRow(judge.listed, m.head), rulesRow(judge.gate), verdictsRowOf(judge.rv), merge] : m.ledger
   const list = risks(fx.report, fx.comparison, judge.gate, rows[0])
   const failed = (x: { id: string; evidence: EvView[] }) => proofs.unread(fx.id, x.id, x.evidence) > 0
   const [unread, unseen] = [ds.filter(failed), m.observations.filter(failed)]
@@ -890,7 +886,7 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
   const only = d && { files: new Set(d.evidence.map((e) => e.path)), scope: d.id }
   const toRisks = () => { if (shown !== null) toSummary(r); reveal(['[data-risks]']) }
   const blockers = blockersOf(rows, judge.gate.kind === 'read')
-  const blocked = m.owed.length > 0 || blockers.some((b) => b.need)
+  const blocked = owed.length > 0 || blockers.some((b) => b.need)
   const riskLink = (
     <button type="button" className="risklink" onClick={toRisks}>
       <St rune={blocked ? 'naudiz' : 'perthro'} tone={blocked ? 'need' : 'calm'}>{blocked ? 'blocked' : blockers.some((b) => b.words === NO_BLOCKER) ? 'no blocker reported' : 'blockers unknown'} · {plural(list.length, 'risk')}</St>
@@ -950,7 +946,7 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
         <Ledger rows={rows} live={!!fx.live} />
         {github && <p className="t-fine">Checks and blockers come from the GitHub list, {github.label}. <button type="button" className="btn quiet" disabled={github.refreshing} onClick={github.refresh}>{github.refreshing ? 'Refreshing…' : 'Refresh'}</button>{github.error && <span role="alert"> {github.error}</span>}</p>}
         {fx.live && row?.state === 'open' && (
-          <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? [...mergeBlockedLines(judge.gate.review.items), ...heldOf(judge.gate.review.stale).map(heldLine)] : []} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), github?.refresh())} />
+          <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={owed} seen={judge.rv?.kind === 'read' && judge.rv.head && judge.rv.report ? { head: judge.rv.head, report: judge.rv.report, version: judge.rv.version } : null} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), github?.refresh())} />
         )}
       </section>, node)}
     <div className="mnext"><NextStep fx={fx} ds={ds} shown={shown} />{riskLink}</div>

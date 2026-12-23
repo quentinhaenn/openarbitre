@@ -159,11 +159,6 @@ export const staleBanner = (all: Stale[]): string | null => {
     : `${stale.length} reviews no longer apply: ${stale.map((s) => s.decision).join(', ')} changed since the head they were given on.`
 }
 
-/** The input of `diff.review`; a reason only goes with accepted or rejected. */
-export const diffReviewInput = (pr: string, head: string, d: Pick<RDecision, 'id' | 'digest'>, state: ReviewState, reason?: string): Obj => ({
-  pr, head, decision: d.id, digest: d.digest, state, ...(reason !== undefined && state !== 'to_review' ? { reason } : {}),
-})
-
 /** Seeds for `anvil.kg.context-for`: the files of the decisions, in the locator's repo. */
 export function kgSeeds(locator: string, items: { files: string[] }[]): string[] {
   const repo = locatorParts(locator)?.repo

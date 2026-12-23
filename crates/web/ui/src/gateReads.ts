@@ -130,7 +130,7 @@ function listedVerdicts(g: Extract<GateRead, { kind: 'read' }>, head: string): L
 }
 const violated = (g: GateRead) => (g.kind === 'read' ? (g.rules ?? []).filter((r) => r.state === 'violated').map((r) => r.name) : [])
 /** Never `pass`: no merge verdict is served before the merge itself. */
-export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
+export function mergeRow(l: Listed, head: string, g: GateRead, owed = 0): LedgerRow {
   if (l && l.pr.state !== 'open') return { label: 'Merge', state: 'info', word: l.pr.state, text: `GitHub reports this pull request as ${l.pr.state}.` }
   const why = unlisted(l, head)
   if (!l || l.pr.head !== head) return unknown('Merge', why!)
@@ -141,6 +141,7 @@ export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
     const broken = violated(g)
     if (broken.length) facts.push(`${broken.length === 1 ? 'Rule' : 'Rules'} violated: ${broken.join(', ')}.`)
   }
+  if (owed) facts.push(`${count(owed, 'refusal')} of yours ${owed === 1 ? 'stands' : 'stand'}: lift or settle each before merging.`)
   const blocked = why === null ? mergeOff(l.pr, false) : null
   if (blocked) facts.push(blocked)
   const unread = g.kind === 'read' ? '' : ' The decision summary is not read, so nothing is claimed about it.'

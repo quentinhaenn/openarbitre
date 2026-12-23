@@ -8,15 +8,18 @@ import type { ReviewRow } from '../review.ts'
 import { go } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button } from '../ui.tsx'
+import { mergeRefusal, overrideInput } from '../verdicts.ts'
 
-type Props = { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; onMerged?: () => void; onRefused: (id: string) => void }
+type Props = { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; seen?: { head: string; report: string; version: number } | null; onMerged?: () => void; onRefused: (id: string) => void }
 
 /** The merge of a whole pull request, shared by the old list and the review page. Another target branch starts a new box. */
 export const MergeBox = (p: Props) => <Box key={p.pr.base} {...p} />
 
-function Box({ pr, off, blocked, note, onMerged, onRefused }: Props) {
+function Box({ pr, off, blocked, note, seen, onMerged, onRefused }: Props) {
   const st = useStore()
   const [refusal, setRefusal] = useState('') // answered by "Merge anyway"
+  const [refused, setRefused] = useState<{ lines: string[]; codes: string[] } | null>(null) // the engine's refusal of the merge, with what it lets the pilot override
+  const [overWhy, setOverWhy] = useState('')
   const [said, setSaid] = useState('') // any other refusal, or a lost answer: stays until the next try
   const [why, setWhy] = useState('')
   const [title, setTitle] = useState(defaultTitle(pr))
@@ -59,17 +62,40 @@ function Box({ pr, off, blocked, note, onMerged, onRefused }: Props) {
       return onMerged?.()
     }
     const o = outcomeLine(r)
+    const m = mergeRefusal(r)
+    if (m) return (setRefused(m), setSaid(''), setRefusal(''), st.setSay(o), onRefused(r.id))
     if (mergeAnywayOffered(r.id) || r.id === 'pr_override_reason_invalid') return setRefusal(o.text)
     setSaid(o.text)
     setRefusal('')
     st.setSay(o) // still told when the pilot left the page
     onRefused(r.id)
   }
+  const override = async () => {
+    if (!refused || !seen) return
+    setBusy(true)
+    const r = await st.runInWindow('diff.override', overrideInput(pr.locator, seen, refused.codes, overWhy.trim()), `Open the Touch ID window to override the refusal of ${locatorText(pr.locator)}.`).finally(() => setBusy(false))
+    if (!r) return
+    if (!r.ok) return setSaid(outcomeLine(r).text)
+    setRefused(null)
+    setOverWhy('')
+    st.setSay({ ok: true, text: 'Override recorded for this head and this version of the review. Merge again.' })
+  }
   const ask = confirmText(holding, phase, pr.base)
   return (
     <section ref={box} tabIndex={-1} aria-label={`Merge ${locatorText(pr.locator)}`} className="mergebox border-t border-line pt-3 outline-none">
       {blocked.length > 0 && <ul className="mb-2 text-sm text-error">{blocked.map((l) => <li key={l}>{l}</li>)}</ul>}
       {blocked.length === 0 && offReason && <p className="mb-2 text-sm text-attention">{offReason}</p>}
+      {refused && (
+        <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-sm text-error ring-1 ring-error/40">
+          <ul>{refused.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          {refused.codes.length > 0 && seen && (
+            <>
+              <input value={overWhy} onChange={(e) => setOverWhy(e.target.value)} maxLength={500} aria-label="Reason to override" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-sm" />
+              <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={busy || !overWhy.trim()} onClick={() => void override()}>Record override</Button><Button size="sm" onClick={() => (setRefused(null), setOverWhy(''))}>Cancel</Button></div>
+            </>
+          )}
+        </div>
+      )}
       {refusal && (
         <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-sm text-error ring-1 ring-error/40">
           <p>{refusal}</p>
