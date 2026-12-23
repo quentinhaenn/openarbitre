@@ -305,11 +305,12 @@ fn cycle_fact(store: &SqliteStore, locator: &str, live: &Read<Live>) -> Read<Cyc
     let branch = live.as_ref().map_or("", |l| l.branch.as_str());
     let found = block_on(async {
         let by_review = agents::cycle_of(&view, locator, pr.as_ref()).await?;
-        if by_review.is_some() || branch.is_empty() {
+        if branch.is_empty() {
             return Ok(by_review);
         }
         let projects = crate::call::projects_of("agents", store)?;
-        agents::cycle_by_branch(&view, &projects, locator, branch, pr.as_ref()).await
+        let pr = pr.as_ref();
+        agents::cycle_by_branch(&view, &projects, locator, branch, pr, by_review).await
     });
     match found {
         Ok(Ok(None)) => Ok(Cycle::NoWorkItem),

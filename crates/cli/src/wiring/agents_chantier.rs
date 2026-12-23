@@ -16,7 +16,7 @@ use anvil_agents::chantier::{
     encode_specs, validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
-use anvil_agents::delivery::{Owner, owner};
+use anvil_agents::delivery::concerned;
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
@@ -736,17 +736,18 @@ pub(crate) async fn cycle_of<S: Store>(
     Ok(found)
 }
 
-/// What the cycle says when no review names `locator`: the work item whose session works on
-/// `branch`, the judged pull request's head branch, not a fork (ST-245 rule 5).
+/// `by_review` (`cycle_of`) plus what the head `branch` of the judged pull request, not a fork,
+/// says: each live work item of that branch must name it (ST-245 rules 5, R1, R5).
 pub(crate) async fn cycle_by_branch<S: Store>(
     view: &ModuleStore<'_, S>,
     projects: &[anvil_core::ProjectRef],
     locator: &str,
     branch: &str,
     pr: Option<&anvil_core::ForgeObject>,
+    by_review: Option<Vec<String>>,
 ) -> Result<Option<Vec<String>>, ActionError> {
     let Some((repo, _)) = locator.rsplit_once('#') else {
-        return Ok(None);
+        return Ok(by_review);
     };
     let mut items = Vec::new();
     for (key, _) in view.records(CAT).await.map_err(map_store)? {
@@ -754,21 +755,41 @@ pub(crate) async fn cycle_by_branch<S: Store>(
     }
     let reg = scope::Registry(projects);
     let all = delivery::branches(&reg, &recs(view).await?, &items);
-    match owner(&all, repo, branch) {
-        Owner::Nobody => Ok(None),
-        Owner::Ambiguous => Ok(Some(vec![
-            "which work item owns this pull request cannot be told: two work on its branch, \
-             or the repository of one cannot be read"
-                .into(),
-        ])),
-        Owner::Item(key) => {
-            let unnamed = |st: &&Stored| st.key == key && st.rec.review.is_empty();
-            match items.iter().find(unnamed) {
-                Some(st) => Ok(Some(judged(view, st, locator, pr).await?)),
-                None => Ok(None),
-            }
-        }
+    let of_branch: Vec<_> = concerned(&all, repo, branch)
+        .filter_map(|b| Some((b, items.iter().find(|st| st.key == b.key)?)))
+        .collect();
+    let names = |st: &Stored| as_locator(&st.rec.review).eq_ignore_ascii_case(locator);
+    // the one item of the branch, without a review and with no holder elsewhere: it is the owner
+    if by_review.is_none()
+        && let [(b, st)] = of_branch[..]
+        && b.origin.is_some()
+        && st.rec.review.is_empty()
+    {
+        return Ok(Some(judged(view, st, locator, pr).await?));
     }
+    let owed: Vec<String> = of_branch
+        .iter()
+        .filter(|(_, st)| !names(st))
+        .map(|(b, st)| {
+            let name = key::unscope(&st.key).1;
+            let named = match st.rec.review.as_str() {
+                "" => "no review".to_string(),
+                r => format!("review {r}"),
+            };
+            let unread = b.origin.as_ref().map_or(", repository unreadable", |_| "");
+            format!("{name} ({named}{unread})")
+        })
+        .collect();
+    if owed.is_empty() {
+        return Ok(by_review);
+    }
+    let mut refusals = by_review.unwrap_or_default();
+    refusals.push(format!(
+        "the branch of this pull request belongs to {}: name this pull request on each with \
+         agents.chantier.review (by the pilot), or end it",
+        owed.join(", ")
+    ));
+    Ok(Some(refusals))
 }
 
 /// The refusals of the work item `st` for `pr`; without `pr`, only those of its phases.

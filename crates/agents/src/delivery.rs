@@ -67,13 +67,21 @@ pub enum Owner {
     Ambiguous,
 }
 
-/// Whose pull request from `branch` of `repo` is.
-pub fn owner(items: &[Branches], repo: &str, branch: &str) -> Owner {
-    let may = |i: &&Branches| {
+/// The items a pull request from `branch` of `repo` may belong to; an unread repository counts.
+pub fn concerned<'a>(
+    items: &'a [Branches],
+    repo: &'a str,
+    branch: &'a str,
+) -> impl Iterator<Item = &'a Branches> {
+    items.iter().filter(move |i| {
         let here = i.origin.as_deref();
         i.branches.contains(branch) && here.is_none_or(|o| o.eq_ignore_ascii_case(repo))
-    };
-    let mut mine = items.iter().filter(may);
+    })
+}
+
+/// Whose pull request from `branch` of `repo` is.
+pub fn owner(items: &[Branches], repo: &str, branch: &str) -> Owner {
+    let mut mine = concerned(items, repo, branch);
     match (mine.next(), mine.next()) {
         (None, _) => Owner::Nobody,
         (Some(i), None) if i.origin.is_some() => Owner::Item(i.key.clone()),
