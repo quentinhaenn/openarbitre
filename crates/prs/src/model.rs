@@ -81,6 +81,8 @@ pub struct Pr {
     pub paths_truncated: bool,
     /// Commit of the base branch (zone lookup key); empty when unread.
     pub base_oid: String,
+    /// sha256 hex of the description, empty one included; empty when unread.
+    pub body_hash: String,
 }
 
 /// The decision summary's verdict for a pull request (epic 3, `diff.summary`).

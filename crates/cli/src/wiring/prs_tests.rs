@@ -69,6 +69,7 @@ fn clean() -> Pr {
         changed_files: 0,
         paths_truncated: false,
         base_oid: String::new(),
+        body_hash: String::new(),
     }
 }
 
@@ -666,6 +667,7 @@ fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
         changed_files: 0,
         paths_truncated: false,
         base_oid: String::new(),
+        body_hash: String::new(),
         ..clean()
     };
     for (after, ok) in [

@@ -2,6 +2,7 @@
 //! call (ST-53 RG-ST53-1.1, 3.4, 3.7, 5.1). Free text only after `-f`, never `-F` (which reads
 //! `@file`). Why: `docs/decisions/ST-53-pull-requests.md`.
 
+use anvil_codegraph::rust::items::sha256_hex;
 use anvil_core::PortError;
 use anvil_prs::{
     AccountError, Check, CheckState, ItemState, Listing, MergeAnswer, MergeError, Mergeable, Pr,
@@ -20,7 +21,7 @@ const LIST_QUERY: &str = "query($qa: String!, $qr: String!, $qm: String!) {
 }
 fragment F on PullRequest {
   number title state isDraft isCrossRepository additions deletions updatedAt
-  headRefName headRefOid baseRefName mergeable mergeStateStatus reviewDecision
+  headRefName headRefOid baseRefName baseRefOid body mergeable mergeStateStatus reviewDecision
   author { login }
   repository { nameWithOwner }
   mergeCommit { oid }
@@ -38,7 +39,7 @@ const AUTHORED: &str = "is:pr is:open archived:false author:@me";
 
 /// The list query asking `files` paths per pull request.
 fn list_query(files: usize) -> String {
-    let part = format!("files(first: {files}) {{ nodes {{ path }} }} changedFiles baseRefOid");
+    let part = format!("files(first: {files}) {{ nodes {{ path }} }} changedFiles");
     LIST_QUERY.replace("FILES_PART", &part)
 }
 
@@ -248,6 +249,10 @@ fn parse_node(n: &Value) -> Option<Pr> {
         files,
         changed_files,
         base_oid: n["baseRefOid"].as_str().unwrap_or_default().to_string(),
+        body_hash: n["body"]
+            .as_str()
+            .map(|b| sha256_hex(b.as_bytes()))
+            .unwrap_or_default(),
     })
 }
 

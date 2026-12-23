@@ -200,29 +200,29 @@ fn strs_of(v: Value, k: &str) -> Result<Vec<String>, String> {
 }
 
 /// Strict reader of one JSON object: each key is taken once, `finish` rejects the leftovers.
-pub(crate) struct Fields(BTreeMap<String, Value>);
+pub struct Fields(BTreeMap<String, Value>);
 
 impl Fields {
-    pub(crate) fn new(v: &Value, what: &str) -> Result<Self, String> {
+    pub fn new(v: &Value, what: &str) -> Result<Self, String> {
         match v {
             Value::Object(m) => Ok(Self(m.clone())),
             _ => Err(format!("{what}: expected an object")),
         }
     }
 
-    pub(crate) fn take(&mut self, k: &str) -> Result<Value, String> {
+    pub fn take(&mut self, k: &str) -> Result<Value, String> {
         self.0.remove(k).ok_or_else(|| format!("missing key {k}"))
     }
 
-    pub(crate) fn opt(&mut self, k: &str) -> Option<Value> {
+    pub fn opt(&mut self, k: &str) -> Option<Value> {
         self.0.remove(k)
     }
 
-    pub(crate) fn text(&mut self, k: &str) -> Result<String, String> {
+    pub fn text(&mut self, k: &str) -> Result<String, String> {
         text_of(self.take(k)?, k)
     }
 
-    pub(crate) fn opt_text(&mut self, k: &str) -> Result<Option<String>, String> {
+    pub fn opt_text(&mut self, k: &str) -> Result<Option<String>, String> {
         self.opt(k).map(|v| text_of(v, k)).transpose()
     }
 
@@ -251,7 +251,7 @@ impl Fields {
         }
     }
 
-    pub(crate) fn finish(self) -> Result<(), String> {
+    pub fn finish(self) -> Result<(), String> {
         match self.0.keys().next() {
             Some(k) => Err(format!("unknown key {k}")),
             None => Ok(()),

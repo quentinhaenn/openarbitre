@@ -136,6 +136,7 @@ fn pr_props() -> Vec<Property> {
             Schema::Boolean,
         ),
         prop("base_oid", "Base branch commit.", true, s()),
+        prop("body_hash", "sha256 of the description.", false, s()),
         prop("group", "Sort group, 1 to 4.", false, int()),
         prop("zone", "full, std, unknown or gen.", false, s()),
         prop("impact", "high, medium, unknown or low.", false, s()),
@@ -279,6 +280,7 @@ fn pr_value(pr: &anvil_prs::Pr) -> Value {
         ("changed_files", n(pr.changed_files)),
         ("paths_truncated", Value::Bool(pr.paths_truncated)),
         ("base_oid", s(&pr.base_oid)),
+        ("body_hash", s(&pr.body_hash)),
     ];
     if pr.state == anvil_prs::PrState::Open
         && let Some(b) = blocker(pr)

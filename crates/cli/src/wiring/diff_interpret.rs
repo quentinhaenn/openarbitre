@@ -13,9 +13,7 @@ use anvil_core::{
     ActionDescriptor, ActionError, AiError, Change, Context, ModuleStore, Network, Output, Schema,
     Store, Value, decode, encode,
 };
-use anvil_diff::account::PrContext;
 use anvil_diff::carry::Carry;
-use anvil_diff::comparison;
 use anvil_diff::compose::{self, Run};
 use anvil_diff::interpret::{
     self, Attempt, Built, Cost, Outcome, Policy, PrMeta, RequestError, RunInput, TIMEOUT_MS,
@@ -25,7 +23,7 @@ use anvil_sources::forge::pr_locator;
 
 use super::diff_current::{self, REPORT_LOCK};
 use super::diff_read::Analysis;
-use super::{clone_of, present, refusal};
+use super::{diff_review, present, refusal};
 use crate::modules::foundation::{self, action, object, prop, string, text};
 use crate::modules::interpret_ai;
 use crate::store::{map_apply, map_store};
@@ -215,20 +213,10 @@ struct Prepared {
 }
 
 async fn prepare<S: Store>(view: &ModuleStore<'_, S>, t: &Target) -> Result<Prepared, ActionError> {
-    let report = &t.stored.report;
-    if report.decisions.is_none() {
+    if t.stored.report.decisions.is_none() {
         return Err(nothing());
     }
-    let (owner, repo) = report.repo.split_once('/').ok_or_else(not_current)?;
-    let root = clone_of(view, owner, repo).await?;
-    comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
-    let kept = diff_current::comparison_of(view, &t.id, &t.stored).await?;
-    let pr = PrContext {
-        repo: report.repo.clone(),
-        pr: report.pr,
-        requested_ref: report.base.requested_ref.clone(),
-    };
-    let analysis = Analysis::new(root, kept, pr);
+    let analysis = diff_current::analysis_of(view, &t.id, &t.stored).await?;
     let carry = diff_current::carry_of(&t.id, &t.stored, &analysis.comparison, &analysis)?;
     let skip: BTreeSet<String> = carry
         .kept
@@ -441,9 +429,10 @@ async fn keep<S: Store>(
     p: Prepared,
     run: &str,
     a: &Answered,
+    now: u64,
 ) -> Result<Output, ActionError> {
     let record = Value::Object(final_record(&p, a, &t.stored.base_key));
-    let kept = store(view, data, t, p, (run, &record), &a.outcome).await;
+    let kept = store(view, data, t, p, (run, &record), &a.outcome, now).await;
     if kept.is_err() {
         // The first error is the one told.
         let _ = view.apply(&[run_write(run, &record)]).await;
@@ -459,6 +448,7 @@ async fn store<S: Store>(
     p: Prepared,
     (run, record): (&str, &Value),
     outcome: &Outcome,
+    now: u64,
 ) -> Result<Output, ActionError> {
     let cost = field(record, "cost")
         .cloned()
@@ -485,9 +475,17 @@ async fn store<S: Store>(
         m.insert("sent".into(), Value::List(kinds));
         m.insert("cost".into(), cost);
     }
-    let stored = Stored::new(&inputs, &p.analysis.pr, report, Some(t.id.clone()));
+    let stored = Stored {
+        body: t.stored.body.clone(),
+        ..Stored::new(&inputs, &p.analysis.pr, report, Some(t.id.clone()))
+    };
     let moved: &[&str] = if still { &["report", "decided"] } else { &[] };
     let mut all = diff_current::writes(&t.key, &stored, moved);
+    if still {
+        let at = i64::try_from(now).unwrap_or(i64::MAX);
+        let previous = Some(&t.stored);
+        all.extend(diff_review::lineage_writes(view, &t.key, &stored, previous, at).await?);
+    }
     all.push(run_write(run, record));
     view.apply(&all).await.map_err(map_apply)?;
     Ok(object([
@@ -539,7 +537,7 @@ pub(super) async fn interpret<S: Store>(
         started,
         duration_ms: i64::try_from(began.elapsed().as_millis()).unwrap_or(i64::MAX),
     };
-    keep(view, &data, &t, p, &run, &answered).await
+    keep(view, &data, &t, p, &run, &answered, ctx.clock.now()).await
 }
 
 const ALLOW: &str = "allow_cycle_docs";

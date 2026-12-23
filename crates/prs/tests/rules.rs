@@ -36,6 +36,7 @@ fn pr() -> Pr {
         changed_files: 0,
         paths_truncated: false,
         base_oid: String::new(),
+        body_hash: String::new(),
     }
 }
 
