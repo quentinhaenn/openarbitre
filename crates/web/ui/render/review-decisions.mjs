@@ -342,6 +342,7 @@ try {
     S = { ...fresh(), current: 'rep-2' }
     await openSummary()
     await new Promise((r) => setTimeout(r, 300))
+    assert.equal(await mergeButton(), true, 'merge is off while the engine holds another report current')
     await p.evaluate(() => [...document.querySelectorAll('[data-merge] button')].find((b) => b.textContent === 'Merge')?.click())
     await new Promise((r) => setTimeout(r, 500))
     assert.deepEqual(S.merges.map((m) => m.report).filter((r) => r !== undefined && r !== 'rep-1'), [])
@@ -352,6 +353,7 @@ try {
     await openSummary()
     await blockers(/store is busy|store_busy/, 'the refused read is said among the blockers')
     assert.doesNotMatch(await text('[data-blocker]'), /No blocker reported/)
+    assert.equal(await mergeButton(), true, 'merge is off')
   })
 
   const row = (code, words, override_allowed) => ({ dimension: code, state: 'refused', reasons: [{ code, text: words, override_allowed }] })

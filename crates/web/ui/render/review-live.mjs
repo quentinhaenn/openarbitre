@@ -99,6 +99,7 @@ const sentOn = (more) => ({ pr: LOC, head: HEAD, decision: dec.id, review_revisi
 const withState = ({ report: r, comparison: c }) => ({
   report: r,
   ...(S.noComparison ? {} : { comparison: c }),
+  id: 'rep-1',
 })
 const refuse = (id, message, data) => ({ ok: false, error: { id, message, ...(data ? { data } : {}) } })
 const answer = (action, input) => {
@@ -1431,44 +1432,38 @@ try {
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=base`)
   await wait(() => /Base evaluation unknown/.test(document.body.innerText) && [...document.querySelectorAll('button')].some((b) => /Compute decision summary/.test(b.textContent)), 'the old list says the base evaluation is unknown')
 
+  // the old list offers no merge: it links to the pull request's page
   S = fresh()
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)
-  await wait(() => !!document.querySelector('button[aria-expanded="true"]') && [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge'), 'the old list opens on the pull request, with its merge')
-  await click('Merge')
-  await wait(() => /Merged/.test(document.body.innerText), 'the old list still merges')
-  // what the old list says it saw (RG-22) is not settled here: the pilot read no report there
-  assert.deepEqual(S.merges.map(({ report: _r, review_version: _v, ...m }) => m), [{ environment: 'personal', locator: LOC, head: HEAD, base: 'main', title: `Merge ${LOC}: Nextest configuration`, message: '' }])
-  // the old list keeps the head that was refused: the next one is the pilot's to read
-  S = { ...fresh(), mergeAnswer: 'pr_head_moved' }
-  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=moved`)
-  await wait(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge' && !b.disabled), 'the old list, again')
-  const asked = S.refreshes
-  S.head = 'c'.repeat(40)
-  await click('Merge')
-  await wait(() => /read it again/.test(document.querySelector('.mergebox')?.textContent), 'the refusal is in the box')
-  await new Promise((r) => setTimeout(r, 400))
-  assert.equal(S.refreshes, asked, 'the row does not move to a head nobody read')
-  assert.match(await text('.mergebox'), /read it again/)
-  // the same for a branch: the row stays where the pilot read it
-  S = { ...fresh(), mergeAnswer: 'pr_target_moved' }
-  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=target`)
-  await wait(() => /merges into main/.test(document.querySelector('.mergebox')?.textContent), 'the box names the branch')
-  const atMain = S.refreshes
-  S.into = 'release'
-  await click('Merge')
-  await wait(() => /another branch/.test(document.querySelector('.mergebox')?.textContent), 'the refusal is in the box')
-  await new Promise((r) => setTimeout(r, 400))
-  assert.equal(S.refreshes, atMain, 'the row does not move to a branch nobody read')
+  const link = 'Open the page of this pull request to merge it'
+  await wait((l) => [...document.querySelectorAll('a')].some((a) => a.textContent === l), 'the old list links to the page', link)
+  assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('.mergebox').length, [...document.querySelectorAll('main button')].filter((b) => /merge/i.test(b.textContent)).length]), [0, 0], 'no merge in the old list')
+  await p.evaluate((l) => [...document.querySelectorAll('a')].find((a) => a.textContent === l).click(), link)
+  await wait((l) => decodeURIComponent(location.hash).includes(`sel=pr:${l}`) && !location.hash.includes('m=live') && [...document.querySelectorAll('[data-merge] button')].some((b) => b.textContent === 'Merge'), 'the page of that pull request, with its merge', LOC)
+  assert.deepEqual(S.merges, [])
+
+  // refused because the head or the branch moved: what nobody read is not merged
+  for (const [answer, move, why] of [
+    ['pr_head_moved', () => (S.head = 'c'.repeat(40)), /head moved since this report was read/],
+    ['pr_target_moved', () => (S.into = 'release'), /merges into another branch than the one this report was read for/],
+  ]) {
+    await open({ mergeAnswer: answer })
+    await wait(() => [...document.querySelectorAll('.mergebox button')].some((b) => b.textContent === 'Merge' && !b.disabled), 'on')
+    move()
+    await click('Merge')
+    await wait((w) => new RegExp(w).test(document.querySelector('.mergebox')?.textContent), `${answer}: said in the box`, why.source)
+    assert.equal((await button('Merge')).off, true, `${answer}: merge is off`)
+    assert.deepEqual(S.merges.map((m) => [m.head, m.base]), [[HEAD, 'main']])
+  }
   // a refusal shown for one branch does not follow the pull request to another branch
-  S = { ...fresh(), mergeAnswer: 'merge_refused' }
-  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=reason`)
-  await wait(() => /merges into main/.test(document.querySelector('.mergebox')?.textContent), 'main again')
+  await open({ mergeAnswer: 'merge_refused' })
+  await wait(() => [...document.querySelectorAll('.mergebox button')].some((b) => b.textContent === 'Merge' && !b.disabled), 'on for main')
   await click('Merge')
   await wait(() => /The analysis is partial/.test(document.querySelector('.mergebox [role="alert"]')?.textContent), 'the refusal of the merge is shown')
   S.into = 'release'
   await click('Refresh')
-  await wait(() => /merges into release/.test(document.querySelector('.mergebox')?.textContent), 'the box names the new branch')
-  assert.equal(await p.evaluate(() => !!document.querySelector('.mergebox [role="alert"]')), false, 'what was refused for main is not shown for release')
+  await wait(() => /merges into another branch/.test(document.querySelector('.mergebox')?.textContent), 'the box is about the new branch')
+  assert.equal(await p.evaluate(() => !!document.querySelector('.mergebox [role="alert"] input')), false, 'what was refused for main is not overridden for release')
   assert.equal(S.merges.length, 1)
   await p.close()
   console.log('PASS ST-220 live')
