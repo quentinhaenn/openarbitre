@@ -151,7 +151,18 @@ fn here(path: &std::path::Path) -> Option<SqliteStore> {
     st.at_place().then_some(st)
 }
 
-fn wake(path: &std::path::Path, modules: &Modules, start: Instant) {
+/// The daily backup of one wake-up (RG-246-1..3): the error text to log, `None` otherwise.
+#[cfg_attr(not(test), expect(dead_code))]
+fn backup_step(_st: &SqliteStore, _now: u64, _last: &mut Option<String>) -> Option<String> {
+    None
+}
+
+fn wake(
+    path: &std::path::Path,
+    modules: &Modules,
+    start: Instant,
+    _last_backup: &mut Option<String>,
+) {
     let Some(st) = here(path) else {
         return;
     };
@@ -336,11 +347,12 @@ pub fn spawn(path: PathBuf) {
         .spawn(move || {
             let modules = modules::all();
             let start = Instant::now();
+            let mut last_backup = None;
             refresh_order(
                 || recover(&path, &modules),
                 || reconcile_logged(&path, &modules, &mut None),
                 || {
-                    wake(&path, &modules, start);
+                    wake(&path, &modules, start, &mut last_backup);
                     std::thread::sleep(PACE);
                     true
                 },

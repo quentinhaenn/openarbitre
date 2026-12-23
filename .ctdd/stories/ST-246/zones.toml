@@ -1,3 +1,3 @@
 # ST-246 zones: format in CONTRIBUTING.md. refresh.rs keeps the zone ST-243 gave it.
 Full = ["crates/cli/src/serve/refresh.rs"]
-Gen = ["crates/cli/src/backup.rs", ".ctdd/stories/ST-246/**"]
+Gen = ["crates/cli/src/backup.rs", "crates/cli/src/backup_tests.rs", ".ctdd/stories/ST-246/**"]

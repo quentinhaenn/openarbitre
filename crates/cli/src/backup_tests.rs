@@ -201,3 +201,61 @@ fn nothing_is_pruned_when_nothing_is_due() {
         .count();
     assert_eq!(count, 10);
 }
+
+/// Set in the child process that runs with a capped file size.
+const CAPPED: &str = "ANVIL_TEST_CAPPED_COPY";
+
+/// Caps the size of any file this process writes; a write past it fails instead of killing.
+fn cap_file_size(bytes: libc::rlim_t) -> libc::rlim_t {
+    let mut lim = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: plain libc calls on a local struct, in a process that runs this test only.
+    unsafe {
+        libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+        assert_eq!(libc::getrlimit(libc::RLIMIT_FSIZE, &mut lim), 0);
+        let before = lim.rlim_cur;
+        lim.rlim_cur = bytes;
+        assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &lim), 0);
+        before
+    }
+}
+
+// RG-246-3 (`st-246` da D-1): a copy cut midway is not the day's copy.
+#[test]
+fn a_copy_that_fails_midway_leaves_no_backup_and_is_made_again() {
+    // the cap is process-wide: the body runs in a child of its own
+    if std::env::var_os(CAPPED).is_none() {
+        let name = "backup::tests::a_copy_that_fails_midway_leaves_no_backup_and_is_made_again";
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--nocapture"])
+            .env(CAPPED, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        let why = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{said}\n{why}");
+        assert!(said.contains("1 passed"), "the child ran no test: {said}");
+        return;
+    }
+    let d = dir("midway");
+    let st = store_in(&d);
+    let beside = || {
+        let mut names: Vec<String> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let before = beside();
+    let uncapped = cap_file_size(4096);
+    let cut = at_start(&st, D13);
+    cap_file_size(uncapped);
+    assert_eq!(cut.expect_err("capped copy").id(), "backup_failed");
+    assert_eq!(beside(), before, "nothing is left behind");
+    let copy = d.join("anvil.db.2026-12-13.bak");
+    assert_eq!(at_start(&st, D13).expect("retried"), Some(copy.clone()));
+    assert!(std::fs::metadata(&copy).unwrap().len() > 4096);
+}
