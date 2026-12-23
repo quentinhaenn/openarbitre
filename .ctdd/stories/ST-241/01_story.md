@@ -87,7 +87,7 @@ What A costs: a session that also uses memory or `law.*` through Anvil cannot do
 | the backup opened where it lies, or copied elsewhere | refused | in the same folder: still holds; elsewhere: refused |
 | the whole disk, from a snapshot | **lives again**: nothing changed for Anvil to see | still holds |
 
-Measured on this Mac (APFS): `cp -Rp`, a clone copy, `ditto`, `tar` and `rsync` each give the copy another number; `mv` keeps it; three files created after a deletion did not reuse it. **A real Time Machine restore was not tried**, nor another disk format. If it kept the numbers, a revoked access would live again: to try before the code is declared done.
+Measured on this Mac (APFS): `cp -Rp`, a clone copy, `ditto`, `tar` and `rsync` each give the copy another number; `mv` keeps it; three files created after a deletion did not reuse it. Tried again on 2026-12-23 on throwaway disk images, in APFS, HFS+ and ExFAT: the file rewritten or put back after its deletion, and the whole folder put back by `cp`, `tar` and `ditto`, got another number every time, and an ordinary remount changed none. **A real Time Machine restore was not tried**: this Mac has no Time Machine destination. If it kept the numbers, a revoked access would live again: to try before the code is declared done.
 
 **Nothing silent.** Settings > Agents shows each access as active, revoked, or "refused: its file is missing or was replaced. This happens after a restore. Register it again." The refused session gets the same reason.
 
