@@ -173,3 +173,78 @@ Mistral Vibe `vibe-acp` 3.2.7, protocol version 1, macOS, model `mistral-5-0-nan
 - **[R8]** <https://code.claude.com/docs/en/agent-sdk/overview>.
 - Rust SDK 5.10.0, commit `151bff6`, <https://github.com/agentclientprotocol/rust-sdk>; crate dates from the crates.io API. Registry: <https://github.com/agentclientprotocol/registry>. `acpx`: <https://github.com/openclaw/acpx>.
 - Mistral Vibe 3.2.7: the installed Python package (`vibe/acp/agent.py`, `utils.py`, `exceptions.py`, `vibe/core/agents/models.py`), <https://github.com/mistralai/mistral-vibe>.
+
+## Independent challenge (2026-12-23)
+
+By a reviewer who did not write the study. Read and search only: no agent was run. Marks: **[T]** seen in the trial transcripts, **[S]** read in the installed Vibe 3.2.7 source (paths under `vibe/`), **[W]** read on the web on 2026-12-23, **[I]** inferred. The text above is unchanged.
+
+**Verdict.** "Claude Code stays direct" and "no ACP for every provider" stand. "ACP for the second provider, starting with a holder prototype" does not stand yet: the fact that rules out the cheaper rival is contradicted by Vibe's source, and the holder is specified larger than it needs to be.
+
+### Findings
+
+| # | Claim | Verdict | Evidence | Consequence |
+|---|---|---|---|---|
+| 1 | Headless `vibe -p` has no per-session MCP server; this "is what blocks it" | **Contradicted by the source; not run** | Only `--help` was read. Every config key can be set by a `VIBE_<KEY>` variable (`core/config/layers/environment.py`, prefix `VIBE_`, nested values parsed) and `mcp_servers` is such a key (`core/config/vibe_schema.py`) [S]. The [configuration reference](https://docs.mistral.ai/vibe/code/cli/configuration-reference) documents the variables and a server's `env` table, but not the list format [W]. Second way: a project `.vibe/config.toml` with `--trust` [S][W]. | The main argument for ACP over a direct adapter falls unless a run disproves this. |
+| 2 | Anvil must own a holder process **per session** | **Too strong: per turn** | A new process resumed the session with its mode and context (`t2a.jsonl`, 2.49 s: `"currentModeId": "ask"`) [T]. Nothing has to live between turns. `Launcher::resume` already has that shape. | A per-turn process needs no socket for messages. Work an agent leaves running between turns would be lost [I]. |
+| 3 | The holder is a cost of ACP, "not in the protocol" | **Half true** | Any tool without its own background mode needs a detached process, a lease, a log and a state file, `vibe -p` included. Claude Code is the exception (`--bg`, `agents --json`). What ACP adds is a live reader that must answer requests, and a way to reach it to cancel [I]. | Compare "detached command" with "detached command plus protocol client", not "nothing" with "holder". |
+| 4 | The agent dies with its client [O] | **True, on narrower evidence** | Vibe only, idle on a pending permission, input closed. The code 0 and the 0.81 s were printed by the script and are in no kept file. The Claude adapter's source agrees: "Exit cleanly when the ACP connection closes" ([`src/index.ts`](https://raw.githubusercontent.com/agentclientprotocol/claude-agent-acp/main/src/index.ts), `main`) [W]. | Not shown during a running shell command, where children may survive. |
+| 5 | After a `SIGKILL`, the turn in progress is lost and the write became `failed` [O] | **Two trials merged** | The `SIGKILL` came after the turn had ended (`t1.jsonl`, 11.25 s: `"stopReason": "cancelled"`). The failed write (`"client interrupt"`, `t2b.jsonl`) followed the closed input of trial 6 [T]. | A kill in the middle of a turn is untested. The study's Limits say so; the finding does not. |
+| 6 | The MCP server works and "its tool was offered to the agent" [O] | **Not shown together** | `stub.log` has two starts, `tok-A` and `tok-E`, both without a prompt. In the session where the agent saw the tool (`tok-B`) the server never started, nor at the resume (`tok-C`). No `tools/call` ever reached a server [T]. The specification says a resume "reconnects to the requested MCP servers" before it answers ([session setup](https://agentclientprotocol.com/protocol/v1/session-setup)) [W]. | "Native" is proven for discovery only. The agent saw a cached tool list (kept 24 h, `core/tools/mcp/descriptor_cache.py` [S]). |
+| 7 | Two processes on one session: no protection | **True of ACP v1, not of Vibe** | The specification is silent [W]. Vibe takes a file-lock lease per session (`core/session/session_lease.py`) and refuses with "This session is open in another Vibe window" (`acp/exceptions.py`) [S]. | One failure mode is covered by the tool, if a run confirms it. |
+| 8 | Quota is absent from Vibe | **Too strong** | `quota/status` gives `-32601`, true [T]. But a `usage` command is in the list Vibe sent during the trials [T], and the [changelog](https://raw.githubusercontent.com/mistralai/mistral-vibe/main/CHANGELOG.md) says `/usage` shows plan usage and reset date in ACP editors (3.2.0), weekly limit in 3.2.8 [W]. | Text, not a contract, but a source for BL-6. |
+| 9 | One transport, stdio | **Incomplete** | The same page says agents and clients "**MAY** implement additional custom transport mechanisms" ([transports](https://agentclientprotocol.com/protocol/v1/transports)). The remote transport proposal is Active since 2026-07-02, aimed at v1; no message replay ([RFD](https://agentclientprotocol.com/rfds/streamable-http-websocket-transport)) [W]. | The holder may become unnecessary. A reason to keep it small. |
+| 10 | Permissions are advisory; quota and status are drafts; `session/list` has no state | **Confirmed** | [Security](https://agentclientprotocol.com/protocol/v1/security): "Permission requests are advisory". [Quota](https://agentclientprotocol.com/rfds/quotas-and-limits): "Initial draft" 2026-10-06, behind an unstable flag. [Status](https://agentclientprotocol.com/rfds/session-status): v1 has only `open` and `saved`. [List](https://agentclientprotocol.com/protocol/v1/session-list): no state field [W]. | No change. |
+| 11 | Rust SDK 5.10.0, Apache-2.0, Rust 1.88, unstable majors | **Confirmed** | [crates.io](https://crates.io/api/v1/crates/agent-client-protocol): 1.0.0 on 2026-06-24, 5.0.0 on 2026-11-02, 5.10.0 on 2026-12-22 [W]. | Not taking the SDK now is right. |
+| 12 | With the mode controlled, ACP does not widen the risk | **Not established** | See Security. | Add conditions to the next step. |
+
+Also confirmed in the transcripts: default mode `accept-edits`; a permission request with only a `toolCallId`; two scopes under `allow_always`; cancellation in 0.09 s; model and mode kept after the process was lost.
+
+### The cheapest holder, and what it adds
+
+One detached process **per turn**, on the ST-37 pattern: start the agent, `session/new` or `session/resume`, set the mode and read it back, send one prompt, refuse every permission, write the updates to a `0600` log, exit with the turn. `SIGTERM` makes it send `session/cancel`. No socket, no daemon. For `vibe -p` the command is its own holder.
+
+| Failure | Per-turn ACP holder | Detached `vibe -p` |
+|---|---|---|
+| Anvil restarted | Survives if it leads its own process group; found again by lease and state file | Same |
+| Mac asleep | Both processes stop; the model call may fail on wake; `last_sign` looks old, so a false "silent" is possible | Same |
+| Holder killed | The agent sees its input close and stops; the turn is lost. A free lease with no recorded end must read "lost", never "finished" | No separate holder to lose |
+| Two clients | Vibe's session lease should refuse the second [S] | To check |
+| Holder stops reading | The agent can block on a full pipe | None if output goes to a file |
+
+All of this table is [I] except where marked.
+
+### Security
+
+- **An ACP agent can act without Anvil seeing it first.** The client declared no file or terminal capability, so Vibe did its own operations. In `ask` mode two internal searches ran with no request [T], and read-only shell commands such as `cat` and `git status` are allowed by default (`core/tools/builtins/bash.py` [S], [safety page](https://docs.mistral.ai/vibe/code/safety-approvals-permissions) [W]). Anvil sees these at most as updates.
+- **The pilot's own Vibe setup joins the session.** The servers sent by the client are merged by name with those of the user's configuration (`WithUnionMerge`), and connectors are on by default [S]. There is no equivalent of `--strict-mcp-config` in the study. "Never `allow_always`" does not cover grants the pilot made earlier, which Vibe saves in `config.toml` [W].
+- **What would confine it:** a dedicated `VIBE_HOME`, connectors off, an explicit tool list, and an operating-system sandbox around the whole process. ACP gives none of them. How sign-in works with a separate `VIBE_HOME` was not checked.
+- **The proposed prototype exposes the pilot** if run as the trials were: with the real `HOME`, so the real configuration. Its token question must use the stub or an Anvil sandbox store, never the real store. The repository must be a throwaway: its content goes to Mistral.
+- A token passed through `VIBE_MCP_SERVERS` sits in the agent's environment, where its shell may read it. The project file has a similar weakness. To weigh against ACP, which sends it on the input stream.
+
+### What the study did not ask
+
+- Does a direct adapter already cover the need? An Anvil launch does not answer live permissions, and Vibe documents that `-p` denies any call that needs one ([programmatic mode](https://docs.mistral.ai/vibe/code/cli/work-with-cli)) [W]. That is the wanted behaviour.
+- Is a third provider planned? Without one, "the third costs little" has no value.
+- Which part of BL-6 does this serve? Its trigger is a usage limit, and the study says ACP does not solve it.
+- Is Vibe growing its own background host? Its source has an experimental shared server that can keep a session until its turn ends after the client leaves (`app_server/_shared_serving.py`), for interactive CLIs and "not active yet" [S]. Watch it; do not build on it.
+
+**The one experiment to run first** (two short prompts, throwaway repository, dedicated `VIBE_HOME` if sign-in allows it): start `vibe -p` detached with the stub in `VIBE_MCP_SERVERS` and only the stub's tool allowed; then `--resume` with a new token. Pass: `stub.log` shows a `tools/call` under each token, and the first run survives the end of its launcher. If it passes, the direct adapter is the cheaper second provider. If it fails, run the same two steps through ACP before any holder work.
+
+### Sentences to correct
+
+1. "`vibe --help` shows no option for a per-session MCP server in headless mode. This is ACP's clearest advantage over a direct Vibe adapter." The first half is true, the second does not follow (1).
+2. "The missing MCP option is what blocks it." Remove, or mark as to be tested (1). Same for "Vibe headless: no option seen" in the cost table.
+3. "Anvil would have to own a small holder process per session" and decision 2, "one detached process per ACP session": per turn is enough (2).
+4. "The turn in progress is lost: the pending write had become `failed` in the replay", placed after "After a `SIGKILL`": name trial 6 and the closed input (5).
+5. "It was started with the environment given to it, and its tool was offered to the agent": two different sessions; the second used the cache (6).
+6. "The specification defines one transport, stdio": add that custom transports are allowed (9).
+7. "Quotas are the weakest point: a draft, absent from Vibe 3.2.7": the draft method is absent; a usage command exists (8).
+8. "ACP neither closes nor widens it, if the mode is controlled": also depends on the user's configuration, connectors and saved grants (12).
+
+### Recommendation of the reviewer
+
+1. Keep Claude Code on its direct adapter; no ACP for every provider. Agreed.
+2. Do not choose ACP for the second provider yet, and do not start the holder prototype.
+3. Run the `vibe -p` experiment first. If it passes, write a direct Vibe adapter when a second provider is really wanted.
+4. Choose ACP if it fails and ACP passes the same test, or if a third provider is planned; then one process per turn, no SDK.
+5. In both cases: isolated configuration, connectors off, refusal by default, a throwaway repository.
