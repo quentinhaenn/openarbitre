@@ -118,6 +118,11 @@ pub(super) struct Fx {
 
 /// `H1` changes lines 5 and 30 of `src/a.txt`; `H2` changes line 30 again.
 pub(super) fn fixture(tag: &str) -> Fx {
+    fixture_in(tag, &[])
+}
+
+/// `fixture` with `more` files in the base commit, so both sides hold them.
+pub(super) fn fixture_in(tag: &str, more: &[(&str, &str)]) -> Fx {
     let dir = std::env::temp_dir().join(format!("anvil-t13-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let repo = dir.join("clone");
@@ -128,7 +133,8 @@ pub(super) fn fixture(tag: &str) -> Fx {
         &repo,
         &["remote", "add", "origin", "https://github.com/o/r"],
     );
-    let base = commit(&repo, &[("src/a.txt", &text("line 5", "line 30"))]);
+    let a = text("line 5", "line 30");
+    let base = commit(&repo, &[&[("src/a.txt", a.as_str())][..], more].concat());
     git(&repo, &["switch", "-q", "-c", "feat"]);
     let h1 = commit(&repo, &[("src/a.txt", &text("five", "thirty"))]);
     let h2 = commit(&repo, &[("src/a.txt", &text("five", "THIRTY"))]);

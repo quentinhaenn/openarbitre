@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::Path;
 
+use anvil_agents::delivery::{Asked, Reply};
 use anvil_codegraph::rust::items::sha256_hex;
 use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, ModuleStore, Output, Schema, Store, Value,
@@ -29,6 +30,7 @@ use super::{REVIEW, head_ok, present, refusal};
 pub(crate) mod merge_verdict;
 use crate::modules::foundation::{action, list, object, prop, string, text};
 use crate::modules::repo::int;
+use crate::modules::review_port::OfPr;
 use crate::store::{map_apply, map_store};
 
 const LOG: &str = "review-log";
@@ -358,6 +360,74 @@ pub(crate) async fn load<S: Store>(
     Ok(f)
 }
 
+/// Every pull request with a report or a review record.
+pub(crate) async fn known_prs<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<Vec<String>, ActionError> {
+    let mut out = BTreeSet::new();
+    for (id, st) in view.records(CURRENT).await.map_err(map_store)? {
+        out.extend(present(Some(st)).map(|_| id));
+    }
+    for category in RECORDS.into_iter().chain([REVIEW]) {
+        for (id, st) in view.records(category).await.map_err(map_store)? {
+            let pr = anvil_diff::verdict::parse_key(&id).map(|k| k.0.to_string());
+            out.extend(present(Some(st)).and(pr));
+        }
+    }
+    Ok(out.into_iter().collect())
+}
+
+/// What the delivery chain reads of `pr` (ST-244).
+pub(crate) async fn delivered<S: Store>(
+    view: &ModuleStore<'_, S>,
+    pr: &str,
+) -> Result<OfPr, ActionError> {
+    let Some(pr) = diff_current::pr_key(pr) else {
+        return Ok(OfPr::default());
+    };
+    let f = load(view, &pr).await?;
+    let open = request::open(&f.requests, &f.answers, |t| f.applies(t));
+    let replies = f.answers.iter().filter(|a| a.responder == "pilot");
+    let replies = replies.filter_map(|a| match &a.body {
+        Body::Text(t) => Some(Reply {
+            pr: pr.clone(),
+            request: a.request.clone(),
+            event: a.event.clone(),
+            text: t.clone(),
+        }),
+        Body::Head(_) => None,
+    });
+    let mut revisions = f.revisions();
+    let rejections = match outstanding(&f) {
+        Outstanding::Unknown(why) => Err(why),
+        Outstanding::Known(carriers) => {
+            let mut ids = BTreeSet::new();
+            for c in carriers {
+                if let Carrier::Withdrawn(id) = &c {
+                    revisions.insert(id.clone(), f.revision_of(id));
+                }
+                let (Carrier::Decision(id) | Carrier::Withdrawn(id) | Carrier::Objection(id)) = c;
+                ids.insert(id);
+            }
+            let since = f.first_refusal(&ids);
+            Ok((ids.into_iter().collect(), since))
+        }
+    };
+    let summary = |d: &Decision| (d.id.clone(), d.after.text.clone());
+    Ok(OfPr {
+        asked: open.into_iter().map(|r| f.asked_of(r)).collect(),
+        replies: replies.collect(),
+        known: f.requests.iter().map(|r| r.id.clone()).collect(),
+        rejections,
+        revisions,
+        summaries: f.live().iter().map(summary).collect(),
+        head: f
+            .current
+            .as_ref()
+            .map_or(String::new(), |c| c.1.report.head.clone()),
+    })
+}
+
 /// The rejections still owed, or why they are unknown (RG-10).
 pub(crate) fn outstanding(f: &Facts) -> Outstanding {
     let carriers = f.unreadable.clone().map_or_else(|| Ok(f.carriers()), Err);
@@ -369,6 +439,42 @@ fn path_of(occurrence: &str) -> &str {
 }
 
 impl Facts {
+    /// The question `r` with what it points at and the files it touches.
+    fn asked_of(&self, r: &Request) -> Asked {
+        let (about, files): (String, BTreeSet<&str>) = match &r.target {
+            Target::Decision { decision, .. } => {
+                let cited = self.live().iter().filter(|d| &d.id == decision);
+                let cited = cited.flat_map(|d| &d.fragments);
+                let cited = cited.filter_map(|f| parse_fragment_id(f));
+                let files = cited.map(|x| path_of(x.0)).collect();
+                (format!("decision {decision}"), files)
+            }
+            Target::Lines { block, .. } => (format!("lines of {block}"), [path_of(block)].into()),
+        };
+        Asked {
+            pr: self.pr.clone(),
+            id: r.id.clone(),
+            question: r.question.clone(),
+            about,
+            files: files.into_iter().map(String::from).collect(),
+            at: u64::try_from(r.at).unwrap_or(0),
+        }
+    }
+
+    /// When the first of the refusals `ids` was made.
+    fn first_refusal(&self, ids: &BTreeSet<String>) -> Option<u64> {
+        let logged = self.log.iter().map(|x| &x.entry);
+        let logged = logged
+            .filter(|e| e.verdict == Verdict::Rejected && ids.contains(&e.decision))
+            .map(|e| e.at);
+        let old = objections(&self.old, &self.resolutions).unwrap_or_default();
+        let old = old.iter().filter(|o| ids.contains(&o.id)).map(|o| o.at);
+        logged
+            .chain(old)
+            .min()
+            .and_then(|at| u64::try_from(at).ok())
+    }
+
     /// The report whose decisions carry: the current one, else the last with a list.
     fn base(&self) -> Option<&(String, Stored)> {
         let current = self.current.as_ref();

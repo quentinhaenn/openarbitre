@@ -1250,6 +1250,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             let sheet = sheet.as_deref();
             ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store);
         }
+        ask.prompt += &self
+            .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id)
+            .await?;
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
         let spec = match self

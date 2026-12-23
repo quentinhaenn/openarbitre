@@ -2065,6 +2065,9 @@ fn refused_run(m: &Merge, id: &str) -> Json {
     assert_eq!(code, 1, "{d}");
     assert_eq!(failure(&d).2, id, "{d}");
     assert_eq!(m.merges(), "");
+    // the lease is released and the go is not consumed
+    assert_eq!(m.c.field(&m.id, "executing"), "");
+    assert_ne!(m.c.field(&m.id, "authorized"), "");
     let outcome = m.c.field(&m.id, "last_outcome");
     assert!(outcome.contains(id), "outcome: {outcome:?}");
     d
@@ -2092,21 +2095,31 @@ fn a_refusal_given_between_the_go_and_the_run_stops_the_run() {
 }
 
 #[test]
-fn a_run_with_review_switched_off_merges_nothing() {
+fn a_run_with_review_switched_off_merges_nothing_and_the_same_go_merges_once_it_is_on() {
     let m = Merge::new("merge-diff-off");
+    m.file("after.json", &pull("merged", HEAD, "main"));
     m.grant();
     m.c.ok(&["module", "disable", "--module", "diff"]);
     refused_run(&m, "diff_module_off");
+    m.c.ok(&["module", "enable", "--module", "diff"]);
+    let (code, d) = m.run();
+    assert_eq!(code, 0, "{d}");
+    m.c.settled(&m.id);
+    assert_eq!(m.merges(), format!("tok-alice||{PUT}{HEAD}\n"));
 }
 
-#[test]
-fn an_overridden_refusal_lets_the_run_merge_and_is_kept_with_its_outcome() {
-    // too large to analyse: the analysis row alone refuses, and may be overridden
+/// A change too large to analyse: the analysis row alone refuses, and may be overridden.
+fn unanalysable(tag: &str) -> Merge {
     let big: String = (0..60_000).map(|i| format!("row {i}\n")).collect();
-    let m = Merge::on("merge-run-over", "a.txt", &big);
+    let m = Merge::on(tag, "a.txt", &big);
     m.file("after.json", &pull("merged", HEAD, "main"));
-    m.grant();
-    refused_run(&m, "merge_refused");
+    m
+}
+
+const WHY: &str = "read by hand";
+
+/// The record of `diff.override` on what the gate refuses; a pilot action no CLI can call.
+fn lift(m: &Merge) {
     let gate = m.cli(&["diff", "gate", "--pr", PR36, "--head", &m.head]);
     let rows = gate["rows"].as_array().expect("rows");
     let refused: Vec<&Json> = rows.iter().filter(|r| r["state"] == "refused").collect();
@@ -2114,17 +2127,64 @@ fn an_overridden_refusal_lets_the_run_merge_and_is_kept_with_its_outcome() {
     assert_eq!(refused[0]["dimension"], "analysis");
     let code = refused[0]["reasons"][0]["code"].as_str().unwrap();
     let seen = m.cli(&["diff", "reviews", "--pr", PR36]);
-    // the record of `diff.override`, a pilot action no CLI can call
-    let body = json!({"at": NOW, "codes": [code], "head": m.head, "reason": "read by hand",
+    let body = json!({"at": NOW, "codes": [code], "head": m.head, "reason": WHY,
         "report": seen["report"], "version": seen["review_version"]});
-    let id = format!("{PR36}/{NOW}");
-    m.put("diff", "override", &id, "body", &body.to_string());
+    m.put(
+        "diff",
+        "override",
+        &format!("{PR36}/{NOW}"),
+        "body",
+        &body.to_string(),
+    );
+}
+
+/// The outcome of the run under way, once it is over and names the override.
+fn kept(m: &Merge) -> String {
+    until("the override in the outcome", || {
+        m.c.field(&m.id, "executing").is_empty() && m.c.field(&m.id, "last_outcome").contains(WHY)
+    });
+    m.c.field(&m.id, "last_outcome")
+}
+
+#[test]
+fn an_overridden_refusal_lets_the_same_go_merge_and_is_kept_with_its_outcome() {
+    let m = unanalysable("merge-run-over");
     m.grant();
-    let (code_, d) = m.run();
-    assert_eq!(code_, 0, "{d}");
+    refused_run(&m, "merge_refused");
+    lift(&m);
+    let (code, d) = m.run();
+    assert_eq!(code, 0, "{d}");
+    let outcome = kept(&m);
+    assert!(outcome.contains("success"), "{outcome}");
     assert_eq!(m.merges(), format!("tok-alice||{PUT}{HEAD}\n"));
-    let outcome = m.c.field(&m.id, "last_outcome");
-    assert!(outcome.contains("read by hand"), "outcome: {outcome:?}");
+}
+
+#[test]
+fn the_override_is_in_the_outcome_of_a_gesture_that_never_ran_before() {
+    let m = unanalysable("merge-run-first");
+    lift(&m);
+    m.grant();
+    let (code, d) = m.run();
+    assert_eq!(code, 0, "{d}");
+    let outcome = kept(&m);
+    assert!(outcome.contains("success"), "{outcome}");
+}
+
+#[test]
+fn the_override_is_never_written_in_the_outcome_of_an_earlier_run() {
+    let m = unanalysable("merge-run-earlier");
+    m.grant();
+    refused_run(&m, "merge_refused");
+    let earlier = m.c.field(&m.id, "last_outcome");
+    lift(&m);
+    // the merge call hangs until the time limit: this run has no outcome yet
+    m.file("slow", "");
+    m.c.set_d_exec(10);
+    let (code, d) = m.run();
+    assert_eq!(code, 0, "{d}");
+    m.c.running(&m.id);
+    assert_eq!(m.c.field(&m.id, "last_outcome"), earlier);
+    kept(&m);
 }
 
 #[test]

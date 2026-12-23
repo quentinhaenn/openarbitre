@@ -8,7 +8,7 @@ use anvil_core::{
 };
 use anvil_diff::verdict::{Review, State, key};
 
-use super::interpret_tests::{Fx, at, commit, fixture, list, obj, opt, s, txt};
+use super::interpret_tests::{Fx, at, commit, fixture_in, list, obj, opt, s, txt};
 use crate::modules;
 use crate::serve::tests_go::pilot_page;
 use crate::store::{block_on, wait};
@@ -239,9 +239,21 @@ impl Fx {
     }
 }
 
+const ZONES: &str = ".ctdd/stories/x/zones.toml";
+
+/// Everything these scenes change is `Std`: stored importance stays the model's, residuals warn.
+const STD: (&str, &str) = (ZONES, "Std = [\"src/**\", \"Cargo.toml\"]\n");
+
+/// A zones file that covers none of the changed paths.
+const DOCS_ONLY: (&str, &str) = (ZONES, "Std = [\"docs/**\"]\n");
+
 /// The fixture of the review, on a fake GitHub, the modules on and the account bound.
 fn scene(tag: &str) -> Fx {
-    let fx = fixture(tag);
+    scene_with(tag, &[STD])
+}
+
+fn scene_with(tag: &str, base: &[(&str, &str)]) -> Fx {
+    let fx = fixture_in(tag, base);
     fx.forge.borrow_mut().as_mut().unwrap().body_hash = sha256_hex(BODY.as_bytes());
     let gh = fx.gh();
     std::fs::create_dir_all(&gh).unwrap();
@@ -252,7 +264,8 @@ case "$*" in
   "auth token --user "*) echo "tok-$4" ;;
   "api repos/o/r/pulls/"*) cat rest.json ;;
   "api graphql "*"number: 8)"*) cat other.json ;;
-  "api graphql "*) cat pr.json || exit 1 ;;
+  "api graphql "*) cat pr.json || exit 1
+    if [ -f next.json ]; then mv next.json pr.json; fi ;;
   "api -X PUT "*) printf '%s\n' "$*" >> merges
     printf '{{"merged":true,"sha":"%s"}}' dddddddddddddddddddddddddddddddddddddddd ;;
   *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
@@ -334,7 +347,7 @@ fn over_http_a_refused_decision_stops_the_merge_until_it_is_accepted() {
     };
     let out = send(&fx);
     assert_eq!(out["error"]["id"], "merge_refused", "{out}");
-    let rows = out["error"]["data"]["rows"].as_array().expect("rows");
+    let rows = out["data"]["rows"].as_array().expect("rows");
     let row = |d: &str| rows.iter().find(|r| r["dimension"] == d).expect("row");
     assert_eq!(row("rejections")["state"], "refused");
     assert_eq!(
@@ -348,7 +361,7 @@ fn over_http_a_refused_decision_stops_the_merge_until_it_is_accepted() {
             .as_str()
             .is_some_and(|t| !t.is_empty())
     );
-    assert_eq!(out["error"]["data"]["pr"], PR);
+    assert_eq!(out["data"]["pr"], PR);
     assert_eq!(fx.merges(), "");
     fx.judge("d-five", "accepted", None).unwrap();
     let out = send(&fx);
@@ -469,7 +482,7 @@ fn over_http_an_old_refusal_blocks_until_the_pilot_settles_it() {
     let send = |fx: &Fx| pilot_page(&store, "prs.merge", &to_json(&fx.merge_input()));
     let out = send(&fx);
     assert_eq!(out["error"]["id"], "merge_refused", "{out}");
-    let text = out["error"]["data"].to_string();
+    let text = out["data"].to_string();
     assert!(text.contains("objection_open"), "{text}");
     assert_eq!(fx.merges(), "");
     let input = [
@@ -623,6 +636,8 @@ fn an_override_lifts_what_it_names_and_nothing_that_came_later() {
         "override_not_allowed"
     );
     assert_eq!(bad(&["request_open"], ""), "review_reason_invalid");
+    // the reason ends up on a line of the commit message
+    assert_eq!(bad(&["request_open"], "a\nb"), "review_reason_invalid");
     let version = at(&fx.reviews(), "review_version").clone();
     fx.override_with(&["request_open"], "answered by phone")
         .unwrap();
@@ -722,5 +737,109 @@ fn with_review_switched_off_nothing_merges_and_the_remedy_is_named() {
     assert_eq!(e.id(), "diff_module_off", "{}", e.message());
     assert!(e.message().contains("diff"), "{}", e.message());
     assert_eq!(id_of(fx.grant(&id)), "diff_module_off");
+    assert_eq!(fx.merges(), "");
+}
+
+// ---- strict cases
+
+#[test]
+fn a_high_decision_nobody_accepted_refuses_with_or_without_a_zones_file() {
+    let cases: [(&str, &[(&str, &str)]); 2] = [
+        ("merge-high-none", &[]),
+        ("merge-high-uncovered", &[DOCS_ONLY]),
+    ];
+    for (tag, base) in cases {
+        let fx = scene_with(tag, base);
+        fx.told();
+        fx.judge("d-five", "accepted", None).unwrap();
+        // `d-thirty` is stored `high`: a path nothing declares is `Full`
+        let rows = refused(fx.merge());
+        assert_eq!(rows, ["review high_not_accepted"], "{tag}");
+        assert_eq!(fx.merges(), "", "{tag}");
+        fx.override_with(&["high_not_accepted"], "read by hand")
+            .unwrap();
+        fx.merge().unwrap();
+    }
+}
+
+#[test]
+fn an_unexplained_line_a_zones_file_does_not_cover_counts_as_full() {
+    let fx = scene_with("merge-residual-uncovered", &[DOCS_ONLY]);
+    fx.explained(&fx.h1, &[("d-five", &[5])]);
+    fx.judge("d-five", "accepted", None).unwrap();
+    assert_eq!(refused(fx.merge()), ["residuals unexplained_full_zone"]);
+    assert_eq!(fx.merges(), "");
+}
+
+#[test]
+fn an_unexplained_line_without_any_zones_file_only_warns() {
+    let fx = scene_with("merge-residual-none", &[]);
+    fx.explained(&fx.h1, &[("d-five", &[5])]);
+    fx.judge("d-five", "accepted", None).unwrap();
+    let seen = fx.gate();
+    let rows = list(&seen, "rows").iter();
+    let row = { rows }.find(|r| txt(r, "dimension") == "residuals");
+    let row = row.expect("the residuals row");
+    assert_eq!(txt(row, "state"), "warning");
+    assert_eq!(txt(&list(row, "reasons")[0], "code"), "unexplained");
+    fx.merge().unwrap();
+}
+
+#[test]
+fn what_changes_between_the_verdict_and_the_merge_call_is_not_merged() {
+    // RG-22: the merge reads the pull request again after the verdict
+    let fx = scene("merge-race");
+    fx.told();
+    let changes: [(&str, &dyn Fn(&mut Live)); 4] = [
+        ("head", &|l| l.head = fx.h2.clone()),
+        ("base branch", &|l| l.base_ref = "release".into()),
+        ("base commit", &|l| l.base = fx.h2.clone()),
+        ("description", &|l| l.body = "b2".into()),
+    ];
+    let mut merged = Vec::new();
+    for (what, change) in changes {
+        fx.serve_live(&fx.live());
+        let input = fx.merge_input();
+        let mut live = fx.live();
+        change(&mut live);
+        let next = fx.gh().join("next.json");
+        std::fs::write(&next, live.graphql(7)).unwrap();
+        let out = fx.pilot("prs.merge", input);
+        assert!(!next.exists(), "{what}: the pull request was not read");
+        if out.is_ok() || !fx.merges().is_empty() {
+            merged.push(what);
+        }
+        let _ = std::fs::remove_file(fx.gh().join("merges"));
+    }
+    assert_eq!(merged, [""; 0], "merged although these changed");
+}
+
+#[test]
+fn a_violated_invariant_refuses_the_merge() {
+    let rule = "format = 1\n\n[[invariant]]\nname = \"core-no-std\"\ndescription = \"d\"\nfrom = \"rust:demo_core\"\nnever_imports = [\"rust:std\"]\n";
+    let base = [
+        STD,
+        (".anvil/invariants.toml", rule),
+        (
+            "Cargo.toml",
+            "[package]\nname = \"demo_core\"\nversion = \"0.1.0\"\n",
+        ),
+        ("src/lib.rs", "#![no_std]\n"),
+    ];
+    let fx = scene_with("merge-invariant", &base);
+    let used = "#![no_std]\nextern crate std;\nuse std::fmt;\n";
+    let head = commit(&fx.repo, &[("src/lib.rs", used)]);
+    fx.move_to(&head);
+    fx.serve_live(&fx.live());
+    fx.refresh();
+    fx.report(&head);
+    for d in list(&fx.reviews(), "decisions") {
+        fx.judge(&txt(d, "id"), "accepted", None).unwrap();
+    }
+    let rows = refused(fx.merge());
+    assert!(
+        rows.contains(&"invariants invariant_violated".to_string()),
+        "{rows:?}"
+    );
     assert_eq!(fx.merges(), "");
 }
