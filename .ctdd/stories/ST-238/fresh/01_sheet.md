@@ -1,45 +1,40 @@
 # ST-238: Verify builds what is on the disk
 
-Light cycle, size S. The pilot said yes on 2026-12-22 (A-06) on one condition, the proof of a real false PASS: T-1 gives it. The contract row stays to sign (#639). The defect, the options and the measures: `docs/decisions/verify-stale-build.md`.
+Light cycle, size S. **Design replaced on 2026-12-23** after the study the pilot asked for (`02_study.md`): the forced dates are gone. The pilot said yes on 2026-12-22 (A-06) on one condition, the proof of a real false PASS: T-1 gives it. The contract row stays to sign (#639). The defect, the options and the measures: `docs/decisions/verify-stale-build.md`.
 
 ## Need
 
 Cargo compares dates, not contents. A source file replaced by an older one is not built again, its old test passes, and `law.verify` records PASS for code it never ran. T-1 reproduces it with the real action.
 
-Found while reading: when the build folder is **outside** the repository, `law.verify` already runs `cargo clean -p` on the tested crates. That removes the programs of any other run in the same folder. The new dates do not replace it: two checkouts give the same artefact name to the same crate, so the clean stays.
-
 ## Acceptance criteria
 
-- AC-1 A source replaced by an older file is built again, in any crate of the checkout.
-- AC-2 Every file git lists or does not ignore gets the current date, and nothing else: no other worktree, no submodule, no ignored file, nothing that resolves outside the checkout (a linked file or folder), nothing in the build folder. A link that stays inside reaches its target, ignored or not.
-- AC-3 A date that cannot be written: `law_unwritable`, which names the file. Nothing is built, nothing is recorded.
-- AC-4 A verify refused before the tests changes no date.
-- AC-5 removed: it dropped the clean, and another checkout's build in a shared folder then passed for ours.
+- AC-1 A source replaced by another content with an older date is built again: in a crate, in a dependency inside or outside the repository, in a vendored package.
+- AC-2 Nothing changed: nothing is built. An ordinary edit: cargo's incremental build.
+- AC-3 Freshness that cannot be shown builds again: no usable record, a build by someone else in the folder, a file added, removed or not named by the compiler.
+- AC-4 A file that changes while the tests run: `revision_moved`, nothing recorded.
+- AC-5 The checkout is never written; the build folder of the user is left alone.
 
 ## Design
 
-- `wiring/law.rs`, `verify`: just before the loop over the crates, renew the dates of `repo::list(root)` (tracked and untracked, already without submodules and deleted files). The standard library is enough: `File::open`, then `set_modified`.
-- Keep the `cargo clean -p` of the loop for a build folder outside the checkout. A build folder inside is skipped by the renewal.
-- `law_unwritable` exists already, for a `.spec` or a hits folder that cannot be written. It has no row in `docs/contract/`: this adds a case, not an id.
+`wiring/law_build.rs`: `Build::open` before the crates, `Build::close` after them. The rule is in `02_study.md`. `law_unwritable` when the folder cannot be prepared: an existing id, not a new one.
 
-## Red tests (`wiring/law_tests.rs`), all seen to fail on 2026-12-22
+## Red tests (`wiring/law_tests.rs`)
 
-T-2 removed with AC-5: it required the clean to be gone.
+Run on 2026-12-23 against the forced dates. "Red" failed there; the others guard a case the forced dates already covered.
 
-| # | Test | Fails today because |
-|---|---|---|
-| T-1 | `a_source_replaced_by_an_older_file_is_built_again` | the verdict recorded for the commit is PASS: the old program ran. Control in the same test: the same broken file with today's date reads FAIL |
-| T-3 | `a_date_that_cannot_be_renewed_refuses_before_any_build`, hits folder gone | the verify goes on |
-| T-4 | `only_the_files_of_the_checkout_get_a_new_date`: linked file and folder outside, ignored file, link inside | no date changes; a file behind a linked folder is renewed |
-| T-5 | `a_build_folder_git_does_not_ignore_is_not_renewed` | cargo's files get the date of the sources: the old program runs |
-| T-6 | `a_build_of_another_checkout_in_a_folder_outside_is_not_taken` (the other build dated ahead) | without the clean, the other checkout's program runs |
+| Test | |
+|---|---|
+| `a_dependency_outside_the_repository_is_built_again` | red: false PASS |
+| `a_vendored_dependency_is_built_again` | red: false PASS |
+| `a_source_written_while_the_tests_run_records_nothing` | red |
+| `an_unchanged_tree_is_not_built_again_and_keeps_its_dates` | red |
+| `a_busy_folder_is_left_and_the_config_moves_nothing` | written after the code: `serve_law` showed that a run must not wait for another |
+| `a_source_replaced_by_an_older_file_is_built_again` | red on `main` (2026-12-22) |
+| `a_build_of_another_checkout_in_a_folder_outside_is_not_taken` | guard |
+| `a_build_folder_git_does_not_ignore_is_left_out` | guard |
+| `a_build_by_hand_between_two_verifies_is_not_taken` | guard |
+| `a_second_file_for_the_same_module_stops_the_verify` | guard |
+| `a_file_a_build_script_reads_without_saying_so_is_seen` | guard |
+| `a_file_older_than_any_artefact_and_a_failed_build_do_not_hide_a_change` | written after the code, for a bug of the prototype |
 
-Wrong cases tried, all caught: every link followed (T-4), a failed date ignored (T-3), tracked files only (T-3, T-4), dates renewed before the checks (AC-4, in T-4), the clean removed (T-6), the build folder renewed (T-5), only the last part of a path checked (T-4).
-
-## Cost
-
-One rebuild of our crates at each verify: 43 s and 48 s in two tries on a loaded Mac, against about 0 s today when nothing changed. The next build in the checkout is longer once.
-
-## Limits left
-
-A link to an old file outside the checkout; a `path` dependency outside the repository; an ignored file that the code includes.
+WRONGCASES
