@@ -38,7 +38,8 @@ impl Surface for Cli {
     fn call(&self, env: &Env, action: &str, input: &serde_json::Value) -> Called {
         let mut args = args(action, input);
         args.push("--json".into());
-        let r = run_timed(&mut spawn(env, &args)).expect("no hang");
+        let r = run_timed(&mut spawn(env, &args));
+        let r = r.unwrap_or_else(|| panic!("no hang: {action}"));
         Called {
             code: u8::try_from(r.code).expect("exit code"),
             doc: doc(&r),

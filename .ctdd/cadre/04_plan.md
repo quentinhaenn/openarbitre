@@ -148,7 +148,7 @@ Milestone **Phone**.
 |---|---|---|---|---|
 | 1 | Wake at lift | A stopped session resumes when its limit lifts. | Full (launcher) | ≈ 2 |
 | 2 | Fallback model per role | Switch only to a model declared in advance for the role; otherwise wait. | Full | ≈ 2.5 |
-| 3 | Provider spike | What each provider exposes (state, resume, usage). | Spike | ≈ 1 |
+| 3 | Provider spike | What each provider exposes (state, resume, usage), and whether the Agent Client Protocol can carry them all (`backlog.md` BL-6), challenged by an independent reviewer. | Spike | ≈ 1, to size again with ACP |
 | 4 | Several providers and models in the launcher | One adapter per agent tool; the multi-provider AI adapter (ST-30) is a related, separate port. | Full | ≈ 4 |
 
 Milestone **Work goes on at a limit**.

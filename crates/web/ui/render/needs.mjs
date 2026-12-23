@@ -1,10 +1,7 @@
 // ST-232. Run after the UI build: Needs you on the labelled fixture. No engine, no network.
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cleanup, connect, findChrome, launchChrome, openPage, serveDist } from './check.mjs'
+import { cleanup, connect, findChrome, launchChrome, openPage, serveDist, shots } from './check.mjs'
 
 // An engine that answers from `cfg`; `__stub.bump(patch)` changes it and wakes the page's long poll.
 const engine = (cfg) => {
@@ -133,6 +130,29 @@ async function scrolls() {
   await p.close()
 }
 
+// ST-224 RG-224-9: the results card comes after the list, on screen and in the DOM.
+const resultsPlace = () => {
+  const rows = document.querySelector('[data-rows]')
+  const h = [...document.querySelectorAll('main h2')].find((e) => e.textContent.startsWith('Ready for you'))
+  if (!h) return 'no card'
+  h.scrollIntoView({ block: 'nearest' })
+  const [list, card] = [rows.parentElement.getBoundingClientRect(), h.getBoundingClientRect()]
+  return { dom: !!(rows.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING), below: card.top >= list.bottom, reached: card.top >= 0 && card.bottom <= innerHeight }
+}
+const BELOW = { dom: true, below: true, reached: true }
+
+// An empty list keeps its words, and the card stays within reach under them.
+async function emptyListWithResult() {
+  const actions = { actions: [...SOURCES, 'agents.result.list'].map((name) => ({ name })) }
+  const results = [{ project: 'p', key: 'k', what: 'w', state: 'ready', rev: 1 }]
+  const p = await served({ answers: { actions, 'agents.result.list': { results, unreadable: [] } } })
+  await p.setViewport(390, 500)
+  assert.ok(await p.waitFor(() => document.querySelector('[data-rows]')?.innerText.includes('No request waits for you') && document.querySelector('main').textContent.includes('Ready for you'), 4000), 'empty list and a ready result')
+  await new Promise((r) => setTimeout(r, 900))
+  assert.deepEqual(await p.evaluate(resultsPlace), BELOW)
+  await p.close()
+}
+
 // R-8: an entry moves from one group to the other while its note is typed.
 async function moves() {
   const session = (shown) => ({ sessions: [{ id: 's-1', chantier: 'st-1', role: 'coder', shown }] })
@@ -158,7 +178,7 @@ async function moves() {
   await p.close()
 }
 
-const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'anvil-needs-'))
+const out = process.argv[2] ?? shots('needs')
 const server = await serveDist(fileURLToPath(new URL('../../dist', import.meta.url)))
 const chrome = await launchChrome(findChrome())
 const cdp = await connect(chrome.wsUrl)
@@ -190,9 +210,11 @@ try {
     assert.equal(got.over, 0, 'no horizontal overflow')
     await new Promise((r) => setTimeout(r, 900)) // the entrance fade is over
     p.save(`needs-${w}.png`, await p.screenshot())
+    assert.deepEqual(await p.evaluate(resultsPlace), BELOW, `${w}: the results card is below the list`)
     await p.close()
   }
   await states()
+  await emptyListWithResult()
   await hiddenRequests()
   await scrolls()
   await documents()

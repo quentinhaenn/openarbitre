@@ -22,9 +22,12 @@ import { asksDecision, askHref, looseAsks, needsRows, sessionWait, type WorkRow 
 import { deadlines, diagnose, GROUPS, ORDER, plain, projectWords, rankCard, ranked, rankRow, rankSession, type Diagnosis, type Group, type Rank } from '../urgency.ts'
 import { useKeptScroll } from '../kept.ts'
 import { UnsettledList } from './Unsettled.tsx'
+import { workFixture } from '../workFixture.ts'
 import { useSteady, useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
 import { NeedEntry } from './Need.tsx'
+import { Results, useResults } from './Results.tsx'
+import { quiet } from '../results.ts'
 import { NOT_READ } from './Sessions.tsx'
 import { useStories } from './Story.tsx'
 import { VerbBar } from './VerbBar.tsx'
@@ -66,7 +69,7 @@ function DiagnosisEntry({ d, projectOf }: { d: Diagnosis; projectOf: (w: WorkRow
     <ul className="mt-1 space-y-1 text-sm">
       {d.items.slice(from, to).map((i, n) => (
         <li key={i.row.key} className="break-words">
-          <a className="inline-flex min-h-11 items-center underline md:min-h-0" href={`#/roadmap?g=${encodeURIComponent(i.id)}`}>{i.title ? `${i.id} · ${i.title}` : i.id}</a>
+          <a className="inline-flex min-h-11 items-center underline md:min-h-0" href={href({ page: 'roadmap', project: i.row.view?.project || undefined, g: i.id })}>{i.title ? `${i.id} · ${i.title}` : i.id}</a>
           {i.detail && <span>: {i.detail}</span>}
           {!shared && <span className="text-soft"> ({projects[from + n]})</span>}
         </li>
@@ -157,7 +160,9 @@ export function Cockpit() {
   const named = (state: string) => sources.filter((x) => x[1] === state).map((x) => x[0]).join(', ')
   const [reading, failed] = [named('reading'), named('failed')]
   const complete = !reading && !failed
-  const scroller = useKeptScroll('needs', !reading)
+  const results = useResults()
+  const resultsKnown = !results.real || !!results.rows || !!results.note // their card adds to the page height
+  const scroller = useKeptScroll('needs', !reading && resultsKnown)
   const partial = !complete || (!!work.rows && !work.viewRead) // some work may be missing from the counts
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real
@@ -178,7 +183,7 @@ export function Cockpit() {
   /** The work item of the session that deposited a request. */
   const itemOf = (id: string) => work.sessions.find((x) => x.id === requests.find((c) => c.id === id)?.session)?.chantier
   const askRow = (n: NeedItem, rank: Rank) => {
-    const to = n.kind === 'gesture' ? href({ page: 'cockpit', g: n.ref }) : href({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', g: n.kind === 'plan_review' ? n.ref : undefined })
+    const to = n.kind === 'gesture' ? href({ page: 'cockpit', g: n.ref }) : href({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', project: n.kind === 'plan_review' ? n.project : undefined, g: n.kind === 'plan_review' ? n.ref : undefined })
     const item = n.kind === 'gesture' ? itemOf(n.ref) : n.kind === 'plan_review' ? n.title : undefined
     return (
       <NeedEntry need={askNeed(n)} critical={n.critical} production={rank.production} reasons={rank.reasons} project={projectWords(n.project ?? NO_PROJECT)} item={item ? { text: item } : undefined}
@@ -246,26 +251,30 @@ export function Cockpit() {
     ...group('you'),
     ...(records > 0 ? [<GroupHead key="h:tidy" partial={partial} id="tidy" count={records} />, ...diagnoses.map((d) => <div key={`d:${d.key}`}><DiagnosisEntry d={d} projectOf={projectOfRow} /></div>)] : []),
   ]
+  const none = quiet(results) ? 'Nothing waits for you' : 'No request waits for you'
   const nothing = complete && work.rows && work.viewRead && entries.length === 0
   return (
     <div ref={scroller} className="space-y-6">
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Card className="overflow-hidden self-start">
-          <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${total}`} sub={ORDER} />
-          <div data-rows className="divide-y divide-line border-t border-line">
-            {reading && <p role="status" className="px-4 py-2 text-sm">Reading… {reading}.</p>}
-            {work.rows && work.settled && !work.viewRead && <p className="px-4 py-2 text-sm">{NOT_READ}</p>}
-            {failed && <p role="status" className="px-4 py-2 text-sm">Not read: {failed}. Work that waits for you may be missing here.</p>}
-            {!s.loaded && <Loading />}
-            {work.fixture && <p className="px-4 py-2 text-sm text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
-            {work.stale && <p role="status" className="px-4 py-2 text-sm text-attention">{work.stale}</p>}
-            {s.loaded && !work.fixture && !left?.ok && <p role="status" className="px-4 py-2 text-sm text-attention">{canLeft && !left ? 'Deadlines are being read: the order does not use them yet.' : 'Deadlines could not be read: the order does not use them.'}</p>}
-            {nothing && records === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
-            {nothing && records > 0 && <p className="px-4 py-3 font-medium">Nothing waits for you</p>}
-            {listed}
-          </div>
-        </Card>
+        <div className="min-w-0 space-y-4 self-start">
+          <Card className="overflow-hidden">
+            <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${total}`} sub={ORDER} />
+            <div data-rows className="divide-y divide-line border-t border-line">
+              {reading && <p role="status" className="px-4 py-2 text-sm">Reading… {reading}.</p>}
+              {work.rows && work.settled && !work.viewRead && <p className="px-4 py-2 text-sm">{NOT_READ}</p>}
+              {failed && <p role="status" className="px-4 py-2 text-sm">Not read: {failed}. Work that waits for you may be missing here.</p>}
+              {!s.loaded && <Loading />}
+              {work.fixture && <p className="px-4 py-2 text-sm text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
+              {work.stale && <p role="status" className="px-4 py-2 text-sm text-attention">{work.stale}</p>}
+              {s.loaded && !work.fixture && !left?.ok && <p role="status" className="px-4 py-2 text-sm text-attention">{canLeft && !left ? 'Deadlines are being read: the order does not use them yet.' : 'Deadlines could not be read: the order does not use them.'}</p>}
+              {nothing && records === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title={none} sub="Agents ask here when they need you." />}
+              {nothing && records > 0 && <p className="px-4 py-3 font-medium">{none}</p>}
+              {listed}
+            </div>
+          </Card>
+          <Results served={results} fixture={work.fixture ? workFixture(now).results : undefined} />
+        </div>
         <div className="space-y-4">
           <Card className="px-4 py-3.5">
             <CardLabel>Pull requests</CardLabel>

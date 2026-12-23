@@ -10,6 +10,8 @@ use anvil_core::{
     ActionError, Ai, AiError, Author, Change, Context, LocalBoxFuture, Module, ModuleStore,
     Position, Principal, SimClock, Store, Value, decode, encode,
 };
+use anvil_diff::account::PrContext;
+use anvil_diff::comparison::{self, Analyzer, Outcome};
 use anvil_diff::model::{Comparison, Status};
 use anvil_diff::stored::Stored;
 use anvil_sqlite::SqliteStore;
@@ -23,7 +25,7 @@ use fake_claude::{Fake as Claude, MODEL_ID, Mode};
 
 const DAY: u64 = 86_400_000;
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(super) fn git(dir: &Path, args: &[&str]) -> String {
     let o = Command::new("git")
         .current_dir(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -35,7 +37,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
-fn commit(dir: &Path, files: &[(&str, &str)]) -> String {
+pub(super) fn commit(dir: &Path, files: &[(&str, &str)]) -> String {
     for (p, text) in files {
         let p = dir.join(p);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -47,7 +49,7 @@ fn commit(dir: &Path, files: &[(&str, &str)]) -> String {
 }
 
 /// 40 lines, two of them replaced.
-fn text(five: &str, thirty: &str) -> String {
+pub(super) fn text(five: &str, thirty: &str) -> String {
     (1..=40)
         .map(|i| match i {
             5 => format!("{five}\n"),
@@ -57,66 +59,72 @@ fn text(five: &str, thirty: &str) -> String {
         .collect()
 }
 
-fn s(x: &str) -> Value {
+pub(super) fn s(x: &str) -> Value {
     Value::Str(x.into())
 }
 
-fn obj(kv: &[(&str, Value)]) -> Value {
+pub(super) fn obj(kv: &[(&str, Value)]) -> Value {
     Value::Object(kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
 }
 
 /// `v.a.b`; panics when absent.
-fn at<'a>(v: &'a Value, path: &str) -> &'a Value {
+pub(super) fn at<'a>(v: &'a Value, path: &str) -> &'a Value {
     opt(v, path).unwrap_or_else(|| panic!("no {path}"))
 }
 
-fn opt<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
+pub(super) fn opt<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.').try_fold(v, |v, k| match v {
         Value::Object(m) => m.get(k),
         _ => None,
     })
 }
 
-fn txt(v: &Value, path: &str) -> String {
+pub(super) fn txt(v: &Value, path: &str) -> String {
     match at(v, path) {
         Value::Str(x) => x.clone(),
         other => panic!("{path}: {other:?}"),
     }
 }
 
-fn list<'a>(v: &'a Value, path: &str) -> &'a [Value] {
+pub(super) fn list<'a>(v: &'a Value, path: &str) -> &'a [Value] {
     match at(v, path) {
         Value::List(l) => l,
         other => panic!("{path}: {other:?}"),
     }
 }
 
-fn decisions(v: &Value) -> Vec<String> {
+pub(super) fn decisions(v: &Value) -> Vec<String> {
     let l = list(v, "report.decisions");
     l.iter().map(|d| txt(d, "id")).collect()
 }
 
 /// What the forge last said of the pull request (the wiring reads it from the snapshot).
 #[derive(Clone)]
-struct Forge {
-    head: String,
-    base: String,
-    base_ref: String,
+pub(super) struct Forge {
+    pub(super) head: String,
+    pub(super) base: String,
+    pub(super) base_ref: String,
+    pub(super) body_hash: String,
 }
 
-struct Fx {
-    dir: PathBuf,
-    repo: PathBuf,
-    store: SqliteStore,
-    clock: SimClock,
-    base: String,
-    h1: String,
-    h2: String,
-    forge: RefCell<Option<Forge>>,
+pub(super) struct Fx {
+    pub(super) dir: PathBuf,
+    pub(super) repo: PathBuf,
+    pub(super) store: SqliteStore,
+    pub(super) clock: SimClock,
+    pub(super) base: String,
+    pub(super) h1: String,
+    pub(super) h2: String,
+    pub(super) forge: RefCell<Option<Forge>>,
 }
 
 /// `H1` changes lines 5 and 30 of `src/a.txt`; `H2` changes line 30 again.
-fn fixture(tag: &str) -> Fx {
+pub(super) fn fixture(tag: &str) -> Fx {
+    fixture_in(tag, &[])
+}
+
+/// `fixture` with `more` files in the base commit, so both sides hold them.
+pub(super) fn fixture_in(tag: &str, more: &[(&str, &str)]) -> Fx {
     let dir = std::env::temp_dir().join(format!("anvil-t13-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let repo = dir.join("clone");
@@ -127,7 +135,8 @@ fn fixture(tag: &str) -> Fx {
         &repo,
         &["remote", "add", "origin", "https://github.com/o/r"],
     );
-    let base = commit(&repo, &[("src/a.txt", &text("line 5", "line 30"))]);
+    let a = text("line 5", "line 30");
+    let base = commit(&repo, &[&[("src/a.txt", a.as_str())][..], more].concat());
     git(&repo, &["switch", "-q", "-c", "feat"]);
     let h1 = commit(&repo, &[("src/a.txt", &text("five", "thirty"))]);
     let h2 = commit(&repo, &[("src/a.txt", &text("five", "THIRTY"))]);
@@ -137,6 +146,7 @@ fn fixture(tag: &str) -> Fx {
             head: h1.clone(),
             base: base.clone(),
             base_ref: "main".into(),
+            body_hash: "b1".into(),
         })),
         clock: SimClock::new(1_000_000),
         dir,
@@ -152,23 +162,28 @@ fn fixture(tag: &str) -> Fx {
 }
 
 impl Fx {
-    fn view(&self) -> ModuleStore<'_, SqliteStore> {
+    pub(super) fn view(&self) -> ModuleStore<'_, SqliteStore> {
         ModuleStore::new(&self.store, "diff", Author::UiUser, &self.clock)
     }
 
-    fn write(&self, category: &str, id: &str, field: &str, text: &str) {
+    pub(super) fn write(&self, category: &str, id: &str, field: &str, text: &str) {
         let change = Change::field(field, text.as_bytes());
         block_on(self.view().apply(&[(category.into(), id.into(), change)]))
             .unwrap()
             .unwrap();
     }
 
-    fn move_to(&self, head: &str) {
+    pub(super) fn move_to(&self, head: &str) {
         self.forge.borrow_mut().as_mut().unwrap().head = head.into();
     }
 
     /// The action as the dispatch calls it: `data_dir` and `forge` are added by the wiring.
-    fn call(&self, name: &str, input: Value, ai: Option<&dyn Ai>) -> Result<Value, ActionError> {
+    pub(super) fn call(
+        &self,
+        name: &str,
+        input: Value,
+        ai: Option<&dyn Ai>,
+    ) -> Result<Value, ActionError> {
         let Value::Object(mut m) = input else {
             panic!()
         };
@@ -178,6 +193,7 @@ impl Fx {
                 ("head", s(&f.head)),
                 ("base_ref", s(&f.base_ref)),
                 ("base_oid", s(&f.base)),
+                ("body_hash", s(&f.body_hash)),
             ];
             m.insert("forge".into(), obj(&facts));
         }
@@ -192,12 +208,12 @@ impl Fx {
         block_on(Diff.execute(name, Value::Object(m), &ctx)).unwrap()
     }
 
-    fn report_of(&self, pr: &str, head: &str) -> Value {
+    pub(super) fn report_of(&self, pr: &str, head: &str) -> Value {
         let input = obj(&[("pr", s(pr)), ("head", s(head))]);
         self.call("diff.report", input, None).unwrap()
     }
 
-    fn report(&self, head: &str) -> Value {
+    pub(super) fn report(&self, head: &str) -> Value {
         self.report_of("o/r#7", head)
     }
 
@@ -211,33 +227,33 @@ impl Fx {
     }
 
     /// `(id, body or fields as text)` of the present records of a category.
-    fn records(&self, category: &str) -> Vec<(String, anvil_core::RecordState)> {
+    pub(super) fn records(&self, category: &str) -> Vec<(String, anvil_core::RecordState)> {
         let all = wait(self.view().records(category)).unwrap();
         all.into_iter()
             .filter(|(_, st)| matches!(st.status, anvil_core::Status::Present))
             .collect()
     }
 
-    fn current(&self) -> Option<String> {
+    pub(super) fn current(&self) -> Option<String> {
         let all = self.records("current");
         assert!(all.len() <= 1, "{all:?}");
         all.first().and_then(|(_, st)| st.text("report"))
     }
 
-    fn writes(&self) -> usize {
+    pub(super) fn writes(&self) -> usize {
         wait(self.store.writes_since(Position::START))
             .unwrap()
             .len()
     }
 
-    fn runs(&self) -> Vec<Value> {
+    pub(super) fn runs(&self) -> Vec<Value> {
         let all = self.records("interpretation-run");
         all.iter()
             .map(|(_, st)| decode(&st.text("body").unwrap()).unwrap())
             .collect()
     }
 
-    fn requests(&self) -> Vec<PathBuf> {
+    pub(super) fn requests(&self) -> Vec<PathBuf> {
         let Ok(dir) = std::fs::read_dir(self.dir.join("interpretation")) else {
             return vec![];
         };
@@ -646,6 +662,7 @@ fn a_slow_report_of_another_head_does_not_replace_a_newer_one() {
                     head: third.clone(),
                     base: base.clone(),
                     base_ref: "main".into(),
+                    body_hash: "b1".into(),
                 })),
                 h1: String::new(),
                 h2: String::new(),
@@ -704,6 +721,7 @@ fn a_report_waits_for_the_lock_of_another_process() {
                     head: h1.clone(),
                     base: base.clone(),
                     base_ref: "main".into(),
+                    body_hash: "b1".into(),
                 })),
                 h2: String::new(),
                 dir,
@@ -1207,4 +1225,148 @@ fn requests_older_than_thirty_days_go_at_the_next_run() {
     let _ = fx.interpret(&txt(&out, "id"), true, &fake(&[30]));
     assert!(!old.exists());
     assert_eq!(fx.requests().len(), 2);
+}
+
+// ---- another extractor version (ST-225, ST-206 amendment of 2026-12-22)
+
+/// A shipped analyzer as another extractor version ships it.
+struct Older(Box<dyn Analyzer>);
+
+impl Analyzer for Older {
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+    fn version(&self) -> &'static str {
+        match self.0.version() {
+            "1" => "1",
+            _ => "1+extractor-3",
+        }
+    }
+    fn run(&self, ctx: &comparison::Context) -> Result<comparison::Output, String> {
+        self.0.run(ctx)
+    }
+}
+
+/// The report of `head` composed and made current by an older extractor, which named every symbol `old_name`.
+fn by_an_older_extractor(fx: &Fx, head: &str) -> (String, Comparison) {
+    let older: Vec<Older> = anvil_diff::analyzers::all()
+        .into_iter()
+        .map(Older)
+        .collect();
+    let refs: Vec<&dyn Analyzer> = older.iter().map(|a| a as &dyn Analyzer).collect();
+    let index = |t: &str| {
+        let mut found = anvil_codegraph::extract_rust(t);
+        for x in &mut found.symbols {
+            x.symbol_id = "old_name".into();
+        }
+        found
+    };
+    let Outcome::Built(c) =
+        comparison::build_with(&fx.repo, &fx.base, head, &refs, &index).unwrap()
+    else {
+        panic!("unavailable");
+    };
+    let pr = PrContext {
+        repo: "o/r".into(),
+        pr: 7,
+        requested_ref: "main".into(),
+    };
+    block_on(super::diff_read::store_comparison(&fx.view(), &c))
+        .unwrap()
+        .unwrap();
+    let a = super::diff_read::Analysis::new(fx.repo.clone(), c.clone(), pr);
+    let seen = block_on(super::diff_current::current(&fx.view(), "o/r#7"))
+        .unwrap()
+        .unwrap();
+    block_on(super::diff_current::built(
+        &fx.view(),
+        &fx.dir,
+        &a,
+        seen.as_ref(),
+        (None, 0),
+    ))
+    .unwrap()
+    .unwrap();
+    (fx.current().unwrap(), c)
+}
+
+/// `H3` on the branch: a function and a configuration file, so that a symbol and a structural decision exist.
+fn with_code(fx: &Fx) -> String {
+    let files = [
+        ("src/lib.rs", "pub fn new_name() -> u8 {\n    1\n}\n"),
+        (".config/nextest.toml", "[profile.default]\nretries = 1\n"),
+    ];
+    let h3 = commit(&fx.repo, &files);
+    fx.move_to(&h3);
+    h3
+}
+
+fn symbols(c: &Value) -> BTreeSet<String> {
+    let new = |b: &Value| opt(b, "symbols.new").map(|_| txt(b, "symbols.new"));
+    list(c, "blocks").iter().filter_map(new).collect()
+}
+
+#[test]
+fn st225_another_extractor_version_is_a_new_analysis_and_the_old_one_stays_readable() {
+    let fx = fixture("extractor");
+    let h3 = with_code(&fx);
+    let (old, was) = by_an_older_extractor(&fx, &h3);
+    let new = fx.report(&h3);
+    assert_ne!(
+        txt(&new, "id"),
+        old,
+        "head and base are the same, the extractor is not"
+    );
+    assert_eq!(fx.current(), Some(txt(&new, "id")));
+    assert_eq!(
+        symbols(&was.to_value()),
+        BTreeSet::from(["src/lib.rs::old_name".into()])
+    );
+    assert_eq!(
+        symbols(at(&new, "comparison")),
+        BTreeSet::from(["src/lib.rs::new_name".into()]),
+        "the symbols of the blocks are built again"
+    );
+    // the old analysis is evidence: found by its key and by the report that cites it
+    let kept = block_on(super::diff_current::read(&fx.view(), "o/r#7", &old))
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.report.comparison, was.key);
+    let found = block_on(super::diff_current::comparison_of(&fx.view(), &old, &kept))
+        .unwrap()
+        .unwrap();
+    assert_eq!(found, was);
+    // and the same version is served again without a new analysis
+    let writes = fx.writes();
+    assert_eq!(txt(&fx.report(&h3), "id"), txt(&new, "id"));
+    assert_eq!(fx.writes(), writes);
+}
+
+#[test]
+fn st225_a_new_analysis_keeps_what_was_decided() {
+    let fx = fixture("extractor-carry");
+    let id = txt(&fx.report(&fx.h1), "id");
+    fx.interpret(&id, false, &fake(&[5])).unwrap();
+    let (old, _) = by_an_older_extractor(&fx, &fx.h1);
+    let new = fx.report(&fx.h1);
+    assert_ne!(txt(&new, "id"), old);
+    assert!(decisions(&new).contains(&"d-line-5".into()));
+}
+
+#[test]
+fn st225_a_stale_analysis_is_refused_before_any_paid_call() {
+    let fx = fixture("extractor-paid");
+    let (old, _) = by_an_older_extractor(&fx, &fx.h1);
+    let ai = fake(&[5]);
+    for again in [false, true] {
+        let e = fx.interpret(&old, again, &ai).unwrap_err();
+        assert_eq!(e.id(), "report_not_current");
+    }
+    assert_eq!(
+        (ai.calls.get(), fx.runs().len(), fx.requests().len()),
+        (0, 0, 0)
+    );
+    let id = txt(&fx.report(&fx.h1), "id");
+    fx.interpret(&id, false, &ai).unwrap();
+    assert_eq!(ai.calls.get(), 1);
 }

@@ -271,16 +271,17 @@ fn the_orchestrator_deposits_no_merge_gesture_but_other_scopes_rows_65_66() {
     let (a, token) = f.orchestrator("acme");
     let (story, story_token) = f.launch("alpha");
     let deposit = |scope: &str, title: &str, who: (&str, &str)| {
-        let flags = [
+        let mut flags = vec![
             "--title",
             title,
-            "--command",
-            "gh pr merge 36",
             "--object",
             "code_review:acme/app#36",
             "--scope",
             scope,
         ];
+        if scope != "merge" {
+            flags.extend(["--command", "make deploy"]);
+        }
         let args = f.c.deposit_args("authorize", &flags);
         f.as_session(&args, who.0, who.1)
     };

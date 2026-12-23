@@ -1,0 +1,34 @@
+{
+  "story": "ST-224",
+  "title": "A result I asked for tells me it is ready",
+  "kind": "std",
+  "cycle": "full",
+  "current": "to_validate",
+  "phases": {
+    "story": "done",
+    "specs": "done",
+    "plan": "done",
+    "da": "done",
+    "skeleton": "done",
+    "code": "done",
+    "review": "done"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "rules, cargo tests pass"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "actions and store, targeted tests pass, main merged in"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "card, bell, fixture; interface tests pass with main merged in"
+    },
+    "T-4": {
+      "status": "blocked",
+      "note": "no AGENTS.md line: agents write nothing before ST-241"
+    }
+  }
+}

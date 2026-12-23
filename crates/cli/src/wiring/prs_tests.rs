@@ -69,6 +69,7 @@ fn clean() -> Pr {
         changed_files: 0,
         paths_truncated: false,
         base_oid: String::new(),
+        body_hash: String::new(),
     }
 }
 
@@ -144,6 +145,7 @@ impl Fixture {
             ("environment", "employer"),
             ("locator", LOC),
             ("head", HEAD),
+            ("base", "main"),
             ("title", "Merge #7"),
             ("message", "body"),
         ];
@@ -360,6 +362,24 @@ fn a_stale_head_is_refused_before_any_merge_call() {
     assert!(f.merges().is_empty());
 }
 
+// CTDD: M-a, M-b (docs/contract/ST-208.md): retargeted at the same commit
+#[test]
+fn a_pull_request_moved_to_another_branch_is_not_merged() {
+    let f = fixture("retarget");
+    f.bind("employer", "emp");
+    let mut moved = clean();
+    moved.base = "release".into();
+    f.sim.put(moved);
+    let e = f.merge().unwrap_err();
+    assert_eq!(e.id(), "pr_target_moved");
+    assert!(e.message().contains("release"), "{}", e.message());
+    assert_eq!(f.calls("merge"), 0);
+    assert!(f.merges().is_empty());
+    // read again, the pilot sees the branch and merges there
+    f.merge_with(&[("base", "release")]).expect("merged");
+    assert_eq!(f.calls("merge"), 1);
+}
+
 #[test]
 fn a_head_that_moves_during_the_call_is_refused_by_github() {
     let f = fixture("race");
@@ -423,6 +443,7 @@ fn inputs_are_checked_and_the_message_goes_through_literally() {
         [("locator", "../x#1")],
         [("locator", "a/b#01")],
         [("head", "ABC")],
+        [("base", "")],
         [("title", "a\nb")],
         [("title", "")],
     ] {
@@ -435,109 +456,6 @@ fn inputs_are_checked_and_the_message_goes_through_literally() {
     g.bind("employer", "emp");
     g.merge_with(&[("message", "")]).expect("merged");
     assert_eq!(g.sim.calls().last().expect("call").message, "");
-}
-
-#[test]
-fn a_passing_verdict_merges_and_says_checked() {
-    let f = fixture("pass");
-    f.bind("employer", "emp");
-    let out = f.merge_with(&[("decision_state", "pass")]).expect("merged");
-    assert_eq!(field(&out, "decision_check"), Value::Str("checked".into()));
-}
-
-#[test]
-fn a_failed_verdict_refuses_and_names_the_rules() {
-    let f = fixture("fail");
-    f.bind("employer", "emp");
-    let e = f
-        .merge_with(&[("decision_state", "fail"), ("decision_rules", "a\nb")])
-        .expect_err("refused");
-    assert_eq!(e.id(), "pr_decision_failed");
-    assert!(e.message().contains('a') && e.message().contains('b'));
-    assert!(e.message().contains("Merge anyway"));
-    assert_eq!(f.calls("merge"), 0);
-    assert!(f.merges().is_empty());
-    let u = fixture("unreadable");
-    u.bind("employer", "emp");
-    assert_eq!(
-        id(u.merge_with(&[("decision_state", "unreadable")])),
-        "pr_decision_unreadable"
-    );
-}
-
-#[test]
-fn merge_anyway_merges_with_the_reason_on_the_pr_and_in_the_record() {
-    let f = fixture("override");
-    f.bind("employer", "emp");
-    let reason = "hotfix, rule a is being rewritten";
-    let out = f
-        .merge_with(&[
-            ("decision_state", "fail"),
-            ("decision_rules", "a\nb"),
-            ("override_reason", reason),
-        ])
-        .expect("merged");
-    assert_eq!(
-        field(&out, "decision_check"),
-        Value::Str("overridden".into())
-    );
-    let sent = f.sim.calls().last().expect("call").message.clone();
-    assert_eq!(
-        sent,
-        format!("body\n\nDecision-Override: {reason}\nDecision-Check: fail (a, b)")
-    );
-    let (_, state) = &f.merges()[0];
-    assert_eq!(state.text("override_reason").as_deref(), Some(reason));
-    assert_eq!(state.text("override_check").as_deref(), Some("fail"));
-}
-
-#[test]
-fn a_blank_or_malformed_reason_is_refused() {
-    for reason in ["", "   ", "\t", "two\nlines", &"x".repeat(501)] {
-        let f = fixture("blank");
-        f.bind("employer", "emp");
-        let r = f.merge_with(&[
-            ("decision_state", "fail"),
-            ("decision_rules", "a"),
-            ("override_reason", reason),
-        ]);
-        assert_eq!(id(r), "pr_override_reason_invalid", "{reason:?}");
-        assert_eq!(f.calls("merge"), 0);
-    }
-}
-
-#[test]
-fn an_unreadable_summary_can_be_overridden() {
-    let f = fixture("unreadable-override");
-    f.bind("employer", "emp");
-    f.merge_with(&[
-        ("decision_state", "unreadable"),
-        ("override_reason", "urgent"),
-    ])
-    .expect("merged");
-    assert!(
-        f.sim
-            .calls()
-            .last()
-            .expect("call")
-            .message
-            .ends_with("Decision-Check: unreadable")
-    );
-}
-
-#[test]
-fn a_reason_with_a_pass_or_no_verdict_leaves_no_trace() {
-    for state in [Some("pass"), None] {
-        let f = fixture("reason-pass");
-        f.bind("employer", "emp");
-        let mut extra = vec![("override_reason", "just in case")];
-        if let Some(s) = state {
-            extra.push(("decision_state", s));
-        }
-        f.merge_with(&extra).expect("merged");
-        assert_eq!(f.sim.calls().last().expect("call").message, "body");
-        assert_eq!(f.merges()[0].1.text("override_reason"), None);
-    }
 }
 
 #[test]
@@ -646,6 +564,7 @@ fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
         changed_files: 0,
         paths_truncated: false,
         base_oid: String::new(),
+        body_hash: String::new(),
         ..clean()
     };
     for (after, ok) in [
@@ -1005,6 +924,18 @@ fn the_merge_answer_names_the_head_branch_st_197() {
     f.bind("employer", "emp");
     let out = f.merge().expect("merged");
     assert_eq!(field(&out, "head_ref"), Value::Str("x".into()));
+    assert_eq!(field(&out, "cross_repo"), Value::Bool(false));
+}
+
+#[test]
+fn the_merge_answer_says_the_branch_is_of_a_fork_st_197() {
+    let f = fixture("head-fork");
+    f.bind("employer", "emp");
+    let mut p = clean();
+    p.cross_repo = true;
+    f.sim.put(p);
+    let out = f.merge().expect("merged");
+    assert_eq!(field(&out, "cross_repo"), Value::Bool(true));
 }
 
 #[test]

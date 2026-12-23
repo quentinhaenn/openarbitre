@@ -65,29 +65,61 @@ pub fn take(path: &Path) -> Result<Taken, TakeError> {
     }
 }
 
-/// What to run: the authorized command, byte for byte (INV-ST37-2).
+/// What a run starts.
+#[derive(Debug, Clone, Copy)]
+pub enum Run<'a> {
+    /// The authorized command, byte for byte (INV-ST37-2), given to `sh -c`.
+    Shell(&'a str),
+    /// A program Anvil chose, with its own arguments and no shell (ST-208 N-a). `env` replaces
+    /// or, with `None`, removes a variable.
+    Fixed {
+        program: &'a str,
+        args: &'a [String],
+        env: &'a [(&'a str, Option<&'a str>)],
+    },
+}
+
 pub struct Launch<'a> {
-    pub command: &'a str,
+    pub run: Run<'a>,
     pub cwd: &'a Path,
     /// For the header line of the run.
     pub started: i64,
 }
 
 impl Taken {
-    /// Starts `sh -c <command>` in a new process group with stdin closed and output in the
+    /// Starts `l.run` in a new process group with stdin closed and output in the
     /// lease file; the environment is this process's minus `ANVIL_*`. The lock then lives
     /// in the command only: this process holds nothing, so the lease is the group's.
     pub fn launch(self, l: &Launch) -> std::io::Result<Running> {
         writeln!(&self.file, "--- run {} ---", l.started)?;
-        let mut cmd = Command::new("sh");
-        cmd.arg("-c").arg(l.command).current_dir(l.cwd);
+        let mut cmd = match l.run {
+            Run::Shell(command) => {
+                let mut cmd = Command::new("sh");
+                cmd.arg("-c").arg(command);
+                cmd
+            }
+            Run::Fixed { program, args, .. } => {
+                let mut cmd = Command::new(program);
+                cmd.args(args);
+                cmd
+            }
+        };
+        cmd.current_dir(l.cwd);
         for (k, _) in std::env::vars_os() {
             if k.to_string_lossy().starts_with("ANVIL_") {
                 cmd.env_remove(k);
             }
         }
-        cmd.envs(PROMPT_OFF)
-            .stdin(Stdio::null())
+        cmd.envs(PROMPT_OFF);
+        if let Run::Fixed { env, .. } = l.run {
+            for (k, v) in env {
+                match v {
+                    Some(v) => cmd.env(k, v),
+                    None => cmd.env_remove(k),
+                };
+            }
+        }
+        cmd.stdin(Stdio::null())
             .stdout(self.file.try_clone()?)
             .stderr(self.file.try_clone()?)
             .process_group(0);

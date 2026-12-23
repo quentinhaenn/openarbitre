@@ -1,15 +1,16 @@
 // Inputs the page builds, through its real builders: the source of `ui-inputs.json` (ST-166). Owner-written; a coder never edits it.
+import { changesInput, fileInput } from './approval.ts'
 import { excerptInput, reportInput } from './live.ts'
 import { declareInput } from './agentSettings.ts'
 import { SYNC_INPUT } from './calendarSync.ts'
 import { pilotCall, toCard, type Action } from './card.ts'
 import { stepCapacity } from './model.ts'
 import { addInput, projectEdit } from './projects.ts'
-import { decideInput, progressInput, storyInput } from './progress.ts'
+import { progressInput, storyInput } from './progress.ts'
 import { callInput, itemVerbs, sessionVerbs, type Verb } from './pilotWrites.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
-import { diffReviewInput } from './review.ts'
+import { askInput, overrideInput, reviewsInput, settleInput, verdictInput } from './verdicts.ts'
 import { calendarRefreshInput, listInput, refreshInput } from './snapshot.ts'
 import { summarizeInput } from './summarize.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
@@ -19,12 +20,13 @@ import { acceptInput } from './cards.ts'
 import type { Obj } from './api.ts'
 import { RESOLVE, resolveInput } from './orchestrator.ts'
 import { composeMessage, launchInput } from './agentPanel.ts'
+import { CLOSE_RESULT, closeResultInput } from './results.ts'
 
 export type Pair = { action: string; input: Obj }
 
 const card = toCard({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
-  fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [],
+  fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [], target_branch: 'main', head: 'abc1234def',
   objects: [{ kind: 'code_review', locator: 'o/r#7', seen_version: '7' }], options: [], steps: [],
 })!
 const actions: Action[] = [{ t: 'go' }, { t: 'withdraw' }, { t: 'done' }, { t: 'defer', minutes: 60 }, { t: 'sendBack' }, { t: 'tick', index: 1, on: true }, { t: 'subAdd', text: 'more' }, { t: 'choose', key: 'a', label: 'A' }]
@@ -60,6 +62,8 @@ const nested = (action: string, to: string, input: Obj) => ({ action, label: act
 const sessionRow: Obj = { id: 's-1', other_actions: [nested('stop', 'agents.session.stop', { id: 's-1' }), nested('declare_lost', 'agents.session.declare-lost', { id: 's-1', confirm: true }), nested('declare_ended', 'agents.session.declare-ended', { id: 's-1', confirm: true })] }
 const verbs: Pair[] = [...itemVerbs(item), ...sessionVerbs(sessionRow)].map((v: Verb) => ({ action: v.name, input: callInput(v, 'p1', v.takesNote ? 'try again' : '') }))
 
+const seenPr = { locator: 'o/r#7', head: 'abc', base: 'main', report: 'rep-1', review_version: 4 }
+
 export const CASES: Pair[] = [
   { action: 'anvil.kg.search', input: searchInput('cache', { mode: 'project', project: 'acme' }, 'tok') },
   { action: 'anvil.kg.read', input: readInput('D1', 2) },
@@ -90,19 +94,28 @@ export const CASES: Pair[] = [
   { action: 'plan.calendar.refresh', input: calendarRefreshInput(true) },
   { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
-  { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
+  // The page's approval of a sheet: the served call, its identity and the cycle it confirms.
+  { action: 'agents.chantier.decide', input: { ...callInput(itemVerbs({ actions: [flat('validate', 'agents.chantier.decide', 'validate', { chantier: 'c1', rev: 3, digest: 'ab'.repeat(32) })] })[0], 'p1', ''), cycle: 'full', size: 'M' } },
+  { action: 'repo.files', input: changesInput('/r', 'a'.repeat(40), 'b'.repeat(40)) },
+  { action: 'repo.file', input: fileInput('/r', 'a'.repeat(40), 'src/a.rs') },
   { action: 'agents.progress.list', input: progressInput() },
   { action: 'agents.story.documents', input: storyInput('st-9', 'acme') },
   { action: RESOLVE, input: resolveInput('push-1', 'delivered') },
   { action: RESOLVE, input: resolveInput('push-1', 'resend') },
   ...verbs,
+  { action: CLOSE_RESULT, input: closeResultInput({ project: 'p1', key: 'bench', rev: 1 }) },
   { action: 'prs.list', input: listInput('employer') },
   { action: 'prs.version', input: listInput('employer') },
   { action: 'prs.refresh', input: refreshInput('employer') },
   { action: 'prs.refresh', input: refreshInput('personal', true) },
-  { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc' }, 'Merge', 'msg') },
-  { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
-  { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
+  { action: 'prs.merge', input: mergeInput('employer', seenPr, 'Merge', 'msg') },
+  { action: 'diff.reviews', input: reviewsInput('o/r#7') },
+  { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'rejected', 'too risky') },
+  { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'accepted') },
+  { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'acknowledged') },
+  { action: 'diff.ask', input: askInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'why?') },
+  { action: 'diff.objection.resolve', input: settleInput('o/r#7', 'config:x', 'fixed since') },
+  { action: 'diff.override', input: overrideInput('o/r#7', { head: 'a'.repeat(40), report: 'rep-1', version: 4 }, ['analysis_partial'], 'too large') },
   { action: 'diff.summarize', input: summarizeInput('o/r#7', 'a'.repeat(40)) },
   { action: 'diff.report', input: reportInput('o/r#7', 'a'.repeat(40)) },
   { action: 'diff.excerpt', input: excerptInput('/r', 'a'.repeat(40), 'a/b.rs', 'new', { start: 3, end: 5 }, 12) },

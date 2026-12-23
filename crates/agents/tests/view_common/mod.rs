@@ -2,6 +2,7 @@
 //! and `Scene`, an owned set of facts (the view's `Facts` borrows). Never a `Default` of `Facts`.
 #![allow(dead_code)]
 
+use anvil_agents::change::{Change, PrChange};
 use anvil_agents::chantier::{
     Actor, Call, Chantier, Cite, CiteTarget, PilotEvent, builtin_full, builtin_light,
 };
@@ -178,6 +179,7 @@ pub struct Scene {
     pub refusal: Option<RefusalFact>,
     pub pr: PrState,
     pub patch_changed: Option<Since>,
+    pub rebind: Option<PrChange>,
     pub rejections: Rejections,
     pub limit: Option<LimitFact>,
     pub request_open: Option<Since>,
@@ -199,6 +201,7 @@ impl Scene {
             refusal: None,
             pr: PrState::NoReview,
             patch_changed: None,
+            rebind: None,
             rejections: Rejections::Absent,
             limit: None,
             request_open: None,
@@ -218,6 +221,7 @@ impl Scene {
         f.refusal = self.refusal.clone();
         f.pr = self.pr;
         f.patch_changed = self.patch_changed.clone();
+        f.rebind = self.rebind.as_ref();
         f.rejections = self.rejections.clone();
         f.limit = self.limit.clone();
         f.request_open = self.request_open.clone();
@@ -262,6 +266,20 @@ impl Scene {
             since: Some(t(8)),
         };
         self
+    }
+}
+
+/// A pull request at head `h9` that brings `p9` to `main`.
+pub fn pr_now() -> PrChange {
+    PrChange {
+        head: "h9".into(),
+        change: Change {
+            merge_base: "m9".into(),
+            patch: "p9".into(),
+            anchors: vec![],
+            target: "main".into(),
+        },
+        carried: vec![],
     }
 }
 

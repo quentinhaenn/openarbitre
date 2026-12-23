@@ -10,7 +10,7 @@ fn ticket() -> Ticket {
         gesture: "g1".into(),
         pilot: true,
         session: "s1".into(),
-        chantier: "c1".into(),
+        item: "p-1/c1".into(),
         expires_at: 31_000,
     }
 }
@@ -91,20 +91,14 @@ fn two_tickets_get_different_ids() {
 fn a_ticket_takes_pilot_and_session_from_the_principal_never_the_environment() {
     use anvil_core::Principal;
     let of = |p: &Principal| {
-        let t = for_call(p, "g1", "c1", 1_000);
-        (t.pilot, t.session, t.gesture, t.chantier, t.expires_at)
+        let t = for_call(p, "g1", 1_000);
+        (t.pilot, t.session, t.gesture, t.expires_at)
     };
     let s = |x: &str| x.to_string();
-    assert_eq!(
-        of(&Principal::Pilot),
-        (true, s(""), s("g1"), s("c1"), 31_000)
-    );
+    assert_eq!(of(&Principal::Pilot), (true, s(""), s("g1"), 31_000));
     let agent = Principal::Agent {
         session: Some("s1".into()),
     };
-    assert_eq!(of(&agent), (false, s("s1"), s("g1"), s("c1"), 31_000));
-    assert_eq!(
-        of(&Principal::LocalCli),
-        (false, s(""), s("g1"), s("c1"), 31_000)
-    );
+    assert_eq!(of(&agent), (false, s("s1"), s("g1"), 31_000));
+    assert_eq!(of(&Principal::LocalCli), (false, s(""), s("g1"), 31_000));
 }

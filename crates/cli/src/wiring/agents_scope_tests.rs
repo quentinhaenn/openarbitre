@@ -673,6 +673,9 @@ fn a_launch_for_a_repo_in_two_projects_is_refused_project_ambiguous_and_leaves_n
 
 #[test]
 fn a_session_is_of_an_item_by_project_or_by_the_items_repository() {
+    // a session whose copy names no project
+    let f = fx("sc-works-for");
+    f.put_field("session", "s-1", "chantier", "x");
     let reg = Fake(vec![
         ("a", "/ra"),
         ("a", "/ra2"),
@@ -694,7 +697,12 @@ fn a_session_is_of_an_item_by_project_or_by_the_items_repository() {
         ("", "/two", "/none", false),
         ("", "", "/rb", false),
     ] {
-        let got = is_of(&reg, session, (project, item));
+        f.put_field("session", "s-1", "repo", session);
+        let key = match project {
+            "" => "x".to_string(),
+            p => scoped(p, "x"),
+        };
+        let got = works_for(&reg, &rec_of(&f, "s-1"), &key, item);
         assert_eq!(got, want, "{project:?} {item} {session}");
     }
 }
@@ -706,4 +714,570 @@ fn two_repositories_no_project_owns_share_a_scope_only_when_they_are_one() {
     assert!(same_scope(&reg, "/none", "/none"));
     assert!(!same_scope(&reg, "/none", "/other"));
     assert!(!same_scope(&reg, "/ra", "/none"));
+}
+
+/// Projects `a` and `b` each hold `x`, with one session each (`s-a`, `s-b`) on a copy of its own.
+fn twin_sessions(f: &mut Fx) -> [String; 2] {
+    let (ra, rb) = two(f);
+    let data = f.dir.to_string_lossy().into_owned();
+    for (p, repo) in [("a", &ra), ("b", &rb)] {
+        open_in(f, "x", repo);
+        let id = format!("s-{p}");
+        let copy = anvil_agents::session::scoped_copy_path(&data, p, "x", &id);
+        for (k, v) in [("chantier", "x"), ("repo", repo), ("copy", &copy)] {
+            f.put_field("session", &id, k, v);
+        }
+    }
+    [ra, rb]
+}
+
+/// An authorized merge gesture of session `by`, which names no chantier when `named` is false.
+fn gesture_of(f: &Fx, by: &str, named: bool) -> anvil_agents::pilot::Extension {
+    let args = [
+        ("title", "Ship"),
+        ("tool", "t"),
+        ("repo", "r"),
+        ("copy", "/w"),
+        ("command", "true"),
+        ("scope", "draft"),
+        ("target", ""),
+        ("chantier", if named { "x" } else { "" }),
+    ];
+    let args = args.into_iter().filter(|(_, v)| !v.is_empty());
+    let args = args.collect::<Vec<_>>();
+    let lists: [(&str, &[&str]); 2] = [("unblocks", &[]), ("object", &["other:x"])];
+    f.agents.repo.add("/w", "main", "h1");
+    let out = f.run("agents.gesture.authorize", &args, &lists).unwrap();
+    let id = txt(&out, "id");
+    f.put_field("gesture", &id, "session", by);
+    f.put_field("gesture", &id, "verified", "1");
+    let ctx = f.ctx(None);
+    let mut ext = run(super::super::pilot::pilot_load(&ctx.store, &id))
+        .unwrap()
+        .ext;
+    ext.scope = "merge".into();
+    ext.command.clear(); // a merge carries none (ST-208 N-a)
+    ext
+}
+
+fn rec_of(f: &Fx, id: &str) -> session::Rec {
+    let all = run(session::recs(&view(f))).unwrap();
+    all.into_iter().find(|r| r.id == id).expect("a session")
+}
+
+/// Whether the started session `who` may run the gesture `g`, naming `x`.
+fn runs(f: &Fx, who: &str, g: &anvil_agents::pilot::Extension) -> bool {
+    let id = f.items().last().expect("a gesture").id.clone();
+    let ctx = f.ctx(Some(who));
+    let by = rec_of(f, who);
+    let input = val(&[("gesture", &id), ("chantier", "x")], &[]);
+    let t = run(f.agents.ticket(&ctx, &id, Some(&by), &input)).unwrap();
+    run(f.agents.may_ask(&ctx, g, &t)).is_ok()
+}
+
+#[test]
+fn a_proven_session_never_runs_the_gesture_of_the_same_name_in_another_project() {
+    for named in [true, false] {
+        let mut f = fx(&format!("sc-run-{named}"));
+        twin_sessions(&mut f);
+        f.put_field("session", "s-b2", "chantier", "x");
+        let copy = rec_of(&f, "s-b").copy.replace("s-b", "s-b2");
+        f.put_field("session", "s-b2", "copy", &copy);
+        let g = gesture_of(&f, "s-b", named);
+        assert!(!runs(&f, "s-a", &g), "the other project, named {named}");
+        assert!(runs(&f, "s-b2", &g), "the same work item");
+        assert!(runs(&f, "s-b", &g), "the depositor");
+    }
+}
+
+#[test]
+fn a_proven_session_that_declares_another_work_item_is_refused() {
+    let mut f = fx("sc-contradict");
+    twin_sessions(&mut f);
+    gesture_of(&f, "s-a", true);
+    let id = f.items().last().expect("a gesture").id.clone();
+    let ask = |kv: &[(&str, &str)]| {
+        let kv = [&[("gesture", id.as_str())][..], kv].concat();
+        let ctx = f.ctx(Some("s-a"));
+        let by = rec_of(&f, "s-a");
+        let t = run(f.agents.ticket(&ctx, &id, Some(&by), &val(&kv, &[])));
+        t.map(|t| t.item)
+    };
+    let own = Ok(scoped("a", "x"));
+    assert_eq!(ask(&[]), own);
+    assert_eq!(ask(&[("chantier", "x")]), own);
+    assert_eq!(ask(&[("chantier", "x"), ("project", "a")]), own);
+    let no = "gesture_identity_contradicted";
+    assert_eq!(refused(ask(&[("chantier", "y")])), no);
+    assert_eq!(refused(ask(&[("project", "b")])), no);
+    assert_eq!(refused(ask(&[("chantier", "x"), ("project", "b")])), no);
+}
+
+#[test]
+fn a_session_keeps_its_work_item_when_its_repository_changes_project() {
+    let mut f = fx("sc-key");
+    let [ra, rb] = twin_sessions(&mut f);
+    let key = |f: &Fx, id: &str| session_item_key(&Registry(&f.projects), &rec_of(f, id));
+    f.projects[0].repos.clear();
+    f.projects[1].repos = vec![ra, rb];
+    assert_eq!(key(&f, "s-a"), scoped("a", "x"));
+    assert_eq!(key(&f, "s-b"), scoped("b", "x"));
+    // a copy that names no project: the owner of the repository
+    f.put_field("session", "s-a", "copy", "/elsewhere");
+    assert_eq!(key(&f, "s-a"), scoped("b", "x"));
+}
+
+#[test]
+fn a_go_does_not_follow_a_repository_to_another_project_even_when_the_copy_names_the_first() {
+    let mut f = fx("sc-origin");
+    twin_sessions(&mut f);
+    f.projects[0].repos.push("/w".into());
+    let g = gesture_of(&f, "s-a", true);
+    let holds = |f: &Fx| {
+        let from = run(f.agents.origin_of(&f.ctx(None), &g)).unwrap();
+        (from.item.clone(), from.holds(&g.fingerprint))
+    };
+    let own = anvil_agents::gesture::WorkItem::Key(scoped("a", "x"));
+    assert_eq!(holds(&f), (own.clone(), true));
+    // its session keeps the same work item, the go dies: owned by both, by `b` alone, by none
+    f.projects[1].repos.push("/w".into());
+    assert_eq!(holds(&f), (own.clone(), false), "two owners");
+    f.projects[0].repos.pop();
+    assert_eq!(
+        holds(&f),
+        (own.clone(), false),
+        "same work item, other project"
+    );
+    f.projects[1].repos.pop();
+    assert_eq!(holds(&f), (own, false), "no owner");
+}
+
+#[test]
+fn an_origin_that_does_not_read_is_not_another_origin() {
+    let mut f = fx("sc-unread");
+    twin_sessions(&mut f);
+    f.projects[0].repos.push("/w".into());
+    let g = gesture_of(&f, "s-a", true);
+    let external = anvil_agents::pilot::Extension {
+        verified: false,
+        session: "ext".into(),
+        ..g
+    };
+    let ctx = f.ctx(None);
+    let from = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g));
+    assert!(from(&external).unwrap().holds(&external.fingerprint));
+    // the work item's record
+    f.put_field("chantier", &scoped("a", "x"), "phases", "garbage");
+    assert!(from(&external).is_err());
+    // a directory git does not read
+    let copy = f.dir.to_string_lossy().into_owned();
+    assert!(from(&anvil_agents::pilot::Extension { copy, ..external }).is_err());
+}
+
+#[test]
+fn a_session_whose_work_item_has_no_project_is_unresolved_not_a_name() {
+    let mut f = fx("sc-bare");
+    twin_sessions(&mut f);
+    f.put_field("session", "s-a", "copy", "/elsewhere");
+    let g = gesture_of(&f, "s-a", true);
+    f.projects.iter_mut().for_each(|p| p.repos.clear());
+    let ctx = f.ctx(None);
+    let item = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g)).unwrap().item;
+    assert_eq!(item(&g), anvil_agents::gesture::WorkItem::Unresolved);
+    // only the authenticated pilot may ask: not a terminal, not even the session that deposited it
+    let asks = |principal: anvil_core::Principal| {
+        let who = super::super::exec_ticket::for_call(&principal, "g", 1);
+        run(f.agents.may_ask(&ctx, &g, &who)).map_err(|r| r.id)
+    };
+    let depositor = anvil_core::Principal::Agent {
+        session: Some("s-a".into()),
+    };
+    assert_eq!(asks(anvil_core::Principal::Pilot), Ok(()));
+    for other in [depositor, anvil_core::Principal::LocalCli] {
+        assert_eq!(asks(other), Err("gesture_identity_unresolved"));
+    }
+    // its session's record is gone
+    let gone = anvil_agents::pilot::Extension {
+        session: "s-gone".into(),
+        chantier: String::new(),
+        ..g
+    };
+    assert_eq!(item(&gone), anvil_agents::gesture::WorkItem::Unresolved);
+}
+
+#[test]
+fn a_merge_go_waits_for_the_phases_of_its_own_project_after_a_repository_moved() {
+    let mut f = fx("sc-gate");
+    let [ra, rb] = twin_sessions(&mut f);
+    f.projects[0].repos.clear();
+    f.projects[1].repos = vec![ra, rb];
+    // `a/x` is validated, `b/x` is not
+    let ctx = f.ctx(None);
+    let st = run(chantier::load(&ctx.store, &scoped("a", "x"))).unwrap();
+    let mut rec = st.expect("a record").rec;
+    while let Some(i) = rec.current() {
+        let role = rec.phases[i].roles[0].clone();
+        rec = rec.submit(&role, "s-a", 1).unwrap().next;
+        rec = rec.decide("validate", 1).unwrap().next;
+    }
+    let w = chantier::writes(&scoped("a", "x"), &rec, vec![("project", "a".into())]);
+    run(ctx.store.apply(&w)).unwrap();
+    f.pull("acme/app#36", anvil_core::ForgeState::Open, Some("main"));
+    let gate = |by: &str| {
+        let mut g = gesture_of(&f, by, false);
+        g.review = "acme/app#36".into();
+        let ctx = f.ctx(None);
+        run(f.agents.merge_read(&ctx.store, ctx.projects, &g)).map(drop)
+    };
+    assert_eq!(gate("s-a"), Ok(()));
+    assert_eq!(refused(gate("s-b")), "phase_not_validated");
+}
+
+// ---- a repository that moved: its sessions act on the work item they were started for ----
+
+/// `twin_sessions`, both live, after `a` gave its repository to `b`.
+fn moved_twins(tag: &str) -> Fx {
+    let mut f = fx(tag);
+    let [ra, rb] = twin_sessions(&mut f);
+    for id in ["s-a", "s-b"] {
+        for (k, v) in [("role", "story-writer"), ("state", "active")] {
+            f.put_field("session", id, k, v);
+        }
+        f.put_field("session", id, "tool_ref", &format!("ref-{id}"));
+        f.put_field("session", id, "attempt", "1");
+    }
+    f.projects[0].repos.clear();
+    f.projects[1].repos = vec![ra, rb];
+    f
+}
+
+#[test]
+fn a_session_reads_the_project_its_copy_was_cut_for() {
+    let mut f = moved_twins("sc-home");
+    let of = |f: &Fx, id: &str| session_project(&Registry(&f.projects), &rec_of(f, id));
+    assert_eq!(of(&f, "s-a"), Some("a".into()));
+    assert_eq!(of(&f, "s-b"), Some("b".into()));
+    // `a` is removed: its session has no project, never the new owner's
+    f.projects.remove(0);
+    assert_eq!(of(&f, "s-a"), None);
+    // a copy that names no project: the owner of the repository
+    f.put_field("session", "s-a", "copy", "/elsewhere");
+    assert_eq!(of(&f, "s-a"), Some("b".into()));
+}
+
+#[test]
+fn the_session_list_names_the_project_each_session_was_started_for() {
+    let mut f = moved_twins("sc-list-project");
+    let listed = |f: &Fx| {
+        let out = f.run("agents.session.list", &[], &[]).unwrap();
+        let mut rows = pairs(&out, "sessions", "id", "project");
+        rows.sort();
+        rows
+    };
+    let row = |id: &str, p: &str| (id.to_string(), p.to_string());
+    // both repositories now belong to `b`
+    assert_eq!(listed(&f), [row("s-a", "a"), row("s-b", "b")]);
+    // `a` is removed: its session names no project, never the new owner
+    f.projects.remove(0);
+    assert_eq!(listed(&f), [row("s-a", ""), row("s-b", "b")]);
+}
+
+#[test]
+fn sessions_of_two_projects_on_one_projects_repositories_are_not_siblings() {
+    let f = moved_twins("sc-kin");
+    let all = run(session::recs(&view(&f))).unwrap();
+    let a = rec_of(&f, "s-a");
+    let reg = Registry(&f.projects);
+    assert!(super::super::wake::siblings(&all, &a, &reg).is_empty());
+}
+
+#[test]
+fn a_session_does_not_resume_the_namesake_whose_repository_joined_its_project() {
+    let f = moved_twins("sc-acts");
+    let by = rec_of(&f, "s-b");
+    let plan = super::super::wake::Plan::Resume;
+    let r = run(f
+        .agents
+        .reserve_resume(&f.ctx(None), "s-a", Some(&by), plan));
+    assert_eq!(r.expect_err("refused").id(), "resume_not_allowed");
+}
+
+#[test]
+fn a_resume_is_checked_against_the_sessions_own_work_item() {
+    let f = moved_twins("sc-wake");
+    f.put_field("session", "s-a", "state", "stopped");
+    std::fs::create_dir_all(rec_of(&f, "s-a").copy).unwrap();
+    f.put_field("chantier", &scoped("a", "x"), "end", "abandoned");
+    let r = f.run_as(None, super::super::wake::RESUME, val(&[("id", "s-a")], &[]));
+    assert_eq!(refused(r), "chantier_ended");
+}
+
+#[test]
+fn the_pilots_resume_counts_the_work_items_own_sessions() {
+    let resume = |f: &Fx, p: &str| {
+        let kv = [("chantier", "x"), ("option", "resume"), ("project", p)];
+        f.run("agents.chantier.decide", &kv, &[])
+    };
+    // the session of `a` is live: its own work item waits for it
+    let f = moved_twins("sc-resume-live");
+    let e = resume(&f, "a").expect_err("s-a is live");
+    assert!(e.message().contains("resume needs every session ended"));
+    // it is lost: the work item of `b`, whose session ended, resumes
+    f.put_field("session", "s-a", "lost", "1");
+    f.put_field("session", "s-b", "state", "stopped");
+    assert_eq!(refused(resume(&f, "a")), "session_lost");
+    resume(&f, "b").expect("s-a is not of this work item");
+}
+
+#[test]
+fn a_launch_counts_the_work_items_own_sessions() {
+    let f = moved_twins("sc-gate");
+    let rb = f.projects[1].repos[1].clone();
+    f.put_field("session", "s-b", "chantier", "other");
+    let gate = |f: &Fx| {
+        run(f
+            .agents
+            .launch_gate(&f.ctx(None), "x", &rb, "story-writer", None))
+        .map(|_| ())
+    };
+    assert_eq!(gate(&f), Ok(()), "s-a is not of this work item");
+    f.put_field("session", "s-b", "chantier", "x");
+    assert_eq!(refused(gate(&f)), "launch_exists");
+}
+
+#[test]
+fn a_failed_launch_forgets_only_a_work_item_none_of_its_sessions_holds() {
+    let f = moved_twins("sc-forget");
+    f.put_field("session", "s-b", "chantier", "other");
+    for p in ["a", "b"] {
+        let key = scoped(p, "x");
+        run(f.agents.forget_chantier(&f.ctx(None), &key, &f.dir)).unwrap();
+    }
+    assert!(exists(&f, "chantier", &scoped("a", "x")), "s-a holds it");
+    assert!(!exists(&f, "chantier", &scoped("b", "x")));
+}
+
+#[test]
+fn declaring_a_session_ended_looks_at_its_own_work_item() {
+    let f = moved_twins("sc-declare");
+    let declare = |f: &Fx| {
+        let input = super::super::object([
+            ("id", Value::Str("s-a".into())),
+            ("confirm", Value::Bool(true)),
+        ]);
+        let out = f
+            .run_as(None, "agents.session.declare-ended", input)
+            .unwrap();
+        txt(&out, "reconcile")
+    };
+    // the work item of `b` has no session: a launch is owed there, not for `s-a`
+    f.put_field("session", "s-b", "chantier", "other");
+    f.put_field("session", "s-a", "lost", "1");
+    assert_eq!(declare(&f), "none");
+    // `s-a` held an older attempt: its own launch is owed, whatever `s-b` holds
+    f.put_field("session", "s-b", "chantier", "x");
+    f.put_field("session", "s-a", "attempt", "0");
+    f.put_field("session", "s-a", "state", "active");
+    f.put_field("session", "s-a", "ended_by_pilot", "");
+    f.put_field("session", "s-a", "lost", "1");
+    assert_eq!(declare(&f), "due");
+}
+
+#[test]
+fn a_launch_waits_for_the_epic_of_the_project_it_lands_in_whoever_asks() {
+    let f = moved_twins("sc-prereq");
+    let [ra, rb] = [0, 1].map(|i| f.projects[1].repos[i].clone());
+    for id in ["ST-1", "ST-2"] {
+        let d = std::path::Path::new(&rb).join(".ctdd/stories").join(id);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("state.json"), WAITING).unwrap();
+    }
+    let kv = [
+        ("name", "e"),
+        ("title", "E"),
+        ("milestone", "m"),
+        ("repo", &rb),
+    ];
+    let lists: [(&str, &[&str]); 2] = [("story", &["ST-1=a", "ST-2=b"]), ("after", &["ST-2=ST-1"])];
+    f.run(epic::OPEN, &kv, &lists).unwrap();
+    // the prerequisites come before the caller's proof, so a named session is enough here
+    for by in [None, Some("s-a"), Some("s-b")] {
+        let ctx = f.ctx(by);
+        let go = f
+            .agents
+            .launch_machine("st-2", &ra, "story-writer", "", "go", None, &ctx);
+        assert_eq!(refused(run(go)), "story_blocked", "{by:?}");
+    }
+}
+
+#[test]
+fn the_same_work_item_holds_both_ways() {
+    let mut f = moved_twins("sc-both-ways");
+    let same = |f: &Fx| {
+        let (a, b) = (rec_of(f, "s-a"), rec_of(f, "s-b"));
+        let reg = Registry(&f.projects);
+        [same_item(&reg, &a, &b), same_item(&reg, &b, &a)]
+    };
+    assert_eq!(same(&f), [false, false]);
+    // two copies that name no project, on repositories of one project, then of none
+    f.put_field("session", "s-a", "copy", "/w/x/s-a");
+    f.put_field("session", "s-b", "copy", "/w/x/s-b");
+    assert_eq!(same(&f), [true, true]);
+    f.projects[1].repos.clear();
+    assert_eq!(same(&f), [false, false], "two repositories no project owns");
+    let ra = f.field("session", "s-a", "repo");
+    f.put_field("session", "s-b", "repo", &ra);
+    assert_eq!(same(&f), [true, true], "the same repository");
+}
+
+#[test]
+fn the_views_of_a_work_item_count_its_own_sessions_after_a_repository_moved() {
+    let f = moved_twins("sc-views");
+    let holds = |p: &str| {
+        let st = run(chantier::load(&view(&f), &scoped(p, "x")))
+            .unwrap()
+            .unwrap();
+        let all = run(session::recs(&view(&f))).unwrap();
+        let of = chantier::mine_of(&all, &Registry(&f.projects), &st);
+        of.iter().map(|r| r.id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (holds("a"), holds("b")),
+        (vec!["s-a".into()], vec!["s-b".into()])
+    );
+}
+
+#[test]
+fn the_session_list_offers_what_its_own_work_item_allows_after_a_repository_moved() {
+    let f = moved_twins("sc-list");
+    // the item of `a` is ended, `s-a` stopped: no resume of `s-a`, whatever the item of `b` says
+    f.put_field("chantier", &scoped("a", "x"), "end", "abandoned");
+    f.put_field("session", "s-a", "state", "stopped");
+    let why = |by: Option<&str>| {
+        let out = f.run_as(by, "agents.session.list", val(&[], &[])).unwrap();
+        let rows = items(&out, "sessions");
+        let row = rows.iter().find(|r| txt(r, "id") == "s-a").expect("a row");
+        let acts = items(row, "other_actions");
+        let resume = acts.iter().find(|a| txt(a, "action") == "resume");
+        txt(resume.expect("resume"), "reason")
+    };
+    assert_eq!(why(None), "work_item_final");
+    // a session of `b` learns nothing of the work item of `a`
+    assert_eq!(why(Some("s-b")), "no_work_item");
+}
+
+#[test]
+fn the_cap_and_a_lost_launch_look_at_the_work_items_own_sessions() {
+    let f = moved_twins("sc-cap");
+    let rb = f.projects[1].repos[1].clone();
+    let all = run(session::recs(&view(&f))).unwrap();
+    assert_eq!(
+        session::cap_count(&all, &Registry(&f.projects), "x", &rb),
+        1
+    );
+    f.put_field("session", "s-a", "lost", "1");
+    let lost = |f: &Fx| run(f.agents.lost_by_launch(&f.ctx(None), "x", &rb, 1)).unwrap();
+    assert_eq!(lost(&f), None, "s-a is of the other work item");
+    f.put_field("session", "s-b", "lost", "1");
+    assert_eq!(lost(&f), Some("s-b".into()));
+}
+
+#[test]
+fn only_the_authenticated_pilot_gets_a_pilot_ticket() {
+    use super::super::exec_ticket::{issue, redeem};
+    let mut f = fx("sc-ticket");
+    twin_sessions(&mut f);
+    gesture_of(&f, "s-a", true);
+    let id = f.items().last().expect("a gesture").id.clone();
+    let pilot_of = |principal: anvil_core::Principal| {
+        let ctx = anvil_core::Context {
+            principal,
+            ..f.ctx(None)
+        };
+        let t = run(f.agents.ticket(&ctx, &id, None, &val(&[], &[]))).unwrap();
+        // as the envelope reads it back
+        let tid = run(issue(&ctx.store, &t)).unwrap();
+        let back = run(redeem(&ctx.store, &tid, &id, ctx.clock.now())).unwrap();
+        (back.pilot, back.item)
+    };
+    let nothing = String::new;
+    assert_eq!(pilot_of(anvil_core::Principal::Pilot), (true, nothing()));
+    assert_eq!(
+        pilot_of(anvil_core::Principal::LocalCli),
+        (false, nothing())
+    );
+    let session = Some("s-a".into());
+    let agent = anvil_core::Principal::Agent { session };
+    assert!(!pilot_of(agent).0);
+}
+
+/// An epic of `repo` with `stories`, `after` among their waits.
+fn epic_in(f: &Fx, name: &str, repo: &str, stories: &[&str], after: &[&str]) {
+    for id in stories.iter().map(|s| s.split('=').next().unwrap()) {
+        let d = std::path::Path::new(repo).join(".ctdd/stories").join(id);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("state.json"), WAITING).unwrap();
+    }
+    let kv = [
+        ("name", name),
+        ("title", name),
+        ("milestone", "m"),
+        ("repo", repo),
+    ];
+    let lists: [(&str, &[&str]); 2] = [("story", stories), ("after", after)];
+    f.run(epic::OPEN, &kv, &lists).unwrap();
+}
+
+/// The refusal of a launch of `name` on `repo` by the machine, empty when it starts.
+fn launch_refusal(f: &Fx, name: &str, repo: &str) -> String {
+    let ctx = f.ctx(None);
+    let go = f
+        .agents
+        .launch_machine(name, repo, "story-writer", "", "go", None, &ctx);
+    run(go).err().map_or(String::new(), |e| e.id().to_string())
+}
+
+#[test]
+fn a_story_waits_for_the_story_of_another_project_until_it_ends() {
+    let mut f = fx("sc-foreign-dep");
+    let (ra, rb) = two(&mut f);
+    epic_in(&f, "eb", &rb, &["ST-9=n", "ST-3=t"], &["ST-3=ST-9"]);
+    epic_in(&f, "ea", &ra, &["ST-2=b"], &["ST-2=ST-9"]);
+    assert_eq!(launch_refusal(&f, "st-2", &ra), "story_blocked");
+    open_in(&f, "st-9", &rb);
+    assert_eq!(launch_refusal(&f, "st-2", &ra), "story_blocked", "open");
+    // the waits of a namesake in the other project's epic are not this story's
+    assert_ne!(launch_refusal(&f, "st-3", &ra), "story_blocked");
+    assert_eq!(launch_refusal(&f, "st-3", &rb), "story_blocked");
+    f.put_field("chantier", &scoped("b", "st-9"), "end", "ended");
+    assert_ne!(launch_refusal(&f, "st-2", &ra), "story_blocked", "ended");
+}
+
+#[test]
+fn a_legacy_epic_still_holds_its_stories_with_two_projects() {
+    let mut f = fx("sc-legacy-dep");
+    let (ra, rb) = two(&mut f);
+    epic_in(&f, "e", &ra, &["ST-1=a", "ST-2=b"], &["ST-2=ST-1"]);
+    let key = scoped("a", "e");
+    for k in [
+        "title",
+        "milestone",
+        "repo",
+        "stories",
+        "after",
+        "created_at",
+        "updated_at",
+    ] {
+        f.put_field("epic", "e", k, &f.field("epic", &key, k));
+    }
+    let ctx = f.ctx(None);
+    let gone = vec![("epic".to_string(), key.clone(), Change::Delete)];
+    run(ctx.store.apply(&gone)).unwrap();
+    assert!(!exists(&f, "epic", &key) && exists(&f, "epic", "e"));
+    assert_eq!(launch_refusal(&f, "st-2", &ra), "story_blocked");
+    assert_ne!(
+        launch_refusal(&f, "st-2", &rb),
+        "story_blocked",
+        "not its epic"
+    );
 }

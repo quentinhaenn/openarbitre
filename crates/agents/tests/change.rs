@@ -2,7 +2,8 @@
 //! `end_with` (RG-208-27, 30, 32 to 36, 40, 42). The diffs are literal `CANON` output.
 
 use anvil_agents::change::{
-    AnchorRec, Change, NOT_REQUIRED_YET, PrChange, cycle_gate, normalise, validated_change,
+    AnchorRec, Change, LineMove, NOT_REQUIRED_YET, PrChange, cycle_gate, lines_between, normalise,
+    validated_change,
 };
 use anvil_agents::chantier::{
     Actor, Applied, Call, Chantier, End, PilotEvent, State, Step, builtin_light,
@@ -228,6 +229,7 @@ fn change(patch: &str, anchors: Vec<AnchorRec>) -> Change {
         merge_base: "m0".into(),
         patch: patch.into(),
         anchors,
+        target: "main".into(),
     }
 }
 
@@ -392,6 +394,29 @@ fn a_submission_accepted_after_a_rebind_replaces_it() {
     assert_eq!(validated_change(&c).unwrap().patch, "p3");
 }
 
+/// `main` and `release` at one commit: head, merge base and patch are the same for both.
+#[test]
+fn a_pull_request_moved_to_another_branch_is_not_the_validated_change() {
+    let detail = |c: &Chantier, p: &PrChange| {
+        let r = cycle_gate(c, "st-1", Some(p), NOT_REQUIRED_YET).unwrap_err();
+        assert_eq!((r.len(), r[0].id), (1, "pr_patch_changed"));
+        r[0].field.clone()
+    };
+    let c = validated();
+    let mut moved = same();
+    moved.change.target = "release".into();
+    assert_eq!(detail(&c, &moved), "target");
+    // a target that is not known, now or when it was validated, never reads as the same
+    let mut unknown = same();
+    unknown.change.target = String::new();
+    assert_eq!(detail(&c, &unknown), "unreadable");
+    let mut old = validated();
+    let changes = old.history.iter_mut().filter_map(|e| e.change.as_mut());
+    changes.for_each(|x| x.target = String::new());
+    assert_eq!(detail(&old, &same()), "unreadable");
+    assert_eq!(detail(&old, &unknown), "unreadable");
+}
+
 #[test]
 fn check_refusals_are_forwarded_after_the_change() {
     let failed = [Refusal::new("tests_failed", "tests", "red")];
@@ -476,23 +501,66 @@ fn stored_change_shape() {
         })
         .map(|c| c.unwrap().history[0].change.clone())
     };
-    let full = r#","merge_base":"m0","patch":"p1","anchors":[{"path":"f.rs","kind":"range","start":40,"end":44},{"path":"g.rs","kind":"after","line":0}]"#;
+    let full = r#","merge_base":"m0","target":"main","patch":"p1","anchors":[{"path":"f.rs","kind":"range","start":40,"end":44},{"path":"g.rs","kind":"after","line":0}]"#;
     let want = change("p1", vec![at("f.rs", 40, 44), after("g.rs", 0)]);
     assert_eq!(entry(full), Ok(Some(want)));
     assert_eq!(entry(""), Ok(None));
     assert_eq!(
         entry(r#","merge_base":"m0","patch":"empty""#),
-        Ok(Some(change("empty", vec![])))
+        Ok(Some(Change {
+            target: String::new(),
+            ..change("empty", vec![])
+        })),
+        "no target: readable, and refused at the gate"
     );
     for bad in [
         r#","patch":"p1""#,
         r#","merge_base":"m0""#,
+        r#","target":"main""#,
+        r#","merge_base":"m0","patch":"p1","target":7"#,
         r#","merge_base":"m0","patch":"""#,
         r#","merge_base":"m0","patch":"p1","anchors":[{"path":"f.rs","kind":"line","line":1}]"#,
         r#","merge_base":"m0","patch":"p1","anchors":[{"path":"f.rs","kind":"after","line":4294967296}]"#,
     ] {
         assert!(entry(bad).is_err(), "{bad}");
     }
+}
+
+// ---- T-17b: what the pilot reads before `rebind` ----
+
+fn moved(path: &str, added: bool, text: &str) -> LineMove {
+    LineMove {
+        path: path.into(),
+        added,
+        text: text.into(),
+    }
+}
+
+// CTDD: RG-208-43
+#[test]
+fn the_lines_only_one_of_two_changes_has() {
+    let of = |file: &str, body: &str| {
+        format!("diff --git a/{file} b/{file}\n--- a/{file}\n+++ b/{file}\n@@\n{body}")
+    };
+    let old = of("f.rs", "-a\n+b\n+b\n") + &of("g.rs", "+same\n");
+    let new = of("f.rs", "-a\n+b\n+c\n") + &of("g.rs", "+same\n+++ b/no path\n");
+    let (got, more) = lines_between(old.as_bytes(), new.as_bytes(), 10);
+    let want = [
+        moved("f.rs", false, "+b"),
+        moved("f.rs", true, "+c"),
+        moved("g.rs", true, "+++ b/no path"),
+    ];
+    assert_eq!((got.as_slice(), more), (&want[..], false));
+    let (got, more) = lines_between(old.as_bytes(), new.as_bytes(), 2);
+    assert_eq!((got.as_slice(), more), (&want[..2], true));
+    let (got, more) = lines_between(old.as_bytes(), new.as_bytes(), 3);
+    assert_eq!((got.len(), more), (3, false));
+    // the same line in another file is another line; a deleted file keeps its name
+    let gone =
+        "diff --git a/f.rs b/f.rs\ndeleted file mode 100644\n--- a/f.rs\n+++ /dev/null\n@@\n-x\n";
+    let (got, _) = lines_between(gone.as_bytes(), of("h.rs", "-x\n").as_bytes(), 9);
+    assert_eq!(got, [moved("f.rs", false, "-x"), moved("h.rs", true, "-x")]);
+    assert_eq!(lines_between(b"", b"", 9), (vec![], false));
 }
 
 // ---- T-14: rebind ----
@@ -505,7 +573,14 @@ fn rebind(c: &Chantier, rev: u64, head: &str, pr: Option<&PrChange>) -> Result<A
         lazy_digest: "",
         now: 20,
     };
-    c.apply(&PilotEvent::Rebind { head, pr }, &call)
+    let (base, target) = ("m1", "main");
+    let ev = PilotEvent::Rebind {
+        head,
+        base,
+        target,
+        pr,
+    };
+    c.apply(&ev, &call)
 }
 
 fn stepped(r: Result<Applied, Refusal>) -> Step {
@@ -578,6 +653,48 @@ fn rebind_refusals() {
     no_pr.review = String::new();
     let r = rebind(&no_pr, no_pr.rev(), "h2", Some(&p));
     assert_eq!(id(r), "patch_unreadable");
+}
+
+/// The pilot accepts the head, the merge base and the target it saw, each on its own.
+#[test]
+fn rebind_is_refused_when_any_of_what_the_pilot_saw_moved() {
+    let c = validated();
+    let mut p = pr("p1", vec![at("f.rs", 42, 42)], vec![to(42)]);
+    p.change.target = "release".into();
+    let base = p.change.merge_base.clone();
+    let try_ = |head, base, target, pr| {
+        let call = Call {
+            actor: Actor::Pilot,
+            rev: c.rev(),
+            payload: HASH,
+            lazy_digest: "",
+            now: 20,
+        };
+        let ev = PilotEvent::Rebind {
+            head,
+            base,
+            target,
+            pr: Some(pr),
+        };
+        c.apply(&ev, &call).map_err(|r| (r.id, r.field))
+    };
+    let moved = |f: &str| Err(("phase_changed", f.to_string()));
+    assert_eq!(try_("h1", &base, "release", &p), moved("head"));
+    assert_eq!(try_("h2", "m9", "release", &p), moved("base"));
+    assert_eq!(try_("h2", &base, "main", &p), moved("target"));
+    // only the target differs from the validated change: accepted, then it is the validated one
+    let next = match try_("h2", &base, "release", &p) {
+        Ok(Applied::Step(s)) => s.next,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(validated_change(&next).unwrap().target, "release");
+    assert_eq!(gate(&next, Some(&p)), Ok(Some("h2".into())));
+    let mut back = p.clone();
+    back.change.target = "main".into();
+    assert!(
+        gate(&next, Some(&back)).is_err(),
+        "main is no longer accepted"
+    );
 }
 
 #[test]

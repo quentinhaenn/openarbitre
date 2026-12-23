@@ -118,7 +118,7 @@ impl Fx {
 
     /// The current `rev` a pilot write needs (ST-208 RG-208-50), when `args` sends none.
     fn rev_for(&self, args: &[&str]) -> Option<String> {
-        const PILOT: [&str; 6] = ["decide", "reopen", "amend", "end", "abandon", "review"];
+        const PILOT: [&str; 5] = ["decide", "reopen", "amend", "abandon", "review"];
         let pilot =
             args.len() > 2 && args[..2] == ["agents", "chantier"] && PILOT.contains(&args[2]);
         let at = args.iter().position(|a| *a == "--chantier")?;
@@ -266,6 +266,73 @@ fn a_session_of_another_work_item_cannot_hand_this_one_over() {
     assert_eq!(f.show("alpha")["phases"][0]["state"], "in_progress");
 }
 
+/// `alpha` of `p` and of `q`, each with its live session; the repository of both is `q`'s now.
+fn moved(tag: &str) -> (Fx, String, String) {
+    let f = fx(tag);
+    let old = session_of(&f.launch("alpha", "story-writer"));
+    let elsewhere = f.dir.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let store = SqliteStore::open(&f.c.store, &Options::default()).unwrap();
+    let clock = anvil_core::SimClock::new(NOW);
+    let ctx = anvil_memory::ops::Ctx::new(&clock, Author::UiUser, "declare");
+    for (p, repo) in [("p", elsewhere.to_str().unwrap()), ("q", &f.c.copy())] {
+        let repos = [repo.to_string()];
+        let set = anvil_memory::ops::set_project(&store, &ctx, p, "employer", &repos);
+        ready(set).unwrap();
+    }
+    accept_cards(&f.c.store, "q");
+    let new = session_of(&f.launch("alpha", "story-writer"));
+    (f, old, new)
+}
+
+fn show_in(f: &Fx, project: &str) -> Json {
+    let args = ["--chantier", "alpha", "--project", project];
+    let (code, d) = f.run(&[&["agents", "chantier", "show"][..], &args].concat(), &[]);
+    assert_eq!(code, 0, "{d}");
+    d
+}
+
+#[test]
+fn after_its_repository_changed_project_a_session_hands_over_its_own_work_item_only() {
+    let (f, old, new) = moved("moved-submit");
+    let states = || ["p", "q"].map(|p| show_in(&f, p)["phases"][0]["state"].clone());
+    assert_eq!(states(), ["in_progress", "in_progress"]);
+    let submit = ["agents", "chantier", "submit", "--chantier", "alpha"];
+    let (code, d) = f.as_session(&old, &submit);
+    assert_eq!(code, 0, "{d}");
+    assert_eq!(states(), ["to_validate", "in_progress"]);
+    let (code, d) = f.as_session(&new, &submit);
+    assert_eq!(code, 0, "{d}");
+    assert_eq!(states(), ["to_validate", "to_validate"]);
+    // one notice each: the second did not replace the first
+    let (_, d) = f.run(&["agents", "push", "list"], &[]);
+    let told = d["pushes"].as_array().unwrap().iter();
+    let mut told: Vec<_> = told.map(|p| p["session"].as_str().unwrap()).collect();
+    told.sort_unstable();
+    let mut both = [old, new];
+    both.sort_unstable();
+    assert_eq!(told, both);
+}
+
+#[test]
+fn after_its_repository_changed_project_a_session_gives_its_own_review_and_stops_no_namesake() {
+    let (f, old, new) = moved("moved-review");
+    let role = |id: &str, role: &str| {
+        f.plant("session", id, "role", role);
+        f.plant("session", id, "card", &stamp_of(role));
+    };
+    role(&old, "reviewer");
+    let give = ["--chantier", "alpha", "--locator", "acme/app#1"];
+    let give = [&["agents", "chantier", "review"][..], &give].concat();
+    let (code, d) = f.as_session(&old, &give);
+    assert_eq!(code, 0, "{d}");
+    let review = ["p", "q"].map(|p| show_in(&f, p)["review"].clone());
+    assert_eq!(review, ["acme/app#1", ""]);
+    role(&new, "orchestrator");
+    let (code, d) = f.as_session(&new, &["agents", "session", "stop", "--id", &old]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "stop_not_allowed"));
+}
+
 #[test]
 fn the_reviewer_gives_the_review_once_another_role_is_refused_and_the_pilot_may_change_it_row_40() {
     // ST-192 D-12: only the reviewer card lists `agents.chantier.review`
@@ -291,6 +358,12 @@ fn the_reviewer_gives_the_review_once_another_role_is_refused_and_the_pilot_may_
     assert_eq!(code, 0, "{d}");
     let (code, _) = f.as_session(&a, &give("acme/app#1"));
     assert_eq!(code, 0, "the same value again is not a change");
+    let url = "https://github.com/acme/app/pull/1";
+    let (code, _) = f.as_session(&a, &give(url));
+    assert_eq!(code, 0, "its URL is the same review");
+    f.plant("chantier", "alpha", "review", url);
+    let (code, _) = f.as_session(&a, &give(url));
+    assert_eq!(code, 0, "one stored as its URL before");
     let (code, d) = f.as_session(&a, &give("acme/app#2"));
     assert_eq!((code, failure(&d).2.as_str()), (1, "review_set"));
     assert_eq!(f.show("alpha")["review"], "acme/app#1");
@@ -382,85 +455,10 @@ impl Fx {
         let body = format!(r#"{{"state":"{state}","merged":{merged},"head":{{"sha":"{head}"}}}}"#);
         std::fs::write(self.dir.join("pr.json"), body).unwrap();
     }
-
-    fn items_with(&self, prefix: &str) -> usize {
-        let (_, d) = self.run(&["item", "list"], &[]);
-        let rows = d["items"].as_array().unwrap().clone();
-        let starts = |r: &&Json| r["id"].as_str().unwrap().starts_with(prefix);
-        rows.iter().filter(starts).count()
-    }
 }
 
-#[test]
-fn two_processes_ending_at_once_ask_one_question_and_return_once_prop_5() {
-    let f = fx("two-ends");
-    let a = session_of(&f.launch("alpha", "story-writer"));
-    let (code, d) = f.run(&["agents", "session", "stop", "--id", &a], &[]);
-    assert_eq!(code, 0, "{d}");
-    f.validate_all("alpha");
-    let give = [
-        "agents",
-        "chantier",
-        "review",
-        "--chantier",
-        "alpha",
-        "--locator",
-        "acme/app#7",
-    ];
-    assert_eq!(f.run(&give, &[]).0, 0);
-    // the review head is unknown here: the copy is kept (`unreadable`), the session goes
-    f.pr(true, &"f".repeat(40));
-    let rev = f
-        .rev_for(&["agents", "chantier", "end", "--chantier", "alpha"])
-        .unwrap();
-    let args = [
-        "agents",
-        "chantier",
-        "end",
-        "--chantier",
-        "alpha",
-        "--rev",
-        &rev,
-    ];
-    let spawn = || {
-        let mut c = f.c.cmd(&args, &f.vars(&[]));
-        c.stdout(std::process::Stdio::piped()).spawn().unwrap()
-    };
-    let (one, two) = (spawn(), spawn());
-    let (x, y) = (
-        one.wait_with_output().unwrap(),
-        two.wait_with_output().unwrap(),
-    );
-    let say = |o: &std::process::Output| String::from_utf8_lossy(&o.stdout).into_owned();
-    let codes = (x.status.code(), y.status.code());
-    assert_eq!(codes, (Some(0), Some(0)), "{} {}", say(&x), say(&y));
-    assert_eq!(f.items_with("cl-alpha-"), 1, "one question, not two");
-    let shown = f.show("alpha");
-    assert_eq!(shown["question"], "cl-alpha-1");
-    assert_eq!(shown["end"], "ended");
-    // the session was returned once: its private files are gone
-    assert!(
-        !f.c.store
-            .parent()
-            .unwrap()
-            .join("sessions")
-            .join(&a)
-            .exists()
-    );
-    // the copy is kept and intact
-    let copy =
-        f.c.store
-            .parent()
-            .unwrap()
-            .join("worktrees")
-            .join(anvil_agents::key::id("p-", "p"))
-            .join("alpha")
-            .join(&a);
-    assert!(copy.exists());
-}
-
-/// The review given and merged, the work item ready to end: `end` has to read the forge.
-fn ready_to_end(f: &Fx) {
+/// The review given and merged, one copy left: `resources` has to read the forge.
+fn merged_with_a_copy(f: &Fx) {
     let a = session_of(&f.launch("alpha", "story-writer"));
     assert_eq!(f.run(&["agents", "session", "stop", "--id", &a], &[]).0, 0);
     f.validate_all("alpha");
@@ -477,31 +475,36 @@ fn ready_to_end(f: &Fx) {
     f.pr(true, &"f".repeat(40));
 }
 
+const RESOURCES: [&str; 5] = ["agents", "chantier", "resources", "--chantier", "alpha"];
+
 fn gh_tokens(f: &Fx) -> Vec<String> {
     let log = std::fs::read_to_string(f.dir.join("gh-tokens")).unwrap_or_default();
     log.lines().map(String::from).collect()
 }
 
 #[test]
-fn the_end_reads_the_review_with_the_environment_account_never_the_ambient_login() {
+fn the_review_is_read_with_the_environment_account_never_the_ambient_login() {
     // ST-148 F-1: the agents module's forge.
     let f = fx("end-token");
-    ready_to_end(&f);
-    let (code, d) = f.run(&["agents", "chantier", "end", "--chantier", "alpha"], &[]);
+    merged_with_a_copy(&f);
+    let (code, d) = f.run(&RESOURCES, &[]);
     assert_eq!(code, 0, "{d}");
+    assert_eq!(d["resources"][0]["kind"], "copy", "{d}");
     let tokens = gh_tokens(&f);
     assert!(!tokens.is_empty());
     assert!(tokens.iter().all(|t| t == "tok-alice"), "{tokens:?}");
 }
 
 #[test]
-fn the_end_without_an_account_does_not_read_the_forge() {
+fn without_an_account_the_forge_is_not_read() {
     let f = fx_with("end-no-account", false);
-    ready_to_end(&f);
-    let (code, d) = f.run(&["agents", "chantier", "end", "--chantier", "alpha"], &[]);
-    // No account: the review is unreadable, so the chantier is not ended (as a forge outage).
-    assert_ne!(code, 0, "{d}");
-    assert_eq!(d["error"]["id"], "chantier_not_ended", "{d}");
+    merged_with_a_copy(&f);
+    let (code, d) = f.run(&RESOURCES, &[]);
+    // no account: the review does not read, so the copy is kept (as a forge outage)
+    assert_eq!(code, 0, "{d}");
+    let copy = &d["resources"][0];
+    assert_eq!(copy["kind"], "copy", "{d}");
+    assert_eq!(copy["verdict"], "kept: unreadable", "{d}");
     assert!(gh_tokens(&f).is_empty());
 }
 
@@ -509,8 +512,6 @@ fn the_end_without_an_account_does_not_read_the_forge() {
 fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
     let f = fx("lock");
     f.launch("alpha", "story-writer");
-    f.validate_all("alpha");
-    f.pr(true, &"f".repeat(40));
     let data = f.c.store.parent().unwrap().to_path_buf();
     let held = std::fs::OpenOptions::new()
         .create(true)
@@ -519,14 +520,16 @@ fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
         .unwrap();
     held.lock().unwrap();
     let rev = f
-        .rev_for(&["agents", "chantier", "end", "--chantier", "alpha"])
+        .rev_for(&["agents", "chantier", "review", "--chantier", "alpha"])
         .unwrap();
     let args = [
         "agents",
         "chantier",
-        "end",
+        "review",
         "--chantier",
         "alpha",
+        "--locator",
+        "acme/app#7",
         "--rev",
         &rev,
     ];
@@ -538,11 +541,11 @@ fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
     std::thread::sleep(std::time::Duration::from_millis(800));
     assert!(
         child.try_wait().unwrap().is_none(),
-        "ended while the lock was held"
+        "written while the lock was held"
     );
     drop(held);
     assert_eq!(child.wait().unwrap().code(), Some(0));
-    assert_eq!(f.show("alpha")["end"], "ended");
+    assert_eq!(f.show("alpha")["review"], "acme/app#7");
 }
 
 #[test]
@@ -648,4 +651,115 @@ fn a_new_story_keeps_its_plan_and_its_sheet_in_the_store_whatever_the_repository
         (rows[0]["source"].as_str(), rows[0]["waiting"].as_str()),
         (Some("store"), Some("plan"))
     );
+}
+
+// CTDD: ST-217 "Rows PR B adds": a refusal in the store never hides a work item from the page
+#[test]
+fn a_stored_refusal_is_read_over_http_in_list_and_show() {
+    use support::surfaces::{Env, gui};
+    let f = fx("refused-http");
+    let session = session_of(&f.launch("alpha", "story-writer"));
+    let attempt = f.show("alpha")["attempt"].as_i64().unwrap();
+    // the session no longer holds the current attempt: the refusal counts; a terminal one, which
+    // the reconcile that `serve` runs at its start does not launch again
+    f.plant("session", &session, "attempt", "1000");
+    let key = anvil_agents::key::scoped("p", "alpha");
+    for (field, value) in [
+        ("id", "story_blocked"),
+        ("message", "alpha is after st-8 (open)"),
+        ("at", "5000"),
+        ("attempt", &attempt.to_string()),
+        ("tries", "3"),
+        ("cause", "prerequisite_open"),
+        ("after", "st-8"),
+    ] {
+        f.plant("chantier", &key, &format!("launch_refused_{field}"), value);
+    }
+    let vars = f.vars(&[]);
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vars.iter().map(|(k, v)| (k.into(), v.into())).collect(),
+    };
+    let server = gui::Server::start(&env, &[]);
+    let read = |path: &str| {
+        let r = gui::page(server.port, "GET", path, "");
+        assert_eq!(r.json()["ok"], true, "{path}: {}", r.json());
+        success(&r.json())
+    };
+    let want = serde_json::json!({
+        "id": "story_blocked", "class": "terminal", "message": "alpha is after st-8 (open)",
+        "at": 5000, "attempt": attempt, "tries": 3, "cause": "prerequisite_open", "after": "st-8",
+    });
+    let list = read("/api/agents.chantier.list");
+    assert_eq!(list["chantiers"][0]["launch_refused"], want, "{list}");
+    let show = read("/api/agents.chantier.show?input=%7B%22chantier%22%3A%22alpha%22%7D");
+    assert_eq!(show["launch_refused"], want, "{show}");
+}
+
+// CTDD: RG-240-1: only the pilot ends a work item, through every surface as built
+#[test]
+fn only_the_pilot_ends_a_work_item_on_the_command_line_mcp_and_http_rg_240_1() {
+    use support::surfaces::{Env, gui, mcp};
+    let f = fx("end-surfaces");
+    merged_with_a_copy(&f);
+    let session = f.c.ok(&["agents", "session", "list"])["sessions"][0]["id"].clone();
+    let session = session.as_str().expect("a session");
+    let rev = f.show("alpha")["rev"].as_i64().expect("rev");
+    let vars = f.vars(&[]);
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vars.iter().map(|(k, v)| (k.into(), v.into())).collect(),
+    };
+    // from here on: nothing written, the forge never called
+    let writes = std::cell::Cell::new(f.c.writes());
+    let forget = || {
+        let _ = std::fs::remove_file(f.dir.join("gh-tokens"));
+        writes.set(f.c.writes());
+    };
+    let untouched = |who: &str| {
+        assert_eq!(f.c.writes(), writes.get(), "{who}: the store changed");
+        assert_eq!(gh_tokens(&f), Vec::<String>::new(), "{who}: forge called");
+    };
+    let refusal = |d: &Json| d["error"]["id"].as_str().unwrap_or_default().to_string();
+
+    forget();
+    let n = rev.to_string();
+    let end = [
+        "agents",
+        "chantier",
+        "end",
+        "--chantier",
+        "alpha",
+        "--rev",
+        &n,
+    ];
+    let (code, d) = f.run(&end, &[]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"), "{d}");
+    untouched("command line");
+    let (code, d) = f.as_session(session, &end);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"), "{d}");
+    untouched("command line of a session");
+
+    let input = serde_json::json!({"chantier": "alpha", "rev": rev});
+    let mut client = mcp::Client::start(&env);
+    let tools = client.tools();
+    assert!(tools.iter().any(|t| t == "agents_chantier_show"));
+    assert!(!tools.iter().any(|t| t == "agents_chantier_end"));
+    let r = client.call("agents_chantier_end", input.clone());
+    assert_eq!(refusal(&r["structuredContent"]), "pilot_only", "{r}");
+    client.close();
+    untouched("mcp");
+
+    let server = gui::Server::start(&env, &[]);
+    let port = server.port;
+    // the reconcile `serve` runs at its start is over
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    forget();
+    let r = gui::page(port, "POST", "/api/agents.chantier.end", &input.to_string());
+    assert_eq!(refusal(&r.json()), "presence_required", "{}", r.body);
+    untouched("plain http");
+    let body = serde_json::json!({ "input": input }).to_string();
+    let r = gui::page(port, "POST", "/api/pilot/agents.chantier.end", &body);
+    assert_eq!(refusal(&r.json()), "presence_required", "{}", r.body);
+    untouched("pilot route without a window");
 }

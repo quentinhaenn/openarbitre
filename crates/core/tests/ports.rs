@@ -221,6 +221,7 @@ fn obj(state: ForgeState, version: u64, head: Option<&str>) -> ForgeObject {
         state,
         version,
         head: head.map(Into::into),
+        base: None,
         passed: false,
     }
 }

@@ -1,5 +1,5 @@
 {
-  "key": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+  "key": "3ac1911df6f9f835ea4a5c2c9ffa93705acfaf0d4f5c0a9e0108bb9a355346ab",
   "analyzers": [
     {
       "limits": [],
@@ -11,7 +11,7 @@
       "limits": [],
       "name": "impact",
       "status": "ok",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "limits": [],
@@ -29,13 +29,13 @@
       "limits": [],
       "name": "structural",
       "status": "ok",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "limits": [],
       "name": "tests",
       "status": "ok",
-      "version": "1"
+      "version": "1+extractor-4"
     }
   ],
   "base": {

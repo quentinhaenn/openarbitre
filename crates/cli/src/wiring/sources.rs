@@ -496,6 +496,7 @@ mod tests {
             state,
             version: 1,
             head: None,
+            base: None,
             passed,
         }
     }

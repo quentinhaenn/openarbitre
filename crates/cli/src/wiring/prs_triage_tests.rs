@@ -92,6 +92,7 @@ fn pr(locator: &str, base: &str, files: &[&str]) -> Pr {
         changed_files: files.len() as u64,
         paths_truncated: false,
         base_oid: base.into(),
+        body_hash: String::new(),
     }
 }
 
@@ -270,6 +271,7 @@ fn a_row_carries_group_difficulty_crates_and_the_stored_decision_count() {
         decisions_error: None,
         impact: None,
         base_refused: Some(false),
+        analysis: Some(anvil_diff::analyzers::indexed_version().into()),
     };
     f.diff_record("summary", HEAD, "body", &summary.to_body());
     let big = Pr {
@@ -279,7 +281,7 @@ fn a_row_carries_group_difficulty_crates_and_the_stored_decision_count() {
         deletions: 51,
         ..pr("acme/app#1", &f.base, &["crates/a/x.rs", "crates/b/y.rs"])
     };
-    let rows = f.rows(vec![big]);
+    let rows = f.rows(vec![big.clone()]);
     let want = [
         ("group", Value::Int(2)),
         ("decisions", Value::Int(7)),
@@ -288,6 +290,16 @@ fn a_row_carries_group_difficulty_crates_and_the_stored_decision_count() {
     ];
     for (k, v) in want {
         assert_eq!(field(&rows[0], k), Some(&v), "{k}");
+    }
+    // a summary of another analysis, or one that does not say, gives no count (ST-225)
+    for analysis in [Some("1+extractor-0".to_string()), None] {
+        let old = Summary {
+            analysis,
+            ..summary.clone()
+        };
+        f.diff_record("summary", HEAD, "body", &old.to_body());
+        let rows = f.rows(vec![big.clone()]);
+        assert_eq!(field(&rows[0], "decisions"), None, "{:?}", old.analysis);
     }
     let _ = std::fs::remove_dir_all(&f.dir);
 }

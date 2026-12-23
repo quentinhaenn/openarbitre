@@ -104,6 +104,8 @@ pub struct ForgeObject {
     /// Changes whenever the object does.
     pub version: u64,
     pub head: Option<String>,
+    /// The branch a review merges into; `None` when the forge does not say, or for a CI run.
+    pub base: Option<String>,
     /// A finished CI run succeeded (ST-34 amendment); `false` for anything else.
     pub passed: bool,
 }

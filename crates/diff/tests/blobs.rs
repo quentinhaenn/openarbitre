@@ -3,6 +3,7 @@
 
 mod eval_support;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -236,7 +237,8 @@ impl Analyzer for Cites {
     }
 }
 
-/// Child half of the count: one build of every shipped analyzer and `Cites`, on what the parent prepared.
+/// Child half of the count: one build of every shipped analyzer and `Cites`, then its declared sources, on what the
+/// parent prepared.
 #[test]
 fn counted_build_child() {
     let var = |k: &str| std::env::var(k).ok();
@@ -257,9 +259,15 @@ fn counted_build_child() {
         cites.0 * c.blocks.len(),
         "all verified"
     );
+    let sources = anvil_diff::declared::collect(Path::new(&root), &c);
+    let of = |source: &str| sources.items.iter().filter(|i| i.source == source).count();
+    let files: BTreeSet<&str> = c.blocks.iter().map(|b| b.path.as_str()).collect();
+    let sheets = files.iter().filter(|f| f.starts_with(".ctdd/")).count();
+    assert_eq!(of("comment"), files.len() - sheets, "one comment per file");
+    assert_eq!((of("cycle_doc"), sheets * 2), (sheets, files.len()));
 }
 
-/// The git processes of one build of `files` changed files with `cites` evidence items each: `<GIT_NO_LAZY_FETCH> <args>`.
+/// The git processes of one build of `files` changed files and as many story sheets, with `cites` evidence items each: `<GIT_NO_LAZY_FETCH> <args>`.
 fn processes(tag: &str, files: usize, cites: usize) -> Vec<String> {
     processes_with(tag, files, cites, "")
 }
@@ -269,11 +277,16 @@ fn processes_with(tag: &str, files: usize, cites: usize, extra: &str) -> Vec<Str
     let d = repo(tag);
     let named = |v: u8| -> Vec<(String, Vec<u8>)> {
         (0..files)
-            .map(|i| {
-                (
-                    format!("src/f{i}.rs"),
-                    format!("pub fn f{i}() -> u8 {{\n    {v}\n}}\n").into_bytes(),
-                )
+            .flat_map(|i| {
+                let code = format!("// v{v}\npub fn f{i}() -> u8 {{\n    {v}\n}}\n");
+                let sheet = format!("## Why\n\nv{v}\n");
+                [
+                    (format!("src/f{i}.rs"), code.into_bytes()),
+                    (
+                        format!(".ctdd/stories/ST-{i}/01_story.md"),
+                        sheet.into_bytes(),
+                    ),
+                ]
             })
             .collect()
     };
@@ -324,10 +337,11 @@ fn the_git_processes_of_a_build_do_not_grow_with_files_or_evidence() {
     let large = processes("blobs-count-l", 12, 20);
     assert_eq!(small.len(), large.len(), "{large:#?}");
     let of = |what: &str| large.iter().filter(|l| l.contains(what)).count();
-    assert_eq!(of(" ls-tree -r "), 2, "one listing per commit: {large:#?}");
+    // the declared sources read the head through a reader of their own
+    assert_eq!(of(" ls-tree -r "), 3, "one listing per commit: {large:#?}");
     assert_eq!(
         of("cat-file --batch"),
-        2,
+        3,
         "one reader per commit: {large:#?}"
     );
     assert_eq!(of("cat-file blob"), 0, "{large:#?}");
@@ -358,4 +372,60 @@ fn a_reader_that_dies_drops_no_evidence() {
         all.iter().any(|l| l.contains("cat-file blob")),
         "read one by one: {all:#?}"
     );
+}
+
+/// Fails when told to.
+struct Broken;
+
+impl Analyzer for Broken {
+    fn name(&self) -> &'static str {
+        "broken"
+    }
+    fn version(&self) -> &'static str {
+        "1"
+    }
+    fn run(&self, _: &Context) -> Result<Output, String> {
+        Err("no".into())
+    }
+}
+
+#[test]
+fn a_build_says_whether_every_read_of_it_worked() {
+    use anvil_diff::analyzers;
+    use anvil_diff::comparison::build_checked;
+    let d = repo("sound");
+    let lib = b"pub mod a;\npub mod big;\n";
+    let big = vec![b'/'; 1_100_000];
+    let base = commit(
+        &d,
+        &[
+            (
+                "Cargo.toml",
+                b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n",
+            ),
+            ("src/lib.rs", lib),
+            ("src/big.rs", &big),
+            ("src/a.rs", b"pub fn one() {}\n"),
+        ],
+    );
+    let head = commit(&d, &[("src/a.rs", b"pub fn one() {}\npub fn two() {}\n")]);
+    let shipped = analyzers::all();
+    let build = |extra: Option<&dyn Analyzer>| {
+        let mut all: Vec<&dyn Analyzer> = shipped.iter().map(|a| a.as_ref()).collect();
+        all.extend(extra);
+        let (out, sound) =
+            build_checked(&d, &base, &head, &all, &anvil_codegraph::extract_rust).unwrap();
+        assert!(matches!(out, Outcome::Built(_)));
+        sound
+    };
+    assert!(build(None), "a file over the size limit is not a failure");
+    assert!(!build(Some(&Broken)));
+    // an unchanged file that only the analyzers read, gone from the object store
+    let oid = git(&d, &["rev-parse", "HEAD:src/lib.rs"]);
+    let at = d.join(".git/objects").join(&oid[..2]).join(&oid[2..]);
+    let away = d.join("away");
+    fs::rename(&at, &away).unwrap();
+    assert!(!build(None));
+    fs::rename(&away, &at).unwrap();
+    assert!(build(None));
 }

@@ -2,10 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::rc::Rc;
 
 use crate::blocks::run_git_output;
 use anvil_core::Value;
 
+use crate::blobs::Blobs;
 use crate::checkout::{entry_at, read_at};
 use crate::compose::reference_value;
 use crate::mechanical::{HASH_EXT, SENSITIVE_NAMES, SLASH_EXT};
@@ -242,8 +244,9 @@ pub struct Sources {
 pub fn collect(root: &Path, c: &Comparison) -> Sources {
     let mut out = Sources::default();
     commits(root, c, &mut out);
-    comments(root, c, &mut out);
-    cycle_docs(root, c, &mut out);
+    let blobs = Blobs::new(root);
+    comments(&blobs, c, &mut out);
+    cycle_docs(&blobs, c, &mut out);
     out.limit(
         "pr_body_unavailable",
         "the pull request body is not stored locally",
@@ -364,10 +367,14 @@ fn is_trailer(line: &str) -> bool {
     })
 }
 
-/// The text of `path` at the head.
-fn head_text(root: &Path, c: &Comparison, path: &str) -> Result<String, ReadError> {
-    let bytes = read_at(root, &entry_at(root, &c.head, path)?)?;
-    String::from_utf8(bytes).map_err(|_| ReadError::Git("not UTF-8".into()))
+/// The text of `path` at the head; what the shared reader has no text for is read alone, to know why.
+fn head_text(blobs: &Blobs, c: &Comparison, path: &str) -> Result<Rc<str>, ReadError> {
+    if let Some(text) = blobs.text(&c.head, path) {
+        return Ok(text);
+    }
+    let bytes = read_at(blobs.root(), &entry_at(blobs.root(), &c.head, path)?)?;
+    let text = String::from_utf8(bytes).map_err(|_| ReadError::Git("not UTF-8".into()))?;
+    Ok(text.into())
 }
 
 fn blob_item(
@@ -403,7 +410,7 @@ fn unmarked<'a>(line: &'a str, prefix: &str) -> &'a str {
 }
 
 /// Every full-line comment run of the head holding an added line, one read per file (A5).
-fn comments(root: &Path, c: &Comparison, out: &mut Sources) {
+fn comments(blobs: &Blobs, c: &Comparison, out: &mut Sources) {
     let mut files: Vec<(&str, BTreeSet<u32>)> = Vec::new();
     for b in &c.blocks {
         let new = b.fragments.iter().filter(|f| f.side == Side::New);
@@ -414,11 +421,17 @@ fn comments(root: &Path, c: &Comparison, out: &mut Sources) {
         }
     }
     for (path, new) in files {
-        file_comments(root, c, path, &new, out);
+        file_comments(blobs, c, path, &new, out);
     }
 }
 
-fn file_comments(root: &Path, c: &Comparison, path: &str, new: &BTreeSet<u32>, out: &mut Sources) {
+fn file_comments(
+    blobs: &Blobs,
+    c: &Comparison,
+    path: &str,
+    new: &BTreeSet<u32>,
+    out: &mut Sources,
+) {
     let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
     let prefix = if SLASH_EXT.contains(&ext) {
@@ -431,7 +444,7 @@ fn file_comments(root: &Path, c: &Comparison, path: &str, new: &BTreeSet<u32>, o
     if new.is_empty() {
         return;
     }
-    let Ok(text) = head_text(root, c, path) else {
+    let Ok(text) = head_text(blobs, c, path) else {
         out.unreadable(format!("{path} at {}", c.head));
         return;
     };
@@ -475,7 +488,7 @@ fn file_comments(root: &Path, c: &Comparison, path: &str, new: &BTreeSet<u32>, o
 }
 
 /// The role-bearing passages of the story sheets the change touches (A6).
-fn cycle_docs(root: &Path, c: &Comparison, out: &mut Sources) {
+fn cycle_docs(blobs: &Blobs, c: &Comparison, out: &mut Sources) {
     let stories: BTreeSet<&str> = c
         .blocks
         .iter()
@@ -484,7 +497,7 @@ fn cycle_docs(root: &Path, c: &Comparison, out: &mut Sources) {
         .collect();
     for id in stories {
         let path = format!(".ctdd/stories/{id}/01_story.md");
-        match head_text(root, c, &path) {
+        match head_text(blobs, c, &path) {
             Ok(text) => out.items.extend(
                 passages(&text)
                     .into_iter()

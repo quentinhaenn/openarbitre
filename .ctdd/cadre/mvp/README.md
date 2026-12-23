@@ -12,6 +12,7 @@ The product goal is to delegate execution while retaining the ability to underst
 1. Read [execution.md](execution.md) (graph and autonomy protocol), the latest handoff below and the current Git and PR state. Check for work in progress before allocating story IDs.
 2. **The launch gate is open** (pilot, 2026-12-20). Only units of a wave whose plans the pilot validated may write logic ([execution.md §2](execution.md#2-autonomy-protocol)).
 3. Once open, units start in the order of [execution.md](execution.md); each implementation story follows its own C-TDD cycle and gates, its plan validated by the pilot with its wave.
+   What the pilot decided, what waits for him and what is not ready to be asked: [arbitrations.md](arbitrations.md), updated in the same PR as the log.
 4. Only the general orchestrator updates this log. Each stream reports the unit, PR and head, demonstrated outcome, next unit, blocker and decision needed. Reconcile against actual code and checks at each handoff; never infer completion from an agent exit or a merged planning PR.
 5. After all three exits and the integrated rehearsal pass, freeze the MVP and the revised study conditions. Only then run paired trials.
 
@@ -69,8 +70,15 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | Review: steady layout, honest disabled actions, quiet empty parts, unreadable source state | UX | ST-235 |
 | store states `deferred` and `admin_closed` (full cycle, after the ST-197 cutover; reason, author, date, ref; resume conditions; never bypasses a mandatory validation; store, Work and Needs you consistent) | A | ST-236 |
 | homonymous stories in different repositories: identity includes repository and project, working copies of one story stay deduplicated | UX | ST-237 |
+| Verify: page not blocked, no false PASS, then faster | Laws | ST-238 |
+| approval of every phase on evidence that was shown | UX | ST-239 |
+| only the pilot ends a work item | C | ST-240 |
+| registered accesses for external sessions (paused) | C | ST-241 |
+| Review read in three levels | C.3 | ST-242 |
+| one model of identity and authorisation (paused) | all | ST-243 |
+| S-A6 delivery of the pilot's requests to the right agent | A | ST-244 |
 
-**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-238.
+**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-245.
 
  Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
@@ -258,3 +266,10 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-22 | C | **ST-241 (pilot): agreement in principle** on the two amendments (an access holds only with its original private file, so an older store revives no revoked access; over HTTP only the pilot with presence writes a result). **Not the final signature.** Limits: a whole disk put back from a snapshot is not seen; Time Machine not tried. | c-work-2212b: the HTTP test of #634 on a real throwaway server, then the signature is asked |
 | 2026-12-22 | Laws | **ST-238, new order:** make Verify fast before making it asynchronous. Trace file kept open: **Light cycle approved by the pilot for this change only** (`crates/ctdd` is a Full zone), with an independent review and identical verdicts before and after on this repository. Then the run limited to the tests the laws name (contract row to sign). P-1 paused until the new duration is measured. **Defect found:** a source replaced by one with an older date is not rebuilt by cargo, so a verdict can be wrong. Reproduced on a small crate; rare; the usual git commands do not cause it. No fix yet. | verify-st238: duration of a forced rebuild, then one choice for the pilot |
 | 2026-12-22 | all | **Slow reads:** the shared build folders were not ignored by git; `/target-*/` added to `.git/info/exclude` (local). **Disk:** with the pilot's yes, three build folders deleted (`tb583` of an old job, `E-1/validity/.target`, `target/debug`): 50 GiB free instead of 15. | ST-229: total disk rule, exact text of policy D to the pilot |
+| 2026-12-22 | all | **Pilot's answers, evening:** a merge with `diff` off needs a reason (#653); the six refusals of ST-208 signed; ST-242 in three levels, mock-up to be seen before the final validation; rows W-1, W-3, X-4 signed; description of a pull request displayed only; authorisations through the page in principle, with three conditions. Wording and state: [arbitrations.md](arbitrations.md), opened at his request. | each stream has its part |
+| 2026-12-22 | A | **#646 merged and deployed** (signed binary `1b394f84`, 22:45): a refused launch no longer breaks the work item list. **Not checked:** the real store. | done |
+| 2026-12-22 | all | **Safety, until A-10 is closed:** no `anvil` command on a copy or a backup of the real store. Tried on throwaway stores: it stops or resumes the original's sessions. Every session searched its own traces: none did it. | auth-architecture |
+| 2026-12-22 | Laws | **#651 merged:** one Verify at a time from the page, the page stays usable meanwhile. Whole `anvil` crate without conformance: 2337 of 2339; two terminal tests over their time limit on a loaded machine, both pass alone, 3 times of 3. **Limit:** a Verify that hangs refuses the next ones until the service restarts. | deployment |
+| 2026-12-22 | all | **Late evening:** stream leads hand off to Sonnet sessions (`.claude/epics/handoff-*.md`), each started when its slot comes. **#636** (journeys leave nothing behind), **#652** (runner) and **#662** (ST-242 delivery 1: long sections of Review folded) merged; the page of #662 is served, no Rust change. **#659** (false PASS of Verify) corrected after its review: 93 law tests pass, whole crate not run. | slot: c-work, then #628, #635, ST-239, campaign, #650 |
+| 2026-12-23 | all | **Refocus (pilot):** back to the critical path. K0.1, S-A2, S-A3 and S-A4 are done; S-A1, B.3 and the wiring of C.3 are partly done; S-A6 and the rehearsals are not started, and no record of R0 to R5 was found. Paused and finished units: D-24 of [arbitrations.md](arbitrations.md). The next units run from Anvil (D-25). | orchestrator |
+| 2026-12-23 | C | **#618, #605, #632 and #634 merged** (`2f0c3dcd`). On the merged tree: 2246 targeted tests, 1051 interface tests, conformance checks 1 and 2; check 7 passed on each branch, not on the merged tree. | signed deployment |

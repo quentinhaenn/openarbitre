@@ -1,6 +1,13 @@
 // Markdown as data blocks (ST-173, R-UI-8): plain strings only, never HTML.
 export type Block = { t: 'h'; level: number; text: string } | { t: 'p'; text: string } | { t: 'ul'; items: string[] } | { t: 'ol'; items: string[] } | { t: 'code'; text: string }
 
+const FENCE_END = /^\s*`{3,}\s*$/
+/** The first lines of a block: what follows its fence, unless a language name. */
+const fenced = (opening: string): string[] => {
+  const rest = opening.trim().replace(/^`+/, '').trim()
+  return !rest || /^[a-z][a-z0-9+#.-]*$/.test(rest) ? [] : [rest]
+}
+
 /** Blocks of a markdown text; every text is plain (never HTML). */
 export const mdBlocks = (text: string): Block[] => {
   const out: Block[] = []
@@ -18,7 +25,7 @@ export const mdBlocks = (text: string): Block[] => {
   }
   for (const raw of text.split('\n')) {
     if (code) {
-      if (/^\s*```/.test(raw)) {
+      if (FENCE_END.test(raw)) {
         out.push({ t: 'code', text: code.join('\n') })
         code = null
       } else code.push(raw)
@@ -28,7 +35,7 @@ export const mdBlocks = (text: string): Block[] => {
     let m: RegExpExecArray | null
     if (/^\s*```/.test(line)) {
       flush()
-      code = []
+      code = fenced(line)
     } else if (line.trim() === '') {
       flush()
     } else if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
@@ -130,7 +137,7 @@ export const mdDoc = (text: string): DocBlock[] => {
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]
     if (code) {
-      if (/^\s*```/.test(raw)) {
+      if (FENCE_END.test(raw)) {
         out.push({ t: 'code', text: code.join('\n') })
         code = null
       } else code.push(raw)
@@ -140,7 +147,7 @@ export const mdDoc = (text: string): DocBlock[] => {
     let m: RegExpExecArray | null
     if (/^\s*```/.test(line)) {
       flush()
-      code = []
+      code = fenced(line)
     } else if (line.trim() === '') flush()
     else if (line.includes('|') && lines[i + 1]?.includes('|') && SEP.test(lines[i + 1])) {
       flush()

@@ -6,7 +6,6 @@ import { byDeferral, goPlan, lineMs, liveCheck, LIVE_SAID, noVersionSentence, ou
 import { lastOk, reviewCounts, type ReviewCounts } from './counters.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
-import { decideInput, noteLine, staleLine } from './progress.ts'
 import { toAccounts, type Environment, type PrList } from './prs.ts'
 import { useScope } from './scope.ts'
 import { closeWindow, enrol, needsFreshClick, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
@@ -53,10 +52,10 @@ type Value = {
   readSetting: (action: string) => Promise<Result | null>
   /** Open the Touch ID window (prompt) unless this page already holds it; true when open. */
   reopenWindow: (why: string) => Promise<boolean>
-  /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
-  decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean, rev?: number, digest?: string) => Promise<boolean>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
   run: (action: string, input: Obj) => Promise<Result | null>
+  /** Like `run`, but neither waits for another action nor holds one back (ST-238). */
+  runAside: (action: string, input: Obj) => Promise<Result | null>
   /** Like `run`, but opens the Touch ID window first (merge, account): window first, then the pilot route; `null` when nothing was sent. */
   runInWindow: (action: string, input: Obj, why: string) => Promise<Result | null>
   enrolHere: () => Promise<void>
@@ -373,33 +372,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (action: string) => ((await ensureWindow('Open the Touch ID window to read this setting.')) ? pilot(action, { input: {} }) : null),
     [ensureWindow],
   )
-  const decide = useCallback(
-    async (chantier: string, option: string, note = '', project = '', extend = false, rev?: number, digest?: string): Promise<boolean> => {
-      let ok = false
-      await alone(async () => {
-        const r = await sent(pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend, rev, digest) }))
-        ok = r.ok
-        const moved = !r.ok && (r.id === 'rev_stale' || r.id === 'gesture_changed')
-        await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : moved ? staleLine(r.data ?? {}) : undefined)
-      })
-      return ok
+  const runAside = useCallback(
+    async (action: string, input: Obj): Promise<Result | null> => {
+      if (!windowOpen.current) return (setSay({ ok: false, text: notSent('the Touch ID window is closed.') }), null)
+      const r = await sent(post(action, { ...input }))
+      await reread(r)
+      return r
     },
-    [alone, finish],
+    [reread],
   )
   const run = useCallback(
     async (action: string, input: Obj): Promise<Result | null> => {
-      const held = busy.current ? HELD : windowOpen.current ? null : notSent('the Touch ID window is closed.')
-      if (held) return (setSay({ ok: false, text: held }), null)
+      if (busy.current) return (setSay({ ok: false, text: HELD }), null)
       busy.current = true
       try {
-        const r = await sent(post(action, { ...input }))
-        await reread(r)
-        return r
+        return await runAside(action, input)
       } finally {
         busy.current = false
       }
     },
-    [reread],
+    [runAside],
   )
   const switchModule = useCallback(
     async (module: string, enabled: boolean): Promise<Result | null> => {
@@ -442,8 +434,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, reload],
   )
   return (
     <Ctx.Provider value={value}>

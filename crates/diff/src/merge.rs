@@ -194,7 +194,7 @@ fn cycle(cycle: &Cycle) -> Vec<Reason> {
     else {
         return vec![warning(
             "no_work_item",
-            "No work item is attached to this change.",
+            "No work item names this pull request as its review: no cycle was checked.",
         )];
     };
     let refusal = |why: &String| refused("cycle_refused", why.clone());

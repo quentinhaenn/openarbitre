@@ -11,10 +11,22 @@ fn id<T: std::fmt::Debug>(r: Result<T, Refusal>) -> &'static str {
     r.expect_err("a refusal").id
 }
 
+/// The go of a gesture that merges nothing: only its fingerprint is displayed.
+fn shown(fingerprint: &str) -> Shown<'_> {
+    Shown {
+        fingerprint,
+        branch: "",
+        head: "",
+    }
+}
+
 #[test]
 fn go_nominal_then_copy_step() {
     let (i, e) = (item(Active, Pilot), ext());
-    assert_eq!(grant_checks(&facts(&i, &e, true), "F1"), Ok(Go::CheckCopy));
+    assert_eq!(
+        grant_checks(&facts(&i, &e, true), &shown("F1")),
+        Ok(Go::CheckCopy)
+    );
     assert_eq!(grant_copy(&CopyState::Conforming, 1), None);
 }
 
@@ -22,7 +34,7 @@ fn go_nominal_then_copy_step() {
 fn go_refusals_by_step() {
     let (active, pilot) = (item(Active, Pilot), ext());
     let go = |i: &anvil_core::Item, e: &Extension, playable, fp| {
-        grant_checks(&facts(i, e, playable), fp)
+        grant_checks(&facts(i, e, playable), &shown(fp))
     };
     let mut by_hand = ext();
     by_hand.form = "by_hand".into();
@@ -54,25 +66,28 @@ fn go_checks_run_in_the_fixed_order() {
     let active = item(Active, Pilot);
     let e = ext();
     // changed fingerprint (5) and blocked (6) -> changed
-    assert_eq!(id(grant_checks(&facts(&active, &e, false), "F0")), CHANGED);
+    assert_eq!(
+        id(grant_checks(&facts(&active, &e, false), &shown("F0"))),
+        CHANGED
+    );
     // not authorizable (1) and executing (4) -> not authorizable
     let mut both = ext();
     both.form = "decision".into();
     both.executing = true;
     assert_eq!(
-        id(grant_checks(&facts(&active, &both, true), "F1")),
+        id(grant_checks(&facts(&active, &both, true), &shown("F1"))),
         NOT_AUTHORIZABLE
     );
     // executing (4) and changed (5) -> executing
     let mut running = ext();
     running.executing = true;
     assert_eq!(
-        id(grant_checks(&facts(&active, &running, true), "F0")),
+        id(grant_checks(&facts(&active, &running, true), &shown("F0"))),
         EXECUTING
     );
     // blocked (6) wins over a stale copy (7): step 7 is never reached
     assert_eq!(
-        id(grant_checks(&facts(&active, &e, false), "F1")),
+        id(grant_checks(&facts(&active, &e, false), &shown("F1"))),
         NOT_PLAYABLE
     );
 }
@@ -82,16 +97,60 @@ fn a_repeated_go_changes_nothing_a_go_on_another_fingerprint_is_changed() {
     let i = item(Active, Pilot);
     let mut e = ext();
     e.authorized = authorized("F1");
-    assert_eq!(grant_checks(&facts(&i, &e, true), "F1"), Ok(Go::Unchanged));
+    assert_eq!(
+        grant_checks(&facts(&i, &e, true), &shown("F1")),
+        Ok(Go::Unchanged)
+    );
     // first answer wins even while executing or blocked
     e.executing = true;
-    assert_eq!(grant_checks(&facts(&i, &e, false), "F1"), Ok(Go::Unchanged));
-    assert_eq!(id(grant_checks(&facts(&i, &e, true), "F0")), CHANGED);
+    assert_eq!(
+        grant_checks(&facts(&i, &e, false), &shown("F1")),
+        Ok(Go::Unchanged)
+    );
+    assert_eq!(
+        id(grant_checks(&facts(&i, &e, true), &shown("F0"))),
+        CHANGED
+    );
     // authorization on a fingerprint the gesture no longer has: never "unchanged"
     let mut moved = ext();
     moved.fingerprint = "F2".into();
     moved.authorized = authorized("F1");
-    assert_eq!(id(grant_checks(&facts(&i, &moved, true), "F1")), CHANGED);
+    assert_eq!(
+        id(grant_checks(&facts(&i, &moved, true), &shown("F1"))),
+        CHANGED
+    );
+}
+
+// CTDD: ST-208 T-d, T-e, N-a: a go is for one fingerprint, one branch and one head
+#[test]
+fn a_go_for_another_branch_or_head_is_a_new_go_with_every_check() {
+    let i = item(Active, Pilot);
+    let mut e = ext();
+    e.authorized = authorized("F1");
+    let for_main = |a: Authorized| Authorized {
+        target_branch: "main".into(),
+        head: "h1".into(),
+        ..a
+    };
+    e.authorized = e.authorized.map(for_main);
+    let go = |e: &Extension, playable, branch, head| {
+        let shown = Shown {
+            fingerprint: "F1",
+            branch,
+            head,
+        };
+        grant_checks(&facts(&i, e, playable), &shown)
+    };
+    assert_eq!(go(&e, true, "main", "h1"), Ok(Go::Unchanged));
+    let others = [("release", "h1"), ("", "h1"), ("main", "h2"), ("main", "")];
+    for (b, h) in others {
+        assert_eq!(go(&e, true, b, h), Ok(Go::CheckCopy), "{b} {h}");
+        assert_eq!(id(go(&e, false, b, h)), NOT_PLAYABLE);
+    }
+    e.executing = true;
+    for (b, h) in others {
+        assert_eq!(id(go(&e, true, b, h)), EXECUTING);
+    }
 }
 
 #[test]
@@ -115,6 +174,10 @@ fn copy_state_of_the_go() {
         (r.field.as_str(), r.reason.as_str()),
         ("copy", "tracked files modified")
     );
+    let stale = go(CopyState::OriginChanged).unwrap();
+    let r = stale.refusal("r1");
+    assert_eq!((r.id, r.field.as_str()), (REVISION_STALE, "chantier"));
+    assert_eq!(stale.reason, "origin_changed");
     let stale = go(CopyState::Missing).unwrap();
     assert_eq!(stale.reason, "copy_missing");
     assert_eq!(stale.refusal("r1").reason, "missing");
@@ -268,9 +331,25 @@ fn codecs_round_trip_and_malformed_is_none() {
     let a = Authorized {
         fingerprint: "F".into(),
         at: 3,
+        target_branch: String::new(),
+        head: String::new(),
     };
     assert_eq!(a.encode(), r#"{"at":3,"fingerprint":"F"}"#);
-    assert_eq!(Authorized::decode(&a.encode()), Ok(Some(a)));
+    assert_eq!(Authorized::decode(&a.encode()), Ok(Some(a.clone())));
+    let a = Authorized {
+        target_branch: "main".into(),
+        head: "h1".into(),
+        ..a
+    };
+    let stored = r#"{"at":3,"fingerprint":"F","head":"h1","target_branch":"main"}"#;
+    assert_eq!(a.encode(), stored);
+    assert_eq!(Authorized::decode(stored), Ok(Some(a)));
+    for bad in [
+        r#"{"at":3,"fingerprint":"F","target_branch":1}"#,
+        r#"{"at":3,"fingerprint":"F","head":1}"#,
+    ] {
+        assert_eq!(Authorized::decode(bad), Err(Malformed), "{bad}");
+    }
     let s = Stale {
         reason: "head_moved".into(),
         seen_head: "h".into(),

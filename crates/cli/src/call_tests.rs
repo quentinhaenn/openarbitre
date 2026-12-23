@@ -409,16 +409,26 @@ mod st209_verify_in_execute {
         }
 
         fn run(&self, who: &Principal, repo: &Path) -> Result<Value, ActionError> {
+            self.act("law.verify", who, self.input(Some(repo)))
+        }
+
+        /// `law.compile` of `repo`, which writes its `.spec` files unless `check`.
+        fn compile(&self, who: &Principal, repo: &Path, check: bool) -> Result<Value, ActionError> {
+            let Value::Object(mut o) = self.input(Some(repo)) else {
+                panic!("object")
+            };
+            o.remove("target_dir");
+            o.insert("check".into(), Value::Bool(check));
+            self.act("law.compile", who, Value::Object(o))
+        }
+
+        fn act(&self, name: &str, who: &Principal, input: Value) -> Result<Value, ActionError> {
             let m = modules::all();
             let catalog = modules::catalog(&m, |_| true).unwrap();
-            let action = catalog
-                .actions()
-                .iter()
-                .find(|a| a.name == "law.verify")
-                .unwrap();
+            let action = catalog.actions().iter().find(|a| a.name == name).unwrap();
             execute(
                 action,
-                self.input(Some(repo)),
+                input,
                 who.author(),
                 who.clone(),
                 &m,
@@ -635,6 +645,80 @@ mod st209_verify_in_execute {
         f.passes(&Principal::LocalCli, &f.other);
     }
 
+    /// `law.compile` writes in the repository: the rule of `law.verify` holds for it, per caller.
+    #[test]
+    fn law_compile_writes_only_where_law_verify_may_run() {
+        let f = fx("compile");
+        let law = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50%\n\\reject \\with discount\n";
+        let code = "pub struct Quote { pub discount: u8 }\npub enum Refused { Discount }\n// CTDD: REF-01\n#[test]\nfn refused() {}\n";
+        let manifest = "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\n";
+        let all = [
+            &f.declared,
+            &f.theirs,
+            &f.other,
+            &f.wt,
+            &f.mine,
+            &f.peer,
+            &f.their_copy,
+        ];
+        for d in all {
+            std::fs::write(d.join("laws/pricing.law"), law).unwrap();
+            std::fs::create_dir_all(d.join("src")).unwrap();
+            std::fs::write(d.join("Cargo.toml"), manifest).unwrap();
+            std::fs::write(d.join("src/lib.rs"), code).unwrap();
+        }
+        let me = agent(Some("s-mine"));
+        let refused = [
+            (Principal::Pilot, &f.other),
+            (agent(None), &f.other),
+            (agent(Some("s-unstarted")), &f.other),
+            (me.clone(), &f.declared),
+            (me.clone(), &f.peer),
+            (me.clone(), &f.their_copy),
+            (me.clone(), &f.other),
+        ];
+        for (who, dir) in refused {
+            for check in [false, true] {
+                let e = f.compile(&who, dir, check).expect_err("refused");
+                assert_eq!(e.id(), "repo_not_declared", "{who:?} {dir:?} {check}");
+            }
+            assert!(!dir.join("laws/pricing.spec").exists(), "{who:?} {dir:?}");
+        }
+        let passing = [
+            (Principal::Pilot, &f.declared),
+            (Principal::Pilot, &f.wt),
+            (agent(None), &f.theirs),
+            (me, &f.mine),
+            (Principal::LocalCli, &f.other),
+        ];
+        for (who, dir) in passing {
+            for check in [false, true] {
+                f.compile(&who, dir, check)
+                    .unwrap_or_else(|e| panic!("{who:?} {dir:?} {check}: {e:?}"));
+                assert!(dir.join("laws/pricing.spec").exists(), "{who:?} {dir:?}");
+            }
+        }
+    }
+
+    /// Without `repo`, the current directory is held to the rule; what was checked is what runs.
+    #[test]
+    fn law_compile_without_repo_is_held_to_the_current_directory() {
+        let f = fx("compile-cwd");
+        let gate = |who: &Principal, repo: Option<&Path>| {
+            let input = f.input(repo);
+            modules::repo::declared("law.compile", input, &f.store, who, &SystemClock)
+        };
+        for who in [Principal::Pilot, agent(None), agent(Some("s-mine"))] {
+            assert_eq!(gate(&who, None).unwrap_err().id(), "repo_not_declared");
+        }
+        let laws = f.declared.join("laws");
+        assert_eq!(
+            gate(&Principal::Pilot, Some(&laws)),
+            Ok(f.input(Some(&f.declared)))
+        );
+        assert_eq!(gate(&Principal::LocalCli, None), Ok(f.input(None)));
+    }
+
     #[test]
     fn law_check_reads_declared_repositories_only() {
         let f = fx("check");
@@ -804,7 +888,14 @@ mod st207_interpret {
     fn the_wiring_replaces_what_the_caller_says_of_the_forge() {
         let (dir, store) = open("facts");
         let dir = s(&dir.to_string_lossy());
-        let told = |name: &str, pr: &str| with_forge(name, asked(pr), &store);
+        // `prepared` is only for `diff.report`, and has its own test (ST-225)
+        let told = |name: &str, pr: &str| {
+            let Value::Object(mut m) = with_forge(name, asked(pr), &store) else {
+                panic!()
+            };
+            assert_eq!(m.remove("prepared").is_some(), name == "diff.report");
+            Value::Object(m)
+        };
         assert_eq!(
             told("diff.report", "o/r#7"),
             obj(&[("pr", s("o/r#7")), ("data_dir", dir.clone())])

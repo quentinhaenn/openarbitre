@@ -191,6 +191,7 @@ fn build((ops, h, others, rf, pr, later): Gen) -> Scene {
     });
     s.wait = bit(1).then(|| since.clone()).flatten();
     s.patch_changed = bit(2).then(|| since.clone()).flatten();
+    s.rebind = bit(2).then(pr_now);
     s.request_open = bit(3).then(|| since.clone()).flatten();
     s.delivery_failed = bit(4).then(|| since.clone()).flatten();
     s.law_changed_since_plan = bit(5);
@@ -347,8 +348,6 @@ const KIND_TO_ROWS: [(Kind, &[&str]); 8] = [
     (Kind::Abandon, &["abandon"]),
 ];
 const NOT_OFFERED: [Kind; 2] = [Kind::Submit, Kind::Launch];
-/// The `rebind` action is not wired yet (ST-208 T-17b): never listed (RG-217-34).
-const NOT_YET: [Kind; 1] = [Kind::Rebind];
 
 #[test]
 fn kind_to_rows_is_complete() {
@@ -360,9 +359,6 @@ fn kind_to_rows_is_complete() {
             1,
             "{k:?} is in exactly one of KIND_TO_ROWS and NOT_OFFERED"
         );
-    }
-    for k in NOT_YET {
-        assert!(KIND_TO_ROWS.iter().any(|(x, _)| *x == k));
     }
 }
 
@@ -402,7 +398,8 @@ fn guard(kind: Kind, id: &str, s: &Scene) -> bool {
             (PrState::NoReview, true) | (PrState::Merged, _)
         ),
         Kind::Amend | Kind::Abandon => true,
-        Kind::Rebind | Kind::Submit | Kind::Launch => false,
+        Kind::Rebind => s.rebind.is_some() && !s.rec.review.is_empty(),
+        Kind::Submit | Kind::Launch => false,
     }
 }
 
@@ -441,6 +438,15 @@ fn event<'a>(id: &'a str, s: &'a Scene) -> Option<PilotEvent<'a>> {
         },
         "amend" => return None,
         "abandon" => PilotEvent::Abandon,
+        "rebind" => {
+            let pr = s.rebind.as_ref()?;
+            PilotEvent::Rebind {
+                head: &pr.head,
+                base: &pr.change.merge_base,
+                target: &pr.change.target,
+                pr: Some(pr),
+            }
+        }
         "end" => PilotEvent::End { end: End::Ended },
         _ if id.starts_with("back-") => PilotEvent::Reopen {
             phase,
@@ -470,10 +476,6 @@ proptest! {
             }
             for id in candidates(kind, &s) {
                 let is_listed = listed.contains(&id);
-                if NOT_YET.contains(&kind) {
-                    prop_assert!(!is_listed, "{id} is NOT_YET");
-                    continue;
-                }
                 let admitted = cell == Cell::Ok;
                 prop_assert_eq!(is_listed, admitted && guard(kind, &id, &s), "{} on {:?}", id, row);
                 let Some(ev) = event(&id, &s) else { continue };

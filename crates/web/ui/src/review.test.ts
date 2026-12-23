@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import type { Obj } from './api.ts'
 import { test } from 'node:test'
 import { toPrList } from './prs.ts'
 import {
-  ageWords, checkKind, rowKey, toggleOpen, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError,  reviewRows, ruleCoverage, staleBanner, toReview,
+  ageWords, checkKind, rowKey, toggleOpen, decisionCounts, heldLine, heldOf, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError,  reviewRows, ruleCoverage, staleBanner, toReview,
 } from './review.ts'
 
 const row = (o: object) => ({ locator: 'acme/app#1', head: 'a'.repeat(40), title: 't', checks: 'success', roles: ['assignee'], ...o })
@@ -101,10 +102,19 @@ test('stale reviews banner', () => {
   assert.equal(staleBanner(toReview({ stale_reviews: [{ decision: 'a', state: 'accepted', digest: '0123456789abcdef', head: 'b'.repeat(40) }, { decision: 'b', state: 'rejected', digest: 'fedcba9876543210', head: 'c'.repeat(40) }] }).stale), '2 reviews no longer apply: a, b changed since the head they were given on.')
 })
 
-test('the diff.review input', () => {
-  assert.deepEqual(diffReviewInput('acme/app#1', 'h', { id: 'd1', digest: 'dg' }, 'rejected', 'why'), { pr: 'acme/app#1', head: 'h', decision: 'd1', digest: 'dg', state: 'rejected', reason: 'why' })
-  assert.deepEqual(diffReviewInput('acme/app#1', 'h', { id: 'd1', digest: 'dg' }, 'accepted'), { pr: 'acme/app#1', head: 'h', decision: 'd1', digest: 'dg', state: 'accepted' })
-  assert.deepEqual(diffReviewInput('acme/app#1', 'h', { id: 'd1', digest: 'dg' }, 'to_review', 'ignored'), { pr: 'acme/app#1', head: 'h', decision: 'd1', digest: 'dg', state: 'to_review' })
+const held = (o: Obj = {}): Obj => ({ decision: 'd1', state: 'rejected', digest: '0123456789abcdef', head: 'b'.repeat(40), summary: 'old words', reason: 'too wide', blocks: true, ...o })
+
+test('a refusal a new analysis no longer matches is held, with its own words (ST-225)', () => {
+  const stale = toReview({ stale_reviews: [held(), held({ decision: 'd2', blocks: undefined }), { decision: 'd3', state: 'unreadable', digest: 'abcdabcdabcdabcd', blocks: true }] }).stale
+  const got = heldOf(stale)
+  assert.deepEqual(got.map((s) => s.decision), ['d1', 'd3'])
+  assert.deepEqual([got[0].summary, got[0].reason], ['old words', 'too wide'])
+  assert.deepEqual(got.map(heldLine), ['decision d1, refused before this analysis: too wide', 'decision d3: its recorded review cannot be read'])
+  assert.equal(heldLine(toReview({ stale_reviews: [held({ reason: undefined })] }).stale[0]), 'decision d1, refused before this analysis')
+})
+
+test('the banner leaves out what is held and what was taken back', () => {
+  assert.equal(staleBanner(toReview({ stale_reviews: [held(), held({ decision: 'd2', state: 'to_review', blocks: undefined })] }).stale), null)
 })
 
 test('memory notes: file seeds from the locator repo, statements shown', () => {

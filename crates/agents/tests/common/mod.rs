@@ -40,6 +40,8 @@ pub fn authorized(fp: &str) -> Option<Authorized> {
     Some(Authorized {
         fingerprint: fp.into(),
         at: 5,
+        target_branch: String::new(),
+        head: String::new(),
     })
 }
 

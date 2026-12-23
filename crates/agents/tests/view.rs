@@ -602,6 +602,9 @@ fn closed_view_types_carry_no_declared_text() {
         confirm: c,
         extend_cap,
         answer,
+        head,
+        base,
+        target,
     } = expects;
     assert_eq!(
         (action.as_str(), label.as_str()),
@@ -615,6 +618,7 @@ fn closed_view_types_carry_no_declared_text() {
     assert_eq!(chantier.as_deref(), Some("at-10"));
     assert_eq!((id, phase.as_deref(), rev), (None, Some("sheet"), Some(7)));
     assert_eq!((digest, c, extend_cap, answer), (None, None, None, None));
+    assert_eq!((head, base, target), (None, None, None));
 }
 
 // ---- T-3: last_transition, attempt, final items ----
@@ -836,6 +840,26 @@ fn back_code_on_code_not_listed() {
 #[test]
 fn rebind_not_listed_without_patch_changed() {
     let s = validated().pr(PrState::Open);
+    assert!(!s.actions().contains(&"rebind".to_string()));
+}
+
+// CTDD: ST-208 T-c: the row carries what the pilot saw, all of it
+#[test]
+fn rebind_is_listed_with_the_head_the_base_and_the_target_read_now() {
+    let mut s = validated().pr(PrState::Open);
+    s.rec.review = "acme/app#7".into();
+    s.patch_changed = Some(Since { since: None });
+    s.rebind = Some(pr_now());
+    let v = s.view();
+    let row = v.actions.iter().find(|a| a.action == "rebind").unwrap();
+    assert_eq!((row.name, row.confirm), ("agents.chantier.rebind", true));
+    let x = &row.expects;
+    let sent = [&x.head, &x.base, &x.target].map(|v| v.as_deref());
+    assert_eq!(sent, [Some("h9"), Some("m9"), Some("main")]);
+    assert_eq!(x.rev, Some(s.rec.rev()));
+    // unreadable: raised, nothing to accept
+    s.rebind = None;
+    assert_eq!(s.raised()[0], "pr_patch_changed");
     assert!(!s.actions().contains(&"rebind".to_string()));
 }
 
@@ -1294,7 +1318,7 @@ fn running_without_reference_stop_disabled_declare_ended_enabled() {
 }
 
 #[test]
-fn final_item_has_five_resume_work_item_final() {
+fn final_item_has_its_five_rows_then_its_cleanup() {
     let rows = others(&Scene::of(ended_item()));
     assert_eq!(
         brief(&rows),
@@ -1304,6 +1328,7 @@ fn final_item_has_five_resume_work_item_final() {
             ("declare_ended", false, "not_lost"),
             ("reconcile_now", true, ""),
             ("resume", false, "work_item_final"),
+            ("clean_up", true, ""),
         ]
     );
     assert!(Scene::of(ended_item()).view().actions.is_empty());
@@ -1340,8 +1365,28 @@ fn final_item_with_question_appends_two_settle_rows() {
 }
 
 #[test]
-fn final_item_without_question_has_five() {
-    assert_eq!(others(&Scene::of(ended_item())).len(), 5);
+fn final_item_without_question_offers_its_cleanup_rg_240_7() {
+    let s = Scene::of(ended_item());
+    let rows = others(&s);
+    assert_eq!(rows.len(), 6);
+    assert_eq!(
+        rows[5],
+        VerbRow {
+            action: "clean_up".into(),
+            label: "Clean up".into(),
+            name: "agents.chantier.end",
+            option: String::new(),
+            enabled: true,
+            reason: "",
+            takes_note: false,
+            confirm: true,
+            expects: Expects {
+                chantier: Some("at-10".into()),
+                rev: Some(ended_item().rev()),
+                ..Expects::default()
+            },
+        }
+    );
 }
 
 #[test]

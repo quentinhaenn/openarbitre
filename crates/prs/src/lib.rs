@@ -12,6 +12,6 @@ pub use model::{
 };
 pub use port::{AccountError, MergeAnswer, MergeError, PullForge, ReadError};
 pub use rules::{
-    Checked, Refusal, blocker, decide, head_ok, login_ok, message_ok, message_with_override,
-    parse_locator, reason_ok, title_ok,
+    Checked, Refusal, blocker, decide, head_ok, held_back, login_ok, message_ok,
+    message_with_override, parse_locator, reason_ok, title_ok,
 };

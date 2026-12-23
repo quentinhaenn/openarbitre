@@ -89,7 +89,7 @@ impl Zones {
         self
     }
 
-    fn declared(&self) -> bool {
+    pub fn declared(&self) -> bool {
         self.sides.iter().any(|s| s.declared)
     }
 }

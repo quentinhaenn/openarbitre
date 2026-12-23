@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { pausedLine, confirmWords, groupVerbs, reasonWords, sendVerb, stillServed, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
 import { clearIf } from '../card.ts'
 import { NOTE_MAX, NOTHING_SENT } from '../progress.ts'
+import { href } from '../route.ts'
 import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
 
@@ -44,7 +45,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
     opener.current?.focus()
   }
   const button = (v: Verb) => {
-    if (wayOf(v) === 'page') return <a key={v.action} className={`inline-flex items-center text-sm font-medium underline ${TARGET}`} href={`#/roadmap?g=${encodeURIComponent(String(v.input.chantier ?? ''))}`}>Review and decide</a>
+    if (wayOf(v) === 'page') return <a key={v.action} className={`inline-flex items-center text-sm font-medium underline ${TARGET}`} href={href({ page: 'roadmap', project: project || undefined, g: String(v.input.chantier ?? '') })}>Review and decide</a>
     if (wayOf(v) === 'cli') return <p key={v.action} className="text-sm">{v.label}: from the command line, it needs a phase list.</p>
     return (
       <Button key={v.action} className={WRAP} disabled={busy || !!paused} onClick={(e) => {

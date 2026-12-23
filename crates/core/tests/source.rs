@@ -37,6 +37,7 @@ fn fo(state: ForgeState, version: u64, passed: bool) -> ForgeObject {
         state,
         version,
         head: None,
+        base: None,
         passed,
     }
 }

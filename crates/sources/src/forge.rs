@@ -54,6 +54,20 @@ pub fn pr_locator(locator: &str) -> Option<(&str, &str, u64)> {
     Some((o, r, n.parse().ok()?))
 }
 
+/// `owner/repo#n` of a GitHub pull request URL (its tabs, query and fragment dropped); `None` for
+/// anything else.
+pub fn locator_of_url(url: &str) -> Option<String> {
+    let path = url.strip_prefix("https://github.com/")?;
+    let path = path.split(['?', '#']).next()?;
+    let mut parts = path.split('/');
+    let (o, r) = (parts.next()?, parts.next()?);
+    if parts.next()? != "pull" {
+        return None;
+    }
+    let locator = format!("{o}/{r}#{}", parts.next()?);
+    pr_locator(&locator).is_some().then_some(locator)
+}
+
 /// The `gh` arguments reading `locator`; refuses a locator outside the ST-33 grammar
 /// (`..`, space, shell characters) before anything runs.
 pub fn argv(kind: ForgeKind, locator: &str) -> Result<Vec<String>, PortError> {
@@ -85,7 +99,7 @@ fn version(v: &Value) -> u64 {
 /// The object a `gh api` response describes.
 pub fn parse(kind: ForgeKind, body: &str) -> Result<ForgeObject, PortError> {
     let v: Value = serde_json::from_str(body).or_else(|_| failed("unparsable answer"))?;
-    let head = |p: &Value| p.as_str().map(String::from);
+    let text = |p: &Value| p.as_str().map(String::from);
     match kind {
         ForgeKind::Review => {
             let state = match (v["state"].as_str(), v["merged"].as_bool()) {
@@ -97,7 +111,8 @@ pub fn parse(kind: ForgeKind, body: &str) -> Result<ForgeObject, PortError> {
             Ok(ForgeObject {
                 state,
                 version: version(&v),
-                head: head(&v["head"]["sha"]),
+                head: text(&v["head"]["sha"]),
+                base: text(&v["base"]["ref"]).filter(|b| !b.is_empty()),
                 passed: false,
             })
         }
@@ -113,7 +128,8 @@ pub fn parse(kind: ForgeKind, body: &str) -> Result<ForgeObject, PortError> {
                     ForgeState::Open
                 },
                 version: version(&v),
-                head: head(&v["head_sha"]),
+                head: text(&v["head_sha"]),
+                base: None,
                 passed: done && v["conclusion"].as_str() == Some("success"),
             })
         }
@@ -153,6 +169,15 @@ pub enum Auth<'a> {
     Token(&'a str),
 }
 
+/// What tells `gh` another account or another host than the one Anvil chose.
+pub const ACCOUNT_VARS: [&str; 5] = [
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "GH_HOST",
+];
+
 impl Gh {
     /// Stdout of `gh args`; the child lives only for the call and is killed at the timeout.
     fn run(&self, args: &[String]) -> Result<String, PortError> {
@@ -165,7 +190,7 @@ impl Gh {
             .env("GH_PROMPT_DISABLED", "1")
             .env("GH_NO_UPDATE_NOTIFIER", "1");
         if !matches!(auth, Auth::Ambient) {
-            for v in ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"] {
+            for v in ACCOUNT_VARS {
                 cmd.env_remove(v);
             }
         }

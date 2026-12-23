@@ -10,7 +10,7 @@ export const locatorOfSel = (sel?: string): string | null => (sel?.startsWith('p
 /** The list gives no base: the clone's default branch is used (signed `diff.report` behaviour). */
 export const reportInput = (pr: string, head: string): Obj => ({ pr, head })
 
-export type LiveOutcome = { kind: 'ok'; report: Report; comparison?: Comparison } | { kind: 'refused'; id: string; text: string }
+export type LiveOutcome = { kind: 'ok'; report: Report; comparison?: Comparison; id?: string } | { kind: 'refused'; id: string; text: string }
 
 const REFUSALS: Record<string, string> = {
   pr_input_invalid: 'The request was malformed (pull request, head or base).',
@@ -31,7 +31,7 @@ export function outcomeOf(r: Result): LiveOutcome {
   const report = r.data.report
   if (!report || typeof report !== 'object') return { kind: 'refused', id: 'unexpected', text: 'unexpected: the answer holds no report.' }
   const c = r.data.comparison
-  return { kind: 'ok', report: report as Report, comparison: c && typeof c === 'object' ? (c as Comparison) : undefined }
+  return { kind: 'ok', report: report as Report, comparison: c && typeof c === 'object' ? (c as Comparison) : undefined, id: typeof r.data.id === 'string' ? r.data.id : undefined }
 }
 
 type Cmp = Pick<Comparison, 'blocks'> & { head?: string; base?: { resolved?: string } }
@@ -88,7 +88,7 @@ function readingId(at: string, r: Report, c?: Comparison): string {
 }
 
 /** `diff.report` is mutating: it runs on an explicit selection or "Read again" only, and a new one aborts the one in flight. */
-export async function loadReport(locator: string, head: string, title?: string): Promise<void> {
+export async function loadReport(locator: string, head: string, title?: string, base?: string): Promise<void> {
   if (states.get(locator)?.kind === 'loading') return
   if (flight) {
     flight.ctl.abort()
@@ -112,7 +112,7 @@ export async function loadReport(locator: string, head: string, title?: string):
   const o = outcomeOf(r)
   if (o.kind === 'refused') return set(locator, o)
   const label = title ?? locator
-  set(locator, { kind: 'ok', head, fx: { id: readingId(`${selOf(locator)}@${head}`, o.report, o.comparison), file: locator, label, report: o.report, comparison: o.comparison, windows: [], live: { locator } } })
+  set(locator, { kind: 'ok', head, fx: { id: readingId(`${selOf(locator)}@${head}`, o.report, o.comparison), file: locator, label, report: o.report, comparison: o.comparison, windows: [], live: { locator, base, report: o.id } } })
 }
 
 const clones = new Map<string, string>() // owner/repo -> the declared directory that held its commit

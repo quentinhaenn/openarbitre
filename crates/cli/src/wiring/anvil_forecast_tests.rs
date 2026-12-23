@@ -144,7 +144,7 @@ impl Fx {
             .get(&name)
             .cloned()
             .unwrap_or_default();
-        let projects = crate::call::projects_of("agents", &self.store);
+        let projects = crate::call::projects_of("agents", &self.store).unwrap();
         let same = crate::modules::foundation::memory::same_dir;
         let owner = projects
             .iter()

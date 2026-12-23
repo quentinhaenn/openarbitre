@@ -2,6 +2,7 @@
 
 mod edge;
 mod index;
+pub mod prepared;
 
 use std::cell::RefCell;
 use std::path::Path;
