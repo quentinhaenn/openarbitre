@@ -107,7 +107,7 @@ Dropped from the first version: `session_not_here`, `store_is_backup`, a sandbox
 
 ## Limits
 
-- A restore in place (same path) is not a take-over: approvals used or revoked since the backup come back unused. The restore runbook revokes them by hand before agents restart.
+- A restore in place (same path) is not a take-over: approvals used or revoked since the backup come back unused, and sessions live in the backup can be resumed. The restore runbook moves `.home` aside, so that the store put back needs a take-over.
 - Any program of the pilot's Unix user can write a `.home` file, edit the store, or call `claude` and `git` itself.
 - A store with no key and no `.home` cannot be taken over: only throwaway stores are in that case.
 - A copy cannot show what a writing action computes, the report of a pull request for instance.

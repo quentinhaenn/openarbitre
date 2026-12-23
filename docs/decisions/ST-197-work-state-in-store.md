@@ -54,13 +54,12 @@ Before that, tried on a made-up store: passes, and refuses a file that is not a 
 1. End the live agent sessions (`anvil agents session list`, then `anvil agents session stop --id <id>`). The status line of a live session opens the store and can create an empty one between two steps below.
 2. Stop `anvil serve`: `launchctl bootout gui/$(id -u)/dev.anvil.serve`. Check that no `anvil` process is left.
 3. In the store's folder, copy the chosen backup to a temporary name: `cp anvil.db.<YYYY-MM-DD>.bak anvil.db.restore`.
-4. Move the old store aside and rename, in one command. A stale `-wal` or `-shm` beside a replaced file corrupts it.
+4. Move the old store aside, its `anvil.db.home` too, and rename, in one command. A stale `-wal` or `-shm` beside a replaced file corrupts it. Without `anvil.db.home` the store put back only reads, so no agent wakes before step 5.
    ```
-   mkdir aside && { mv anvil.db anvil.db-wal anvil.db-shm aside/ 2>/dev/null; mv -n anvil.db.restore anvil.db; }
+   d=aside-$(date +%s); mkdir "$d" && { mv -n anvil.db anvil.db-wal anvil.db-shm anvil.db.home "$d"/ 2>/dev/null; mv -n anvil.db.restore anvil.db; }
    ```
-   If `anvil.db.restore` is still there, something created a store in between: stop it and do this step again with another folder name.
-5. Start `serve` again (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.anvil.serve.plist`). If the page says the store is a copy, take it over.
-6. Before any agent restarts, revoke the unused approvals (Revoke on each approved card in the page): a restore brings back approvals used or revoked since the backup. A take-over has already cancelled them.
-7. Compare the work items with the drill's output, and keep the files moved aside until the pilot has checked the app.
+   If `anvil.db.restore` is still there, something created a store in between: stop it and run the same command again. Each run makes its own folder.
+5. Start `serve` again (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.anvil.serve.plist`). The page says the store is a copy: take it over (one Touch ID). The take-over cancels every unused approval, those the backup brought back included. A session whose working copy is in this folder stays: Anvil may resume it from here on, without any approval.
+6. Compare the work items with the drill's output, and keep the files moved aside until the pilot has checked the app.
 
-Leave `anvil.db.home` where it is (`.ctdd/stories/ST-243/step-0.md`): the store put back at the same path acts at once. Elsewhere, or with the folder copied, it only reads until taken over in the page. A backup from before the first key answers `presence_unreadable`: put a later one back.
+Do not leave `anvil.db.home` in place (`.ctdd/stories/ST-243/step-0.md`): the store put back would act at once, wake the sessions the backup holds as live, and accept the approvals they had already used. A backup from before the first key cannot be taken over: put a later one back.
