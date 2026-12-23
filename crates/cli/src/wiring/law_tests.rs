@@ -2836,7 +2836,7 @@ fn a_law_verify_folder_that_is_not_ours_is_refused_and_left_as_it_is() {
 fn an_unreadable_folder_left_in_the_tests_tmp_does_not_stop_the_next_verify() {
     use std::os::unix::fs::PermissionsExt;
     // only an integration test is given CARGO_TARGET_TMPDIR
-    let leaves = "#[test]\nfn leaves_a_locked_folder() {\n    use std::os::unix::fs::PermissionsExt;\n    let d = std::path::Path::new(env!(\"CARGO_TARGET_TMPDIR\")).join(\"locked\");\n    if std::fs::create_dir(&d).is_ok() {\n        std::fs::write(d.join(\"f\"), \"x\").unwrap();\n        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o000)).unwrap();\n    }\n}\n";
+    let leaves = "// CTDD: REF-01\n#[test]\nfn leaves_a_locked_folder() {\n    use std::os::unix::fs::PermissionsExt;\n    let d = std::path::Path::new(env!(\"CARGO_TARGET_TMPDIR\")).join(\"locked\");\n    if std::fs::create_dir(&d).is_ok() {\n        std::fs::write(d.join(\"f\"), \"x\").unwrap();\n        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o000)).unwrap();\n    }\n}\n";
     let p = proj(
         "locked",
         "dep = { path = \"dep\" }\n",
