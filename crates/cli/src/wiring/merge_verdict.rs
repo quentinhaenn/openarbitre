@@ -39,6 +39,8 @@ pub(crate) struct Live {
     pub base_ref: String,
     pub base_oid: String,
     pub body_hash: String,
+    /// The head branch, empty for a fork.
+    pub branch: String,
 }
 
 /// The verdict on one pull request.
@@ -300,7 +302,16 @@ fn cycle_fact(store: &SqliteStore, locator: &str, live: &Read<Live>) -> Read<Cyc
         passed: false,
     });
     let view = ModuleStore::new(store, "agents", Author::System, &SystemClock);
-    match block_on(agents::cycle_of(&view, locator, pr.as_ref())) {
+    let branch = live.as_ref().map_or("", |l| l.branch.as_str());
+    let found = block_on(async {
+        let by_review = agents::cycle_of(&view, locator, pr.as_ref()).await?;
+        if by_review.is_some() || branch.is_empty() {
+            return Ok(by_review);
+        }
+        let projects = crate::call::projects_of("agents", store)?;
+        agents::cycle_by_branch(&view, &projects, locator, branch, pr.as_ref()).await
+    });
+    match found {
         Ok(Ok(None)) => Ok(Cycle::NoWorkItem),
         Ok(Ok(Some(refusals))) => Ok(Cycle::Item {
             refusals,
@@ -434,6 +445,7 @@ fn snapshot(input: &Value) -> Read<Live> {
         base_ref: get("base_ref").ok_or_else(missing)?,
         base_oid: get("base_oid").ok_or_else(missing)?,
         body_hash: get("body_hash").unwrap_or_default(),
+        branch: get("branch").unwrap_or_default(),
     })
 }
 
@@ -536,6 +548,11 @@ fn live(store: &SqliteStore, env: Option<&str>, locator: &str) -> Read<Live> {
         base_ref: pr.base,
         base_oid: pr.base_oid,
         body_hash: pr.body_hash,
+        branch: if pr.cross_repo {
+            String::new()
+        } else {
+            pr.head_ref
+        },
     })
 }
 

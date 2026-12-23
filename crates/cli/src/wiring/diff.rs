@@ -726,7 +726,7 @@ impl<S: Store> Module<S> for Diff {
 
 #[path = "diff_current.rs"]
 mod diff_current;
-pub(crate) use diff_current::with_forge;
+pub(crate) use diff_current::{list_of, with_forge};
 
 #[path = "diff_interpret.rs"]
 mod diff_interpret;

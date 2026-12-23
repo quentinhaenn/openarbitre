@@ -50,6 +50,37 @@ pub enum Route {
     Unrouted,
 }
 
+/// A live work item as the search of its pull request sees it (ST-245 rules 1, 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Branches {
+    pub key: String,
+    /// `owner/repo` of its repository; `None` when unreadable.
+    pub origin: Option<String>,
+    /// The branches of the sessions that count.
+    pub branches: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Owner {
+    Nobody,
+    Item(String),
+    Ambiguous,
+}
+
+/// Whose pull request from `branch` of `repo` is.
+pub fn owner(items: &[Branches], repo: &str, branch: &str) -> Owner {
+    let may = |i: &&Branches| {
+        let here = i.origin.as_deref();
+        i.branches.contains(branch) && here.is_none_or(|o| o.eq_ignore_ascii_case(repo))
+    };
+    let mut mine = items.iter().filter(may);
+    match (mine.next(), mine.next()) {
+        (None, _) => Owner::Nobody,
+        (Some(i), None) if i.origin.is_some() => Owner::Item(i.key.clone()),
+        _ => Owner::Ambiguous,
+    }
+}
+
 /// A push already stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sent {
