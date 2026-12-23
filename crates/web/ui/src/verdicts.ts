@@ -54,7 +54,8 @@ export function reviewsOf(r: Result): Reviews {
 
 /** What the outstanding refusals say among the blockers. */
 export function owedLines(r: Reviews | null): string[] {
-  if (r?.kind !== 'read') return []
+  if (!r) return []
+  if (r.kind === 'refused') return [`Your verdicts cannot be read, so no refusal is known to be cleared: ${r.text}`]
   if (r.owedUnknown !== null) return [`The recorded refusals cannot be read, so none is cleared: ${r.owedUnknown}`]
   return (r.owed ?? []).map((o) => {
     const why = o.reason ?? 'no reason recorded'

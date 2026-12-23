@@ -212,7 +212,8 @@ export function OwedRows({ reviews, locator, head, listed, again, box = 'callout
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const off = verdictOff({ offered: st.can(['diff.verdict', 'diff.objection.resolve']).real, listed: listed && listed.pr, head })
-  if (reviews?.kind !== 'read') return null
+  if (!reviews) return null
+  if (reviews.kind === 'refused') return <p className={box} role="alert">{owedLines(reviews)[0]}</p>
   const send = async (action: string, input: Obj, words: string) => {
     setBusy(true)
     try {

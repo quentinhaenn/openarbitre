@@ -4,8 +4,8 @@ import { read } from '../api.ts'
 import { locatorOfSel, selOf } from '../live.ts'
 import { hashOf, useRoute } from '../route.ts'
 import { baseWords, freshWords, gateOf } from '../gateReads.ts'
-import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
-import { checkKind, decisionCounts, heldLine, heldOf, kgSeeds, memoryNotes, mergeBlockedLines, prState, reviewRows, ruleCoverage, staleBanner, toReview, type Review as Rv, type ReviewRow } from '../review.ts'
+import { ENVIRONMENTS, locatorText, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
+import { checkKind, decisionCounts, kgSeeds, memoryNotes, prState, reviewRows, ruleCoverage, staleBanner, toReview, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
@@ -13,7 +13,6 @@ import { PR_NEEDS, problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
-import { MergeBox } from './MergeBox.tsx'
 
 const STATE_ICON = { open: [GitPullRequest, 'text-success'], draft: [GitPullRequestDraft, 'text-soft'], merged: [GitMerge, 'text-action'], closed: [GitPullRequestClosed, 'text-error'] } as const
 const CHECK_ICON = { pass: [CheckCircle2, 'text-soft'], fail: [XCircle, 'text-error'], running: [CircleDashed, 'text-attention'], none: [CircleDashed, 'text-soft'] } as const
@@ -79,7 +78,7 @@ export function Review() {
                 return (
                   <li key={key}>
                     <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
-                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} onRefused={(id) => id !== 'pr_head_moved' && id !== 'pr_target_moved' && void envs.find((x) => x.environment === p.environment)?.refresh()} />}
+                    {on && <Detail pr={p} />}
                   </li>
                 )
               }),
@@ -116,7 +115,7 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
   )
 }
 
-function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean; onMerged: () => void; onRefused: (id: string) => void }) {
+function Detail({ pr }: { pr: ReviewRow }) {
   const st = useStore()
   const [rv, setRv] = useState<Rv | null>(null)
   const [base, setBase] = useState<boolean | null>(false)
@@ -201,7 +200,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
           <ul className="space-y-1 text-sm">{notes.map((m) => <li key={m.id}>{m.statement}{m.stale && <Badge className="ml-2 bg-attention/10 text-attention">to recheck</Badge>}</li>)}</ul>
         </section>
       )}
-      <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={[...mergeBlockedLines(items), ...heldOf(rv?.stale ?? []).map(heldLine)]} onMerged={onMerged} onRefused={(id) => (setN((x) => x + 1), onRefused(id))} />
+      <a className="text-sm text-action hover:underline" href={hashOf({ page: 'review', sel: selOf(pr.locator) })}>Open the page of this pull request to merge it</a>
     </div>
   )
 }

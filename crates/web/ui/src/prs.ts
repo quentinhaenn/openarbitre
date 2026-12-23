@@ -161,22 +161,20 @@ export function confirmText(s: Session | null, phase: string, base: string): str
   return text ? `${text} Merge into ${base} anyway?` : null
 }
 
-/** The input of `prs.merge` (the page never sends a decision: the server's gate adds it). */
-export const mergeInput = (environment: string, pr: Pick<Pr, 'locator' | 'head' | 'base'>, title: string, message: string, reason = ''): Obj => ({
+/** The input of `prs.merge`: the head and base the pilot saw, and the report and review version when the page names them. */
+export const mergeInput = (environment: string, pr: Pick<Pr, 'locator' | 'head' | 'base'> & { report?: string; review_version?: number }, title: string, message: string): Obj => ({
   environment,
   locator: pr.locator,
   head: pr.head,
   base: pr.base,
   title,
   message,
-  ...(reason.trim() ? { override_reason: reason.trim() } : {}),
+  ...(pr.report !== undefined ? { report: pr.report } : {}),
+  ...(pr.review_version !== undefined ? { review_version: pr.review_version } : {}),
 })
 
 /** The commit title offered: one line of at most 256 characters. */
 export const defaultTitle = (pr: Pick<Pr, 'locator' | 'title'>) => `Merge ${pr.locator}: ${pr.title}`.replace(/\p{Cc}/gu, ' ').slice(0, 256)
-
-/** A failed decision summary or an unreadable one: the two refusals "Merge anyway" answers. */
-export const mergeAnywayOffered = (id: string) => id === 'pr_decision_failed' || id === 'pr_decision_unreadable'
 
 const BLOCKER: Record<string, string> = {
   pr_draft: 'It is a draft.',

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { list, read, str } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
-import { agentRequest, confirmText, defaultTitle, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput } from '../prs.ts'
+import { agentRequest, confirmText, defaultTitle, holder, locatorText, mergedText, mergeInput } from '../prs.ts'
 import type { ReviewRow } from '../review.ts'
 import { go } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
@@ -17,11 +17,9 @@ export const MergeBox = (p: Props) => <Box key={p.pr.base} {...p} />
 
 function Box({ pr, off, blocked, note, seen, onMerged, onRefused }: Props) {
   const st = useStore()
-  const [refusal, setRefusal] = useState('') // answered by "Merge anyway"
   const [refused, setRefused] = useState<{ lines: string[]; codes: string[] } | null>(null) // the engine's refusal of the merge, with what it lets the pilot override
   const [overWhy, setOverWhy] = useState('')
   const [said, setSaid] = useState('') // any other refusal, or a lost answer: stays until the next try
-  const [why, setWhy] = useState('')
   const [title, setTitle] = useState(defaultTitle(pr))
   const [message, setMessage] = useState('')
   const [asking, setAsking] = useState(false)
@@ -32,7 +30,7 @@ function Box({ pr, off, blocked, note, seen, onMerged, onRefused }: Props) {
   const offReason = off ?? (pr.base ? null : 'The target branch is unknown: read the list again.')
   const stop = busy || done || blocked.length > 0 || !!offReason
   // a disabled or removed button drops the focus: it stays in the box
-  useEffect(() => { if (!busy && (refusal || said) && document.activeElement === document.body) (box.current?.querySelector<HTMLElement>('[role="alert"] input') ?? box.current)?.focus({ preventScroll: true }) }, [busy, refusal, said])
+  useEffect(() => { if (!busy && said && document.activeElement === document.body) (box.current?.querySelector<HTMLElement>('[role="alert"] input') ?? box.current)?.focus({ preventScroll: true }) }, [busy, said])
   const sess = useRead('agents.session.list')
   const sessions = sess?.ok ? list(sess.data, 'sessions').flatMap((o) => toSession(o) ?? []) : null
   const holding = holder(pr, sessions)
@@ -48,12 +46,12 @@ function Box({ pr, off, blocked, note, seen, onMerged, onRefused }: Props) {
       alive = false
     }
   }, [holding?.chantier])
-  const merge = async (reasonText = '') => {
+  const merge = async () => {
     setAsking(false)
     if (stop) return
     setBusy(true)
     setSaid('')
-    const r = await st.runInWindow('prs.merge', mergeInput(pr.environment, pr, title, message, reasonText), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`).finally(() => setBusy(false))
+    const r = await st.runInWindow('prs.merge', mergeInput(pr.environment, { ...pr, ...(seen ? { report: seen.report, review_version: seen.version } : {}) }, title, message), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`).finally(() => setBusy(false))
     if (!r) return
     if (r.ok) {
       setDone(true)
@@ -63,10 +61,8 @@ function Box({ pr, off, blocked, note, seen, onMerged, onRefused }: Props) {
     }
     const o = outcomeLine(r)
     const m = mergeRefusal(r)
-    if (m) return (setRefused(m), setSaid(''), setRefusal(''), st.setSay(o), onRefused(r.id))
-    if (mergeAnywayOffered(r.id) || r.id === 'pr_override_reason_invalid') return setRefusal(o.text)
+    if (m) return (setRefused(m), setSaid(''), st.setSay(o), onRefused(r.id))
     setSaid(o.text)
-    setRefusal('')
     st.setSay(o) // still told when the pilot left the page
     onRefused(r.id)
   }
@@ -94,13 +90,6 @@ function Box({ pr, off, blocked, note, seen, onMerged, onRefused }: Props) {
               <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={busy || !overWhy.trim()} onClick={() => void override()}>Record override</Button><Button size="sm" onClick={() => (setRefused(null), setOverWhy(''))}>Cancel</Button></div>
             </>
           )}
-        </div>
-      )}
-      {refusal && (
-        <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-sm text-error ring-1 ring-error/40">
-          <p>{refusal}</p>
-          <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-sm" />
-          <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={stop || !why.trim()} onClick={() => void merge(why)}>Merge anyway</Button><Button size="sm" onClick={() => (setRefusal(''), setWhy(''))}>Cancel</Button></div>
         </div>
       )}
       {req ? (

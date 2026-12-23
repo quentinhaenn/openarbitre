@@ -816,6 +816,13 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
   const ds = m.decisions ?? []
   const d = ds.find((x) => x.id === shown)
   const owed = owedLines(judge.rv)
+  const rv = judge.rv
+  // Merge waits for what the page cannot know: the base the report was read for, the verdicts, and the report the engine holds current
+  const baseMoved = !!row && fx.live?.base !== undefined && row.base !== fx.live.base
+  const mergeOff = mergeHereOff(judge.listed, m.head)
+    ?? (baseMoved ? 'The pull request now merges into another branch than the one this report was read for: read it again before merging.' : null)
+    ?? (rv === null ? 'Your verdicts are being read.' : null)
+    ?? (rv?.kind === 'read' && fx.live?.report && rv.report && rv.report !== fx.live.report ? 'The report on this page is not the one the engine holds current: read it again before merging.' : null)
   const merge = fx.live ? mergeRow(judge.listed, m.head, judge.gate, owed.length) : null
   const rows = merge ? [checksRow(judge.listed, m.head), rulesRow(judge.gate), verdictsRowOf(judge.rv), merge] : m.ledger
   const list = risks(fx.report, fx.comparison, judge.gate, rows[0])
@@ -945,8 +952,9 @@ function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view
         <h2 className="dh"><span className="runhead">Merge</span><span className="dt">For the whole pull request, apart from the verdicts</span></h2>
         <Ledger rows={rows} live={!!fx.live} />
         {github && <p className="t-fine">Checks and blockers come from the GitHub list, {github.label}. <button type="button" className="btn quiet" disabled={github.refreshing} onClick={github.refresh}>{github.refreshing ? 'Refreshing…' : 'Refresh'}</button>{github.error && <span role="alert"> {github.error}</span>}</p>}
+        {baseMoved && row && <p><button type="button" className="btn" onClick={() => void loadReport(fx.live!.locator, row.head, row.title, row.base)}>Read again</button></p>}
         {fx.live && row?.state === 'open' && (
-          <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={owed} seen={judge.rv?.kind === 'read' && judge.rv.head && judge.rv.report ? { head: judge.rv.head, report: judge.rv.report, version: judge.rv.version } : null} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), github?.refresh())} />
+          <MergeBox key={row.head} pr={row} off={mergeOff} blocked={owed} seen={judge.rv?.kind === 'read' && judge.rv.head && fx.live?.report ? { head: judge.rv.head, report: fx.live.report, version: judge.rv.version } : null} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), github?.refresh())} />
         )}
       </section>, node)}
     <div className="mnext"><NextStep fx={fx} ds={ds} shown={shown} />{riskLink}</div>
@@ -1018,7 +1026,7 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   )
 }
 
-type LiveRow = { head: string; title: string } | undefined
+type LiveRow = { head: string; title: string; base?: string } | undefined
 /** The seconds since `since`, ticking; nothing before 1 s. */
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(() => Date.now())
@@ -1032,7 +1040,7 @@ function Elapsed({ since }: { since: number }) {
 
 /** What stands in for the page of a live pull request until (or unless) its report exists, and the "read again" gesture. */
 function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: ReturnType<typeof live.get>; answered: boolean }) {
-  const again = row && <button type="button" className="btn" onClick={() => void loadReport(loc, row.head, row.title)}>Read again</button>
+  const again = row && <button type="button" className="btn" onClick={() => void loadReport(loc, row.head, row.title, row.base)}>Read again</button>
   const block = (word: string, text: string, extra?: ReactNode) => (
     <div className="folio leaf">
       <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
@@ -1084,7 +1092,7 @@ export function ReviewG3(): ReactNode {
   const listed: Listed = row ? { pr: row, old: !!env?.state.old } : null
   const github: GitHubRead = env?.state.meta ? { label: snapshotLabel(env.state.meta, now), error: env.state.refreshError, refreshing: env.state.refreshing, refresh: () => void env.refresh() } : null
   // explicit selection only: one diff.report per selected pull request, never repeated by a list refresh
-  useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title) }, [loc, row?.head, !ls]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title, row.base) }, [loc, row?.head, !ls]) // eslint-disable-line react-hooks/exhaustive-deps
   const fx = loc ? (ls?.kind === 'ok' ? ls.fx : undefined) : FIXTURES.find((f) => f.id === r.sel)
   const picked = !!r.sel
   const examples = r.m === 'examples' || (!!r.sel && !loc && !!fx)
