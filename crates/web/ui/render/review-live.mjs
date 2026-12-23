@@ -27,8 +27,9 @@ const fresh = () => ({
   items: [{ name: 'ci', state: 'success' }],
   blocker: undefined,
   rules: [],
-  reviews: {},
-  refusal: null, // a row of stale_reviews that still blocks (ST-225)
+  judged: {}, // the pilot's verdicts by report decision: { state, reason }
+  extra: [], // carriers with no live decision: withdrawn, objection
+  version: 3,
   stale: false,
   noText: false,
   textMs: 0,
@@ -57,7 +58,6 @@ const fresh = () => ({
   folds: false, // the report with quotes and a widely used function (ST-242)
   two: false, // a second decision (ST-242 delivery 2)
   matched: false, // the second decision is also in the decision summary
-  owed: false, // a refusal the report no longer carries
   noComparison: false,
   reviewMs: 0,
 })
@@ -73,22 +73,37 @@ const folded = () => ({
 const SECOND = { ...dec, id: 'second', importance: 'low', after: { ...dec.after, text: 'the second decision in words' } }
 const twoDecisions = () => { const f = folded(); return { ...f, report: { ...f.report, decisions: [dec, SECOND] } } }
 let generation = 1
-const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
+const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.reviews', 'diff.verdict', 'diff.objection.resolve', 'diff.override']
+const PILOT = ['prs.merge', 'diff.verdict', 'diff.objection.resolve', 'diff.override']
 const decisions = () => [
   ...(S.twin ? [{ id: 'config:twin', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'low', coverage: 'uncovered', digest: 'aaaaaaaaaaaaaaaa' }] : []),
   { id: 'config:.config/nextest.toml', category: 'config', summary: S.reworded ? 'the same change in other words' : dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef' },
   ...(S.matched ? [{ id: 'config:second', category: 'config', summary: 'the second decision in words', files: [dec.evidence[0].path], locations: [], risk: 'low', coverage: 'uncovered', digest: '1111111111111111' }] : []),
   { id: 'module:apart', category: 'module', summary: 'a decision the report does not state', files: ['x.rs'], locations: [], risk: 'low', coverage: 'uncovered', digest: 'fedcba9876543210' },
-].map((d) => ({ ...d, review: 'to_review', ...S.reviews[d.id] }))
+].map((d) => ({ ...d, review: 'to_review' }))
+
+// `diff.reviews` as the engine writes it (diff_review.rs); allowed actions of request.rs
+const act = (verdict) => ({ verdict, reason_required: verdict === 'rejected', note: '' })
+const allowed = (state) => ['accepted', 'rejected', 'clarification_requested'].filter((v) => v !== state).map(act)
+const engine = () => {
+  const rows = (S.two ? [dec, SECOND] : [dec]).map((d) => {
+    const j = S.judged[d.id]
+    return { id: d.id, review_revision: 'r1', state: j?.state ?? 'to_review', held: [], changed: [], actions: allowed(j?.state), ...(j ? { verdict: j.state, at: 1, ...(j.reason ? { reason: j.reason } : {}) } : {}) }
+  })
+  const refused = rows.filter((x) => x.state === 'rejected').map((x) => ({ kind: 'decision', id: x.id, review_revision: 'r1', at: 1, reason: x.reason, actions: x.actions }))
+  return { pr: LOC, review_version: S.version, analysed: true, head: HEAD, report: 'rep-1', decisions: rows, rejections: { state: 'known', carriers: [...refused, ...S.extra] }, requests: [], blocks: [] }
+}
+const judged = (state, reason) => ({ [dec.id]: { state, reason } })
+const sentOn = (more) => ({ pr: LOC, head: HEAD, decision: dec.id, review_revision: 'r1', ...more })
 
 const withState = ({ report: r, comparison: c }) => ({
-  report: S.owed ? { ...r, withdrawn: [{ id: 'gone', last_state: 'rejected', reason: 'no_longer_observed', successors: [], outstanding_rejection: { actor: 'me', at: '2026-12-01T00:00:00Z', reason: 'wrong' } }] } : r,
+  report: r,
   ...(S.noComparison ? {} : { comparison: c }),
 })
-const refuse = (id, message) => ({ ok: false, error: { id, message } })
+const refuse = (id, message, data) => ({ ok: false, error: { id, message, ...(data ? { data } : {}) } })
 const answer = (action, input) => {
   switch (action) {
-    case 'actions': return { actions: ACTIONS.map((name) => ({ name, pilot_only: name === 'diff.review' || name === 'prs.merge' })) }
+    case 'actions': return { actions: ACTIONS.map((name) => ({ name, pilot_only: PILOT.includes(name) })) }
     case 'anvil.module.list': return { modules: ['prs', 'diff', 'anvil'].map((id) => ({ id, enabled: true })) }
     case 'presence': return { open: false, authenticators: [], minutes: 15, sandbox: true }
     case 'presence/open-simulated': return { secret: 's' }
@@ -98,8 +113,8 @@ const answer = (action, input) => {
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', base: S.into ?? 'main', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.two ? withState(twoDecisions()) : S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
-    case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), ...S.age, decisions: decisions(), ...(S.refusal ? { stale_reviews: [S.refusal] } : {}) }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.two ? withState(twoDecisions()) : S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } }, id: 'rep-1' } : { report, comparison, id: 'rep-1' }
+    case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), ...S.age, decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
       if (S.repos.length > 1 && input.repo !== '/r/openarbitre') return refuse('invalid_rev', 'not in this repository')
@@ -112,17 +127,22 @@ const answer = (action, input) => {
     case 'pilot/prs.merge': {
       S.merges.push(input.input)
       if (S.mergeAnswer === 'lost') return (S.state = 'merged', 'lost')
-      if (S.mergeAnswer && S.mergeAnswer !== 'slow list' && !input.input.override_reason) return refuse(S.mergeAnswer, 'layers')
+      if (S.mergeAnswer && S.mergeAnswer !== 'slow list') return refuse(S.mergeAnswer, 'layers', S.mergeAnswer === 'merge_refused' ? { pr: LOC, rows: [{ dimension: 'analysis', state: 'refused', reasons: [{ code: 'analysis_partial', text: 'The analysis is partial.', override_allowed: true }] }] } : undefined)
       if (S.mergeAnswer !== 'slow list') S.state = 'merged'
-      return { decision_check: input.input.override_reason ? 'overridden' : 'checked', locator: LOC, merge_sha: 'e'.repeat(40) }
+      return { decision_check: 'checked', locator: LOC, merge_sha: 'e'.repeat(40) }
     }
-    case 'pilot/diff.review': {
+    case 'diff.reviews': return engine()
+    case 'pilot/diff.verdict': {
+      const i = input.input
+      S.sent.push(i)
+      if (S.stale) return refuse('review_stale_revision', 'the decision changed; read diff.reviews again')
+      S.judged[i.decision] = { state: i.verdict, reason: i.reason }
+      return { decision: i.decision, verdict: i.verdict, review_version: ++S.version }
+    }
+    case 'pilot/diff.objection.resolve': {
       S.sent.push(input.input)
-      if (S.stale) return refuse('review_stale', 'the decision is not in the stored summary of that head, or it changed')
-      const { decision, state, reason, head } = input.input
-      if (S.refusal?.decision === decision && S.refusal.digest === input.input.digest) return (S.refusal = null, { decision, state })
-      S.reviews[decision] = state === 'to_review' ? {} : { review: state, reviewed_head: head, ...(reason ? { reason } : {}) }
-      return { decision, state }
+      S.extra = S.extra.filter((c) => c.id !== input.input.objection)
+      return { objection: input.input.objection, outcome: input.input.outcome, review_version: ++S.version }
     }
     default: return refuse('unknown_action', action)
   }
@@ -141,7 +161,7 @@ const serve = async () => {
       let body = ''
       for await (const c of req) body += c
       if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
-      if (url.pathname === '/api/pilot/diff.review' && S.reviewMs) await new Promise((r) => setTimeout(r, S.reviewMs))
+      if (url.pathname === '/api/pilot/diff.verdict' && S.reviewMs) await new Promise((r) => setTimeout(r, S.reviewMs))
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
       const action = url.pathname.slice(5)
       const input = JSON.parse(body || url.searchParams.get('input') || '{}')
@@ -450,6 +470,7 @@ try {
       await summary()
       await row(dec1)
       await atDecision(dec1)
+      await wait(() => !!document.querySelector('article .verdict .vcons'), 'the verdicts are read')
       const off = (verb) => p.evaluate((v) => [...document.querySelectorAll('article .verdict button')].find((b) => b.getAttribute('aria-label')?.startsWith(v)).disabled, verb)
       assert.deepEqual([await off('Accept'), await off('Refuse')], [true, false])
       await p.evaluate(() => document.querySelector('article .evd .evb').click())
@@ -459,7 +480,7 @@ try {
       assert.equal(await off('Accept'), false)
     })
     await it('AC-8 the merge part: its place, and a typed reason survives a decision and a source', async () => {
-      await summary({ mergeAnswer: 'pr_decision_failed' })
+      await summary({ mergeAnswer: 'merge_refused' })
       assert.ok(await p.evaluate((wide) => {
         const m = document.querySelector('[data-merge]').getBoundingClientRect()
         return wide ? m.left >= document.querySelector('.fr').getBoundingClientRect().right - 1 : m.top >= document.querySelector('.purpose').getBoundingClientRect().bottom
@@ -484,36 +505,47 @@ try {
       const value = (sel) => p.evaluate((s) => document.querySelector(s)?.value ?? null, sel)
       const goes = async (state, ready) => { S = { ...fresh(), two: true, ...state }; await p.goto(SEL); await wait((s) => !!document.querySelector(s), ready, ready) }
       const bar = () => text('.dock .risklink')
-      await it('fix 1: a typed reason survives the next decision, and a row of the other decisions too', async () => {
-        await summary()
-        await click2('.other button[aria-label^="Refuse"]')
-        await wait(() => !!document.querySelector('.other .vwhy input'), 'the form')
-        await typeIn('.other .vwhy input', 'kept apart')
+      await it('fix 1: a typed reason survives the next decision, and one typed on an earlier refusal too', async () => {
+        await summary({ extra: [{ kind: 'objection', id: 'config:old', summary: 'old words', reason: 'not this', at: 1, actions: [] }] })
+        const settle = async () => {
+          await wait(() => !!document.querySelector('[data-owed="config:old"] button'), 'the earlier refusal')
+          if (await value('[data-owed] .vwhy input') === null) await click2('[data-owed="config:old"] button[aria-label^="Settle"]')
+          await wait(() => !!document.querySelector('[data-owed] .vwhy input'), 'the form')
+        }
+        const refuseForm = async () => {
+          await wait(() => !!document.querySelector('article button[aria-label^="Refuse"]'), 'the verdicts are read')
+          await click2('article button[aria-label^="Refuse"]')
+          await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
+        }
+        await settle()
+        await typeIn('[data-owed] .vwhy input', 'kept apart')
         await row(dec1)
         await atDecision(dec1)
-        await click2('article button[aria-label^="Refuse"]')
-        await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
+        await refuseForm()
         await typeIn('article .vwhy input', 'kept here')
         await press('Next')
         await atDecision('second')
         await press('Previous')
         await atDecision(dec1)
+        await wait(() => !!document.querySelector('article .vwhy input'), 'the form is still open')
         assert.equal(await value('article .vwhy input'), 'kept here')
         await press('Back to the summary')
         await wait(() => !!document.querySelector('.other'), 'back')
-        assert.equal(await value('.other .vwhy input'), 'kept apart')
+        await settle()
+        assert.equal(await value('[data-owed] .vwhy input'), 'kept apart')
       })
       await it('fix 1: a refusal the server rejects after you moved away is said, and kept', async () => {
         await summary({ stale: true, reviewMs: 700 })
         await row(dec1)
         await atDecision(dec1)
+        await wait(() => !!document.querySelector('article button[aria-label^="Refuse"]'), 'the verdicts are read')
         await click2('article button[aria-label^="Refuse"]')
         await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
         await typeIn('article .vwhy input', 'no')
         await click2('article button[aria-label^="Record refusal"]')
         await press('Next')
         await atDecision('second')
-        await wait(() => /not in the stored summary|review_stale|no longer|changed/i.test(document.body.innerText.replace(document.querySelector('.fr').innerText, '')), 'said outside the page')
+        await wait(() => /the decision changed/i.test(document.body.innerText.replace(document.querySelector('.fr').innerText, '')), 'said outside the page')
         await press('Previous')
         await atDecision(dec1)
         assert.ok(await p.evaluate(() => !!document.querySelector('article .vsay [role=alert]')), 'and on its decision')
@@ -522,6 +554,7 @@ try {
         await summary({ reviewMs: 1500 })
         await row(dec1)
         await atDecision(dec1)
+        await wait(() => !!document.querySelector('article button[aria-label^="Refuse"]'), 'the verdicts are read')
         await click2('article button[aria-label^="Refuse"]')
         await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
         await typeIn('article .vwhy input', 'once')
@@ -539,8 +572,8 @@ try {
         assert.match(await bar(), /^blocked/)
         await summary({ rules: [{ name: 'layers', state: 'violated', violations: 1 }], head: 'c'.repeat(40) })
         assert.match(await bar(), /^blocked/)
-        await summary({ owed: true })
-        assert.match(await bar(), /^blocked/)
+        await summary({ extra: [{ kind: 'withdrawn', id: 'gone', review_revision: 'r0', at: 1, reason: 'wrong', actions: [act('acknowledged')] }] })
+        await wait(() => /^blocked/.test(document.querySelector('.dock .risklink')?.textContent), 'an owed refusal')
       })
       await it('fix 3: without the decision summary the page does not speak of the check at merge', async () => {
         await goes({ noSummary: true }, '[data-risk=decisions]')
@@ -549,7 +582,8 @@ try {
         assert.match(await bar(), /^blockers unknown/)
       })
       await it('fix 4: a recorded refusal and a moved head are both among the blockers', async () => {
-        await summary({ head: 'c'.repeat(40), reviews: { 'module:apart': { review: 'rejected', reviewed_head: HEAD, reason: 'no' } } })
+        await summary({ head: 'c'.repeat(40), judged: judged('rejected', 'no') })
+        await wait(() => /1 refused/.test(document.querySelector('[data-blocker]').textContent), 'the verdicts are read')
         assert.match(await text('[data-blocker]'), /1 refused.*The list shows head cccccccc/s)
         assert.match(await bar(), /^blocked/)
         await summary({ head: 'c'.repeat(40), rules: [{ name: 'layers', state: 'violated', violations: 1 }] })
@@ -575,6 +609,7 @@ try {
         await summary({ matched: true })
         await row('second')
         await atDecision('second')
+        await wait(() => !!document.querySelector('article button[aria-label^="Refuse"]'), 'the verdicts are read')
         await click2('article button[aria-label^="Refuse"]')
         await wait(() => !!document.querySelector('article .vwhy input'), 'the form')
         await typeIn('article .vwhy input', 'no')
@@ -781,8 +816,8 @@ try {
     assert.equal((await button('Accept decision 1')).off, false, 'every source opened: the verdict is on')
     await click('Accept decision 1')
     await wait(() => /You accepted this decision/.test(document.querySelector('article .verdict')?.textContent), 'the recorded verdict is shown')
-    assert.deepEqual(S.sent, [{ pr: LOC, head: HEAD, decision: 'config:.config/nextest.toml', digest: '0123456789abcdef', state: 'accepted' }])
-    assert.match(await text('.ledger'), /1 accepted, 0 refused, 1 without a verdict/)
+    assert.deepEqual(S.sent, [sentOn({ verdict: 'accepted' })])
+    await wait(() => /1 accepted, 0 refused, 0 without a verdict/.test(document.querySelector('.ledger')?.textContent), 'the ledger counts it')
     await shot('accepted-' + w)
 
     await click('Refuse decision 1')
@@ -790,14 +825,10 @@ try {
     await p.evaluate(() => { const i = document.querySelector('article .verdict input'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'too wide'); i.dispatchEvent(new Event('input', { bubbles: true })) })
     await shot('reason-' + w)
     await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent.trim() === "Record refusal").click())
-    await wait(() => /You refused this decision at this head: too wide/.test(document.querySelector('article .verdict')?.textContent), 'the refusal and its reason are shown')
-    assert.equal(S.sent.at(-1).reason, 'too wide')
-    assert.match(await text('.mline'), /blocked/, 'the footer says the merge is blocked')
+    await wait(() => /You refused this decision: too wide/.test(document.querySelector('article .verdict')?.textContent), 'the refusal and its reason are shown')
+    assert.deepEqual(S.sent.at(-1), sentOn({ verdict: 'rejected', reason: 'too wide' }))
+    await wait(() => /blocked/.test(document.querySelector('.mline')?.textContent), 'the footer says the merge is blocked')
     await shot('refused-' + w)
-    await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => /Take back/.test(b.textContent)).click())
-    await wait(() => !/You refused/.test(document.querySelector('article .verdict')?.textContent), 'a verdict can be taken back')
-    assert.equal(S.sent.at(-1).state, 'to_review')
-    assert.equal('reason' in S.sent.at(-1), false)
   }
 
   await p.setViewport(1440, 900)
@@ -816,16 +847,20 @@ try {
   await shot('out-of-date')
   await click('Compute decision summary')
   await wait(() => !/out of date/.test(document.querySelector('.fr').textContent), 'computed again, it is current')
-  // a refusal of an earlier analysis: its old words, its reason, and the pilot takes it back (ST-225)
-  await openSummary({ refusal: { decision: 'module:gone', state: 'rejected', digest: '1111111111111111', head: 'b'.repeat(40), summary: 'the words judged then', reason: 'too wide', blocks: true } })
-  const callout = await text('[data-held="module:gone"]')
-  for (const said of [/earlier analysis still blocks the merge/, /the words judged then/, /too wide/, /bbbbbbbb/, /lists no decision under this name/]) assert.match(callout, said)
-  assert.match(await text('.ledger'), /1 earlier refusal still blocks the merge/)
-  assert.match(await text('[data-blocker]'), /Decision module:gone, refused before this analysis: too wide/)
+  // a refusal of an earlier analysis: its old words, its reason, and the pilot settles it (ST-225, RG-24)
+  await openSummary({ extra: [{ kind: 'objection', id: 'module:gone', summary: 'the words judged then', reason: 'too wide', at: 1, actions: [] }] })
+  await wait(() => !!document.querySelector('[data-owed="module:gone"]'), 'the earlier refusal')
+  for (const said of [/the words judged then/, /too wide/]) assert.match(await text('[data-owed="module:gone"]'), said)
+  assert.match(await text('[data-blocker]'), /the words judged then: too wide/)
+  assert.equal((await button('Merge')).off, true, 'it turns the merge off')
   await shot('held')
-  await click('Take back this refusal on module:gone')
-  await wait(() => !document.querySelector('[data-held]'), 'the row is gone once taken back')
-  assert.deepEqual(S.sent, [{ pr: LOC, head: HEAD, decision: 'module:gone', digest: '1111111111111111', state: 'to_review' }])
+  await click('Settle the refusal on module:gone')
+  await wait(() => !!document.querySelector('[data-owed] .vwhy input'), 'a settlement asks for its reason')
+  await p.evaluate(() => { const i = document.querySelector('[data-owed] .vwhy input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'redone since'); i.dispatchEvent(new Event('input', { bubbles: true })) })
+  await click('Record settlement of module:gone')
+  await wait(() => !document.querySelector('[data-owed]'), 'the row is gone once settled')
+  assert.equal((await button('Merge')).off, false)
+  assert.deepEqual(S.sent, [{ pr: LOC, objection: 'module:gone', outcome: 'settled', reason: 'redone since' }])
 
   await open({ stale: true })
   await p.evaluate(() => document.querySelector('article .evb').click())
@@ -836,8 +871,9 @@ try {
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.sent.length, 1, 'and never retried')
   await shot('stale')
-  await click('Compute decision summary')
-  await wait(() => !document.querySelector('article .verdict [role="alert"]'), 'computing the summary clears the refusal')
+  S.stale = false
+  await click('Read the verdicts again')
+  await wait(() => !document.querySelector('article .verdict [role="alert"]'), 'reading the verdicts again clears the refusal')
 
   // a source closed before its text arrives is not opened
   await open({ textMs: 600 })
@@ -919,12 +955,6 @@ try {
   await openSummary({ oldSummary: true, rules: [{ name: 'layers', state: 'ok', violations: 0 }] })
   assert.match(await text('.callout'), /Base evaluation unknown/)
 
-  // an acceptance given at another head says so
-  await open({ reviews: { 'config:.config/nextest.toml': { review: 'accepted', reviewed_head: 'd'.repeat(40) } } })
-  assert.match(await text('article .vnow'), /another head \(dddddddd\): the files may have changed since/)
-  assert.match(await text('.ledger'), /1 given at another head/)
-  await shot('carried')
-
   // merge from the page: what it does not wait for is said, one call for the head read
   await p.setViewport(1440, 900)
   await open()
@@ -939,20 +969,9 @@ try {
   await p.setViewport(1440, 900)
   await click('Merge')
   await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the page says it is merged')
-  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, base: 'main', title: `Merge ${LOC}: Nextest configuration`, message: '' }])
+  // report and review_version (RG-22) are proved by review-decisions.mjs
+  assert.deepEqual(S.merges.map(({ report: _r, review_version: _v, ...m }) => m), [{ environment: 'personal', locator: LOC, head: HEAD, base: 'main', title: `Merge ${LOC}: Nextest configuration`, message: '' }])
   assert.equal(await button('Merge'), null, 'a merged pull request offers no merge')
-
-  // a violated rule: refused by the server, merged only with a written reason
-  await open({ mergeAnswer: 'pr_decision_failed' })
-  await click('Merge')
-  await wait(() => !!document.querySelector('.mergebox [role="alert"] input'), 'the refusal asks for a reason')
-  assert.equal((await button('Merge anyway')).off, true)
-  await p.evaluate(() => document.querySelector('.mergebox [role="alert"]').scrollIntoView())
-  await shot('merge-refused')
-  await p.evaluate(() => { const i = document.querySelector('.mergebox [role="alert"] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'known and accepted'); i.dispatchEvent(new Event('input', { bubbles: true })) })
-  await click('Merge anyway')
-  await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'merged with the reason')
-  assert.deepEqual(S.merges.map((m) => m.override_reason), [undefined, 'known and accepted'])
 
   // a lost answer is unknown, and is not sent again
   await open({ mergeAnswer: 'lost' })
@@ -1003,7 +1022,8 @@ try {
   assert.equal(S.refreshes, before + 1, 'and GitHub is asked once')
 
   // off: a refused decision, another head
-  await open({ reviews: { 'config:.config/nextest.toml': { review: 'rejected', reason: 'too wide', reviewed_head: HEAD } } })
+  await open({ judged: judged('rejected', 'too wide') })
+  await wait(() => /You refused/.test(document.querySelector('article .verdict')?.textContent), 'read')
   assert.equal((await button('Merge')).off, true, 'a refused decision turns the merge off')
   await open()
   S.head = 'c'.repeat(40)
@@ -1102,7 +1122,7 @@ try {
     await shot('prepared-' + w)
     await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent === 'Record refusal').click())
     await wait(() => /You refused this decision/.test(document.querySelector('article .verdict')?.textContent), 'recorded on the click')
-    assert.deepEqual(S.sent.map((x) => [x.state, x.reason]), [['rejected', DRAFT]])
+    assert.deepEqual(S.sent.map((x) => [x.verdict, x.reason]), [['rejected', DRAFT]])
     S.noText = false
     await openSource()
     await wait(() => !!document.querySelector('.ins .ln.hit') || [...document.querySelectorAll('.ins button')].some((b) => b.textContent === 'Retry'), 'opened again')
@@ -1113,8 +1133,6 @@ try {
     assert.equal((await button('Accept decision 1')).off, false, 'R-3: shown, so it counts and Accept unlocks')
     assert.equal(await why(), 'Every source opened.')
     assert.equal(S.sent.length, 1, 'R-7: reading records nothing')
-    await click('Refuse decision 1')
-    assert.equal(await field(), '', 'no prefill once nothing fails')
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
   }
   await p.setViewport(1440, 900)
@@ -1122,11 +1140,17 @@ try {
   await open({ noText: true })
   await openSource()
   await wait(() => [...document.querySelectorAll('.ins button')].some((b) => b.textContent === 'Retry'), 'failed')
+  await click('Refuse decision 1')
+  assert.equal(await field(), DRAFT)
+  await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent === 'Cancel').click())
   S.noText = false
   await p.evaluate(() => [...document.querySelectorAll('.ins button')].find((b) => b.textContent === 'Retry').click())
   await wait(() => !!document.querySelector('.ins .ln.hit') && !document.querySelector('article [aria-label="Accept decision 1"]').disabled, 'the mark follows the retry')
   assert.equal(await p.evaluate(() => !!document.activeElement.closest('.ins')), true, 'the focus stays in the panel')
   await shot('retried-1440')
+  await click('Refuse decision 1')
+  assert.equal(await field(), '', 'no prefill once nothing fails')
+  await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent === 'Cancel').click())
   assert.equal(await text('.missing'), 'The report gives no earlier text and no reason.', 'R-10')
   assert.equal(await p.evaluate(() => document.querySelectorAll('.ba > div').length), 1)
 
@@ -1149,27 +1173,21 @@ try {
 
   // ST-235 review findings
   const rv = async (name, run) => { await run(); console.log(`ok ST-235 ${name}`) }
-  const LOCK = "Accept is locked: this decision could not be matched to the report's sources."
   const unreadable = () => wait(() => !!document.querySelector('.ins .unreadable button'), 'the source failed')
   const retry = () => p.evaluate(() => document.querySelector('.ins .unreadable button').click())
   const press = (label) => p.evaluate((l) => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent === l).click(), label)
   const type = (value) => p.evaluate((v) => { const i = document.querySelector('article .verdict input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })) }, value)
   await p.setViewport(1440, 900)
 
-  await rv('1 unmatched decisions', async () => {
-    const others = () => p.evaluate(() => [...document.querySelectorAll('.other .verdict')].map((v) => { const [a, r] = v.querySelectorAll('.vcons button'); return [a.disabled, r.disabled, v.querySelector('.gate').textContent] }))
-    S = { ...fresh(), base: 'b'.repeat(40) }
-    await p.goto(SEL)
-    await wait(() => document.querySelectorAll('.other .verdict').length === 2, 'nothing is linked on another base')
-    assert.deepEqual(await others(), Array(2).fill([true, false, `${LOCK} Compute the decision summary again.`]), 'another base')
-    S = { ...fresh(), twin: true }
-    await p.goto(SEL)
-    await wait(() => document.querySelectorAll('.other .verdict').length === 3, 'an ambiguous text is linked to nothing')
-    assert.deepEqual(await others(), Array(3).fill([true, false, LOCK]), 'the same text twice, and one the report does not state')
-    S = { ...fresh(), reworded: true }
-    await p.goto(SEL)
-    await wait(() => document.querySelectorAll('.other .verdict').length === 2, 'a reworded decision is linked to nothing')
-    assert.deepEqual(await others(), Array(2).fill([true, false, LOCK]), 'other words, the same base')
+  await rv('1 unmatched decisions take no verdict', async () => {
+    const others = () => p.evaluate(() => [...document.querySelectorAll('.other')].map((o) => [o.querySelectorAll('button').length, /No verdict can be recorded here/.test(o.textContent)]))
+    for (const [state, n, why] of [[{ base: 'b'.repeat(40) }, 2, 'nothing is linked on another base'], [{ twin: true }, 3, 'the same text twice, and one the report does not state'], [{ reworded: true }, 2, 'other words, the same base']]) {
+      S = { ...fresh(), ...state }
+      await p.goto('#/review')
+      await p.goto(SEL)
+      await wait((n) => document.querySelectorAll('.other').length === n, why, n)
+      assert.deepEqual(await others(), Array(n).fill([0, true]), why)
+    }
   })
 
   await rv('2 the drawer keeps the focus off the page', async () => {
@@ -1322,7 +1340,7 @@ try {
       await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)
       await wait(() => [...document.querySelectorAll('a')].some((a) => a.textContent === 'Read the sources and decide'), 'the old list links to the page')
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('main button')].map((b) => b.textContent.trim()).filter((t) => /accept/i.test(t))), [], 'no Accept in the old list')
-      assert.equal(await p.evaluate(() => [...document.querySelectorAll('main button')].filter((b) => b.textContent.trim() === 'Reject').length), 2, 'Reject stays')
+      assert.equal(await p.evaluate(() => [...document.querySelectorAll('main button')].filter((b) => b.textContent.trim() === 'Reject').length), 0, 'no verdict from the old list: it links to the decision')
       await p.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent === 'Read the sources and decide').click())
       await wait((x) => document.activeElement?.id === x, 'the decision has the focus', id)
       assert.deepEqual(S.sent, [])
@@ -1391,7 +1409,7 @@ try {
     await openSummary()
     await p.evaluate(() => document.querySelector('[data-fold=report] > summary').click())
     await wait(() => !!document.querySelector('.legend li'), 'the legend')
-    assert.equal(await text('.legend li:nth-child(4)'), 'You can refuse at any time, and accept once every source is open. A decision without a source cannot be accepted. Asking a question is not available yet.')
+    assert.match(await text('.legend li:nth-child(4)'), /^You can refuse at any time, and accept once every source is open\. A decision without a source cannot be accepted\./)
     await p.goto('#/review?m=examples&sel=f476')
     await wait(() => document.querySelectorAll('.purpose a').length === 2, 'the example, not the page before it')
     await p.evaluate(() => document.querySelector('[data-fold=report] > summary').click())
@@ -1418,7 +1436,8 @@ try {
   await wait(() => !!document.querySelector('button[aria-expanded="true"]') && [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge'), 'the old list opens on the pull request, with its merge')
   await click('Merge')
   await wait(() => /Merged/.test(document.body.innerText), 'the old list still merges')
-  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, base: 'main', title: `Merge ${LOC}: Nextest configuration`, message: '' }])
+  // what the old list says it saw (RG-22) is not settled here: the pilot read no report there
+  assert.deepEqual(S.merges.map(({ report: _r, review_version: _v, ...m }) => m), [{ environment: 'personal', locator: LOC, head: HEAD, base: 'main', title: `Merge ${LOC}: Nextest configuration`, message: '' }])
   // the old list keeps the head that was refused: the next one is the pilot's to read
   S = { ...fresh(), mergeAnswer: 'pr_head_moved' }
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=moved`)
@@ -1440,16 +1459,16 @@ try {
   await wait(() => /another branch/.test(document.querySelector('.mergebox')?.textContent), 'the refusal is in the box')
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.refreshes, atMain, 'the row does not move to a branch nobody read')
-  // a box waiting for a reason does not follow the pull request to another branch
-  S = { ...fresh(), mergeAnswer: 'pr_decision_failed' }
+  // a refusal shown for one branch does not follow the pull request to another branch
+  S = { ...fresh(), mergeAnswer: 'merge_refused' }
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=reason`)
   await wait(() => /merges into main/.test(document.querySelector('.mergebox')?.textContent), 'main again')
   await click('Merge')
-  await wait(() => !!document.querySelector('.mergebox [role="alert"] input'), 'a reason is asked')
+  await wait(() => /The analysis is partial/.test(document.querySelector('.mergebox [role="alert"]')?.textContent), 'the refusal of the merge is shown')
   S.into = 'release'
   await click('Refresh')
   await wait(() => /merges into release/.test(document.querySelector('.mergebox')?.textContent), 'the box names the new branch')
-  assert.equal(await button('Merge anyway'), null, 'what was asked for main is not sent for release')
+  assert.equal(await p.evaluate(() => !!document.querySelector('.mergebox [role="alert"]')), false, 'what was refused for main is not shown for release')
   assert.equal(S.merges.length, 1)
   await p.close()
   console.log('PASS ST-220 live')

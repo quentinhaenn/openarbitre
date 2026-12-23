@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, PR_SENTENCE, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
+  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, githubUrl, holder, locatorText, mergedText, mergeInput, mergeOff, PR_SENTENCE, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'an/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -85,18 +85,13 @@ test('a refused merge into another branch says to read it again', () => {
   assert.deepEqual(PR_SENTENCE.pr_target_moved, ['the pull request now merges into another branch than the one you saw: read it again before merging.', true])
 })
 
-test('the merge input carries the reason only when there is one, never a decision', () => {
+// ST-223 RG-22: what the pilot saw travels with the head and base he saw
+test('the merge input names the report and review version the pilot saw, never a reason nor a decision', () => {
   const p = { locator: 'acme/app#7', head: 'a'.repeat(40), base: 'release' }
-  assert.deepEqual(mergeInput('employer', p, 't', '', '  '), { environment: 'employer', locator: 'acme/app#7', head: 'a'.repeat(40), base: 'release', title: 't', message: '' })
-  const o = mergeInput('personal', p, 't', 'm', ' hotfix ')
-  assert.equal(o.override_reason, 'hotfix')
-  assert.equal('decision_state' in o, false)
-})
-
-test('Merge anyway is offered for a failed or unreadable summary only', () => {
-  assert.equal(mergeAnywayOffered('pr_decision_failed'), true)
-  assert.equal(mergeAnywayOffered('pr_decision_unreadable'), true)
-  for (const id of ['pr_draft', 'pr_checks_failed', 'pr_head_moved', 'pr_override_reason_invalid']) assert.equal(mergeAnywayOffered(id), false, id)
+  const sent = { environment: 'employer', locator: 'acme/app#7', head: 'a'.repeat(40), base: 'release', title: 't', message: 'm' }
+  const seen = { ...p, report: 'rep-1', review_version: 4 }
+  assert.deepEqual(mergeInput('employer', seen, 't', 'm'), { ...sent, report: 'rep-1', review_version: 4 })
+  assert.deepEqual(mergeInput('employer', p, 't', 'm'), sent)
 })
 
 test('every refusal id of the server has a plain sentence', () => {

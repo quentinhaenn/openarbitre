@@ -32,9 +32,15 @@ const fresh = () => ({
   lost: false, // the next write is cut before its answer
   rows: null, // the refusals a merge answers with
   overridden: false,
+  mergeId: undefined, // a refusal of the merge by another id
+  into: 'main',
+  current: 'rep-1', // the report the engine holds current; the page shows rep-1
+  summary: [],
+  noReviews: false,
+  reports: 0,
   sent: [], // [action, input] of every write
   asked: [], // every action requested
-  merges: 0,
+  merges: [],
 })
 let S = fresh()
 
@@ -47,7 +53,7 @@ const carriers = () => [
 ]
 // diff_review.rs, reviews
 const reviews = () => {
-  const base = { pr: LOC, review_version: S.version, analysed: true, head: HEAD, report: 'rep-1' }
+  const base = { pr: LOC, review_version: S.version, analysed: true, head: HEAD, report: S.current }
   if (S.unreadable) return { ...base, unreadable: UNREADABLE, rejections: { state: 'unknown', reason: UNREADABLE } }
   const row = { id: dec.id, review_revision: S.revision, state: S.state, held: [], changed: [], actions: S.actions ?? allowed(S.state), ...(S.reason ? { verdict: 'rejected', reason: S.reason, at: 1 } : {}) }
   return { ...base, decisions: [row], rejections: { state: 'known', carriers: carriers() }, requests: S.requests, blocks: [] }
@@ -56,7 +62,8 @@ const reviews = () => {
 const PILOT = ['prs.merge', 'diff.verdict', 'diff.ask', 'diff.objection.resolve', 'diff.override']
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.reviews', 'diff.gate', ...PILOT]
 const refuse = (id, message, data) => ({ ok: false, error: { id, message, ...(data ? { data } : {}) } })
-const wrote = (action, input, out) => (S.sent.push([action, input]), S.version++, { ...out, review_version: S.version })
+// RG-ST223-17: an override is not counted in the version
+const wrote = (action, input, out) => (S.sent.push([action, input]), action === 'diff.override' || S.version++, { ...out, review_version: S.version })
 const answer = (action, input) => {
   switch (action) {
     case 'actions': return { actions: ACTIONS.map((name) => ({ name, pilot_only: PILOT.includes(name) })) }
@@ -67,10 +74,11 @@ const answer = (action, input) => {
     case 'prs.account.list': return { accounts: [{ environment: 'personal', login: 'me' }] }
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
     case 'agents.session.list': return { sessions: [] }
-    case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', base: 'main', head: HEAD, state: 'open', checks: 'success', items: [{ name: 'ci', state: 'success' }], roles: [], updated_at: '2026-12-22T00:00:00Z' }] }
-    case 'diff.report': return { report, comparison }
-    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: [], zones: [], zones_lowered: [], base_refused: false, freshness: 'current', decisions: [] }
-    case 'diff.reviews': return reviews()
+    case 'prs.refresh': return { environment: 'personal', status: 'ok' }
+    case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', base: S.into, head: HEAD, state: 'open', checks: 'success', items: [{ name: 'ci', state: 'success' }], roles: [], updated_at: '2026-12-22T00:00:00Z' }] }
+    case 'diff.report': S.reports++; return { report, comparison, id: 'rep-1' }
+    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: [], zones: [], zones_lowered: [], base_refused: false, freshness: 'current', decisions: S.summary }
+    case 'diff.reviews': return S.noReviews ? refuse('store_busy', 'the store is busy') : reviews()
     case 'diff.excerpt': {
       const start = Math.max(1, input.start - input.context)
       const end = input.end + input.context
@@ -97,7 +105,8 @@ const answer = (action, input) => {
       return wrote('diff.override', input.input, { codes: input.input.codes })
     }
     case 'pilot/prs.merge':
-      S.merges++
+      S.merges.push(input.input)
+      if (S.mergeId) return refuse(S.mergeId, 'layers')
       return S.rows && !S.overridden ? refuse('merge_refused', 'the merge is refused', { pr: LOC, rows: S.rows }) : { decision_check: 'checked', locator: LOC, merge_sha: 'e'.repeat(40) }
     default: return refuse('unknown_action', action)
   }
@@ -177,6 +186,11 @@ try {
   const blockers = (re, why) => wait((s) => new RegExp(s).test(document.querySelector('[data-blocker]')?.textContent ?? ''), why, re.source)
   const mergeButton = () => p.evaluate(() => [...document.querySelectorAll('[data-merge] button')].find((b) => b.textContent === 'Merge')?.disabled ?? null)
 
+  const merged = async (n) => {
+    for (let i = 0; i < 30 && S.merges.length < n; i++) await new Promise((r) => setTimeout(r, 100))
+    assert.equal(S.merges.length, n, 'the merge is asked')
+  }
+
   const gateOnly = process.argv.includes('--gate')
   const it = async (name, fn, gate = false) => {
     if (gateOnly !== gate) return
@@ -215,12 +229,16 @@ try {
     await wait((id) => { const a = document.querySelector(`a[data-dec="${CSS.escape(id)}"]`); return (a?.closest('li')?.querySelector('[data-state]') ?? a?.closest('[data-state]'))?.dataset.state === 'rejected' }, 'the ranked row says refused', dec.id)
     assert.equal(await mergeButton(), true, 'merge is off')
     await goto(DEC)
+    await wait(() => !!document.querySelector('article .verdict [data-state]'), 'the decision and its verdict are back')
     await openSources()
     await press('Accept decision 1')
     await stateIs('accepted')
     await openSummary()
     await wait(() => !/too wide/.test(document.querySelector('[data-blocker]').textContent), 'lifted')
     assert.equal(await mergeButton(), false, 'merge is on again')
+    await press('Merge')
+    await merged(1)
+    assert.deepEqual([S.merges[0].report, S.merges[0].review_version], ['rep-1', 5], 'RG-22: what the pilot saw, after both verdicts')
   })
 
   await it('only what the engine allows is offered', async () => {
@@ -297,6 +315,45 @@ try {
     assert.deepEqual(S.sent, [['diff.objection.resolve', { pr: LOC, objection: 'config:old', outcome: 'settled', reason: 'redone since' }]])
   })
 
+  await it('a failed decision check offers no "Merge anyway": the override of merge_refused replaces it', async () => {
+    S = { ...fresh(), mergeId: 'pr_decision_failed' }
+    await openSummary()
+    await press('Merge')
+    await merged(1)
+    await new Promise((r) => setTimeout(r, 300))
+    assert.equal(await button('Merge anyway'), null)
+  })
+
+  await it('another target branch turns Merge off until the report is read again', async () => {
+    S = fresh()
+    await openSummary()
+    await wait(() => [...document.querySelectorAll('[data-merge] button')].some((b) => b.textContent === 'Merge' && !b.disabled), 'on for main')
+    S.into = 'release'
+    await press('Refresh')
+    await wait(() => /merges into release/.test(document.querySelector('[data-merge]').textContent), 'the new branch is listed')
+    assert.equal(await mergeButton(), true, 'the report on screen was read for main')
+    const read = S.reports
+    await press('Read again')
+    await wait(() => [...document.querySelectorAll('[data-merge] button')].some((b) => b.textContent === 'Merge' && !b.disabled), 'on once read for release')
+    assert.equal(S.reports, read + 1)
+  })
+
+  await it('the merge never names a report the page does not show', async () => {
+    S = { ...fresh(), current: 'rep-2' }
+    await openSummary()
+    await new Promise((r) => setTimeout(r, 300))
+    await p.evaluate(() => [...document.querySelectorAll('[data-merge] button')].find((b) => b.textContent === 'Merge')?.click())
+    await new Promise((r) => setTimeout(r, 500))
+    assert.deepEqual(S.merges.map((m) => m.report).filter((r) => r !== undefined && r !== 'rep-1'), [])
+  })
+
+  await it('verdicts that could not be read never read as no blocker', async () => {
+    S = { ...fresh(), noReviews: true }
+    await openSummary()
+    await blockers(/store is busy|store_busy/, 'the refused read is said among the blockers')
+    assert.doesNotMatch(await text('[data-blocker]'), /No blocker reported/)
+  })
+
   const row = (code, words, override_allowed) => ({ dimension: code, state: 'refused', reasons: [{ code, text: words, override_allowed }] })
   await it('a refused merge shows the engine reasons; the allowed code is overridden with a written reason', async () => {
     S = { ...fresh(), rows: [row('analysis_partial', 'The analysis is partial.', true)] }
@@ -307,6 +364,10 @@ try {
     await press('Record override')
     for (let i = 0; i < 20 && !S.sent.length; i++) await new Promise((r) => setTimeout(r, 100))
     assert.deepEqual(S.sent, [['diff.override', { pr: LOC, head: HEAD, report: 'rep-1', review_version: 3, codes: ['analysis_partial'], reason: 'too large to analyse' }]])
+    await press('Merge')
+    await merged(2)
+    assert.deepEqual([S.merges[1].report, S.merges[1].review_version, S.merges[1].override_reason], ['rep-1', 3, undefined])
+    await wait(() => /Merged/.test(document.body.innerText), 'merged under the override')
   }, true)
 
   await it('a refusal the engine does not allow to override offers no override', async () => {

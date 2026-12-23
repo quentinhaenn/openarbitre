@@ -62,6 +62,8 @@ const nested = (action: string, to: string, input: Obj) => ({ action, label: act
 const sessionRow: Obj = { id: 's-1', other_actions: [nested('stop', 'agents.session.stop', { id: 's-1' }), nested('declare_lost', 'agents.session.declare-lost', { id: 's-1', confirm: true }), nested('declare_ended', 'agents.session.declare-ended', { id: 's-1', confirm: true })] }
 const verbs: Pair[] = [...itemVerbs(item), ...sessionVerbs(sessionRow)].map((v: Verb) => ({ action: v.name, input: callInput(v, 'p1', v.takesNote ? 'try again' : '') }))
 
+const seenPr = { locator: 'o/r#7', head: 'abc', base: 'main', report: 'rep-1', review_version: 4 }
+
 export const CASES: Pair[] = [
   { action: 'anvil.kg.search', input: searchInput('cache', { mode: 'project', project: 'acme' }, 'tok') },
   { action: 'anvil.kg.read', input: readInput('D1', 2) },
@@ -106,7 +108,7 @@ export const CASES: Pair[] = [
   { action: 'prs.version', input: listInput('employer') },
   { action: 'prs.refresh', input: refreshInput('employer') },
   { action: 'prs.refresh', input: refreshInput('personal', true) },
-  { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc', base: 'main' }, 'Merge', 'msg') },
+  { action: 'prs.merge', input: mergeInput('employer', seenPr, 'Merge', 'msg') },
   { action: 'diff.reviews', input: reviewsInput('o/r#7') },
   { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'rejected', 'too risky') },
   { action: 'diff.verdict', input: verdictInput('o/r#7', 'a'.repeat(40), { id: 'd1', revision: 'r1' }, 'accepted') },
