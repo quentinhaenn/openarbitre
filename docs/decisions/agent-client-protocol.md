@@ -1,19 +1,18 @@
 # Study: the Agent Client Protocol (ACP) as the common protocol for several providers
 
-- Date: 2026-12-23 · Status: **proposed, not decided** · Backlog: BL-6 (provider spike, epic 7, story 3) · To be challenged by an independent reviewer.
+- Date: 2026-12-23 · Status: **proposed, not decided** · Backlog: BL-6 (provider spike, epic 7, story 3) · Challenged by an independent reviewer the same day (last section), then corrected; the text he read is commit `0d5e2f0b`.
 - Read with: [provider independence](provider-independence.md), [ST-38a launcher](ST-38a-launcher.md), [ST-37 executor](ST-37-executor.md), [ST-36 presence](ST-36-presence.md), [ST-70 session states](ST-70-session-states.md).
 - Evidence marks: **[O]** observed in a trial on 2026-12-23, **[R]** read in a source listed at the end, **[I]** inferred by the author.
 
 ## Summary
 
-**Recommendation: no go as the one protocol for every provider; go for one bounded step, ACP for the second provider only.**
+**Recommendation: no go for ACP now.**
 
-- Claude Code keeps its direct adapter. Moving it to ACP adds a layer and loses its detached sessions.
-- ACP is a good candidate for the *other* providers. It gives creation, resume, cancellation, model choice, permission requests and a per-session MCP server in one shape.
-- ACP does not give the thing `Launcher` rests on: a session that lives without its client. On stdio the agent stops with its client. Anvil would have to own a small **holder** process per session. That is the real cost, and it is not in the protocol.
-- ACP permissions are advisory. They never replace Anvil's presence check, and the default mode of an agent can skip them.
-
-Bounded next step, if the pilot agrees: a throwaway prototype of the holder with Mistral Vibe, outside the product, no new dependency. Its exit questions are at the end.
+1. Keep Claude Code on its direct adapter. Do not build a holder and do not add the SDK.
+2. Do not choose between ACP and a direct Vibe adapter yet: the test that decides was **not run** (see "The deciding experiment").
+3. When a second provider is really wanted, run that test first, in an isolated Vibe configuration.
+4. If it passes, write a direct `vibe -p` adapter. If it fails and ACP passes the same test, or if a third provider is planned, use ACP with one detached process per turn.
+5. In every case: refusal by default, connectors off, a throwaway repository, no approving mode.
 
 ## Question 1: `Launcher` against ACP v1
 
@@ -23,8 +22,8 @@ Bounded next step, if the pilot agrees: a throwaway prototype of the holder with
 |---|---|---|
 | `launch` | Native: `initialize`, `session/new` (`cwd`, `mcpServers`), `session/set_config_option`, `session/prompt` [R][O] | A detached start. No session name, no budget, no sandbox and no tool list in the standard. The prompt request stays open for the whole turn, so something must keep reading. |
 | `read` | Native, optional: `session/list` gives id, `cwd`, title, `updatedAt` [R][O] | No state (busy, idle, waiting). `session/status` is a draft, and its v1 form says only open or saved [R]; Vibe answers "method not found" [O]. The holder must keep the state itself. Vibe does not list a session that had no prompt [O]. |
-| `stop` | Native: `session/cancel` (the turn), `session/close` (optional) [R][O] | Only the connection that owns the session can send them. Anvil must reach the holder, or signal its process group. |
-| `resume` | Native, optional: `session/resume` (no replay), `session/load` (replay) [R][O]; then `session/prompt` for the message | Nothing in v1 protects from two processes resuming one session [I]. A lost answer leaves the delivery unknown; the retry key (`idempotencyKey`) is v2 only [R]. |
+| `stop` | Native: `session/cancel` (the turn), `session/close` (optional) [R][O] | Only the connection that owns the session can send them. Anvil must signal the process that holds it. |
+| `resume` | Native, optional: `session/resume` (no replay), `session/load` (replay) [R][O]; then `session/prompt` for the message | Nothing in v1 protects from two processes resuming one session [I]; Vibe has its own file lock per session [R, not tried]. A lost answer leaves the delivery unknown; the retry key (`idempotencyKey`) is v2 only [R]. |
 | `effective_model` | Native: the *selected* model, `configOptions` with category `model` [R][O] | The model that *ran* the last turn is not in the standard. Claude's adapter puts it in `_meta` (`_claude/model`) [R]; Vibe's usage update has no model [O]. |
 | `last_sign` | Every `session/update` is a sign; `updatedAt` in the list [R][O] | The holder must stamp them. Vibe sends keep-alive updates during a turn [R], so "last message" proves a live process, not progress. |
 | `limit_event` | Draft only: `quota/status`, `quota/status_update`, error "Quota exceeded" [R] | Vibe: "method not found" [O]. It has its own error, `-31001` with `reason: usage_limit` and `resetAt` [R, not triggered]. The Claude and Codex adapters already serve the draft [R]. |
@@ -34,9 +33,9 @@ Bounded next step, if the pilot agrees: a throwaway prototype of the holder with
 
 ### Life of the process (the structural question)
 
-- The specification defines one transport, stdio: the client launches the agent as a subprocess, then closes its input and terminates it [R1].
-- **The agent dies with its client.** With a permission request pending, closing the input made `vibe-acp` exit with code 0 in 0.81 s [O]. The source of the Claude adapter also exits when its input closes, to avoid orphans [R5]. The Codex adapter shuts its server down on the same event [R6].
-- **The conversation survives.** After a `SIGKILL`, a new process listed the session, resumed it, and the agent used the earlier context [O]. The turn in progress is lost: the pending write had become `failed` in the replay [O].
+- The specification defines one transport, stdio: the client launches the agent as a subprocess, then closes its input and terminates it. Agents and clients may add custom transports [R1].
+- **The agent dies with its client.** With a permission request pending, closing the input made `vibe-acp` exit with code 0 in 0.81 s [O, printed by the trial script, in no kept file]. A running shell command was not tried. The source of the Claude adapter also exits when its input closes, to avoid orphans [R5]. The Codex adapter shuts its server down on the same event [R6].
+- **The conversation survives.** After a `SIGKILL` sent between two turns, a new process listed the session, resumed it, and the agent used the earlier context (trials 4 and 5) [O]. When the client closed the input during a turn, that turn was lost: the pending write was `failed`, "client interrupt", in the replay (trial 6) [O]. A `SIGKILL` during a turn was not tried.
 - A remote transport (HTTP, WebSocket) is a draft [R4]. It says sessions persist on the server, but messages sent while the client is away are not sent again.
 - Today Claude Code solves this itself: `claude --bg` holds the process and `claude agents --json` lists it. Anvil holds nothing.
 
@@ -45,11 +44,11 @@ What could hold an ACP agent:
 | Holder | For | Against |
 |---|---|---|
 | `anvil serve` | No new process | Every session dies when `serve` restarts or is upgraded. Rejected. |
-| One detached holder per session | Same pattern as `exec-envelope` ([ST-37](ST-37-executor.md)): a detached process, a kernel-held lease, a log file. One crash loses one turn. | New code: state file, local socket for message and cancel, permission rule, upgrade while running. |
+| One detached process **per turn** | Same pattern as `exec-envelope` ([ST-37](ST-37-executor.md)): a detached process, a kernel-held lease, a log file. The next turn resumes the session, as `Launcher::resume` does. One crash loses one turn. | New code: state file, permission rule, cancel on `SIGTERM`. Work the agent leaves running between turns would be lost [I]. |
 | One shared daemon | One place | One crash loses every turn; ST-37 chose no daemon. |
 | An existing tool, such as `acpx` 0.27.2 (MIT) | Already keeps sessions and queues | One more runtime between Anvil and permissions. Its pages were only skimmed. |
 
-The second row is the only one that fits the repository [I].
+The second row is the only one that fits the repository [I]. A direct `vibe -p` adapter needs a detached process too; ACP adds a live reader that answers requests.
 
 ### Permissions and presence
 
@@ -71,7 +70,7 @@ What maps and what must not:
 | Modes that approve (`auto-approve`, `accept-edits`, `smart-approve`, `bypassPermissions`) | `card::Mode` | An explicit allow-list per provider. The mode is set before the first prompt and read back; a failure stops the launch. |
 | Unknown option, lost holder, timeout | Refusal | Fails closed. |
 
-The presence check stays where it is. A `pilot_only` action is judged by Anvil's server (presence window and its secret), whatever the agent's permission system answered. So approving an ACP request for a tool named `anvil…` only lets the agent *call* Anvil, which then decides [I, from ST-36]. The risk left is the one that exists today: a shell command that avoids Anvil. ACP neither closes nor widens it, if the mode is controlled.
+The presence check stays where it is. A `pilot_only` action is judged by Anvil's server (presence window and its secret), whatever the agent's permission system answered. So approving an ACP request for a tool named `anvil…` only lets the agent *call* Anvil, which then decides [I, from ST-36]. The risk left is the one that exists today: a shell command that avoids Anvil. ACP does not close it. Whether it stays the same depends on the mode, and also on the user's own Vibe configuration: his MCP servers, his connectors and the grants he saved earlier all join the session [R].
 
 ### The pilot's decisions, notifications, cancellation
 
@@ -81,15 +80,15 @@ The presence check stays where it is. A `pilot_only` action is judged by Anvil's
 
 ### Quotas and model
 
-- Quotas are the weakest point: a draft, absent from Vibe 3.2.7 [O]. BL-6 exists because of limits, so ACP does not solve BL-6 by itself.
+- Quotas are the weakest point. The protocol method is a draft and Vibe 3.2.7 does not have it [O]. Vibe does offer a `usage` command [O]: text for a reader, not a contract; it was not run. BL-6 exists because of limits, so ACP does not solve BL-6 by itself.
 - The model list, the change and a clear refusal of an unknown model work [O]. A model set on a session survived the loss of the process [O]. In Vibe the change is for the session only [R].
 
 ### Anvil's MCP server
 
-- A stdio MCP server passed in `session/new` works: it was started with the environment given to it, and its tool was offered to the agent [O]. The variables of the client were not passed on, except a few system ones [O]. So `ANVIL_SESSION` and its token can travel the way they do today.
+- A stdio MCP server can be passed in `session/new`. Two facts were seen, **in different sessions**. In trials 0 and 7, without a prompt, the server started with the environment given to it, plus a few system variables [O]. In trial 3 the agent saw the tool, but from a cached list: the server never started in that session, nor at the resume [O]. No tool call ever reached a server. So the discovery works; the way `ANVIL_SESSION` and its token would travel is **not proven**.
 - The list must be sent again at each resume [R3]. Then a new token is possible, but the holder must have it.
 - **To verify:** Vibe keeps the tool list in a cache and starts the server late. With the same server and a new token, nothing started within 8 s [O]. The trials refused the tool call, so which token the real call gets is not proven. A stale token would fail closed, as `identity_mismatch` [I].
-- `vibe --help` shows no option for a per-session MCP server in headless mode [O]. This is ACP's clearest advantage over a direct Vibe adapter.
+- `vibe --help` shows no option for a per-session MCP server in headless mode [O], but the source accepts one through the variable `VIBE_MCP_SERVERS` [R, not run]. It is not an established advantage of ACP.
 
 ### What Claude Code would lose
 
@@ -118,21 +117,21 @@ A client needs few messages: the trial client is 43 long lines of standard-libra
 
 | Cost | Generic ACP client | Direct adapter per provider |
 |---|---|---|
-| Holder process | One, needed for all | None for Claude Code. For a headless `vibe -p`, only a detached process per turn |
+| Detached process | One per turn, with a live reader | None for Claude Code. For a headless `vibe -p`, one per turn, without a reader |
 | Launch, resume, cancel, model | Written once | Written and tested per tool |
 | Permissions | One mechanism, one mode table per provider | Flags per tool; no live request |
-| Per-session MCP server | Native | Claude: yes. Vibe headless: no option seen |
+| Per-session MCP server | Native | Claude: yes. Vibe headless: by a variable, to be tested |
 | Quota, effective model, list of states | Still per provider | Per provider |
 | Format risk | A versioned schema, moving to v2 | Undocumented outputs |
 
-For two providers, with Claude Code already written, the cheapest is **the existing Claude adapter plus one ACP client** [I]. It costs about one direct adapter plus the holder, and the third provider then costs little. Rewriting Claude Code on ACP costs more and gives less.
+Rewriting Claude Code on ACP costs more and gives less [I]. For a second provider, a direct `vibe -p` adapter is probably cheaper than an ACP client, if it passes the test below [I]. ACP becomes the cheaper one when a third provider is planned [I].
 
-A cheaper rival exists for the second provider: headless `vibe -p` (`--session-id`, `--resume`, `--approval-policy`, `--enabled-tools`, `--output streaming`, `--max-price`) [O, help text only]. An Anvil launch never waits for a permission answer (`card::Mode` has no such variant), so the live request, ACP's main strength, has little use today. The missing MCP option is what blocks it.
+The rival for the second provider is headless `vibe -p` (`--session-id`, `--resume`, `--approval-policy`, `--enabled-tools`, `--output streaming`, `--max-price`) [O, help text only]. An Anvil launch never waits for a permission answer (`card::Mode` has no such variant), so the live request, ACP's main strength, has little use today.
 
 **What would change this recommendation:**
 
-- *Towards ACP everywhere:* a stable transport where the agent outlives its client; quota and status stable and served by the providers; Anthropic serving ACP from `claude` itself with background sessions.
-- *Towards direct adapters:* the holder prototype proves fragile; Vibe gains a per-session MCP option in headless mode; no third provider is planned.
+- *Towards ACP everywhere:* a stable transport where the agent outlives its client; quota and status stable and served by the providers; a third provider planned; Anthropic serving ACP from `claude` itself with background sessions.
+- *Towards direct adapters:* the experiment below passes; no third provider is planned.
 
 ## Trials
 
@@ -140,30 +139,48 @@ Mistral Vibe `vibe-acp` 3.2.7, protocol version 1, macOS, model `mistral-5-0-nan
 
 | # | Trial | Outcome |
 |---|---|---|
-| 0 | Handshake, session with an MCP stub, no prompt | Capabilities: load, list, resume, close, delete, fork; MCP over stdio and HTTP. Default mode `accept-edits`. Stub started with its own token. `session/status` and `quota/status`: `-32601`. Unknown model: `-32602` with the list of valid ones. |
+| 0 | Handshake, session with an MCP stub, no prompt | Capabilities: load, list, resume, close, delete, fork; MCP over stdio and HTTP. Default mode `accept-edits`. Stub started with its own token; no tool call. `session/status` and `quota/status`: `-32601`. Unknown model: `-32602` with the list of valid ones. |
 | 1 | Write, refused | File absent. Tool call `failed`, "denied by approval callback". |
 | 2 | Write, meant to be accepted | Refused by the client's own mistake: the request had only an id. File absent. |
-| 3 | MCP tool, refused | Permission asked. Options included a permanent grant. Two internal tool searches ran without asking, in `ask` mode. |
+| 3 | MCP tool, refused | Permission asked. The tool came from the cached list; the stub did not start. Options included a permanent grant. Two internal tool searches ran without asking, in `ask` mode. |
 | 4 | Cancellation during a turn | `cancelled` in 0.08 s. Then the process was killed (`SIGKILL`). |
 | 5 | Resume in a new process, other model, write accepted | Session listed and resumed, mode `ask` kept, context used. File written, with other content than expected. |
 | 6 | Client lost while a permission was pending | Agent exited in 0.81 s, code 0. File absent. In a third process `session/load` replayed 36 updates; the write was `failed`; mode and model kept. |
 | 7 | MCP start, no prompt | Same server with a new token: no start in 8 s. New server name: started. The trial session was then deleted with `session/delete`. |
 
+### Were the pilot's own servers or connectors attached?
+
+- **MCP servers: none seen.** The only server named in the transcripts is the stub. The user configuration file has no `mcp_servers` entry (key names checked, values not read). Other configuration sources were not checked.
+- **Connectors: possible, not ruled out.** They are on by default in Vibe, the file does not turn them off, and the trial client did not either. In trial 3 the model wrote "Available connector groups includes mcp_stub", which does not say it was the only one. The study should have turned them off.
+- **Called: none.** The tool calls in the transcripts are four file writes, two internal tool searches and the refused stub call. One more entry, without a tool name, is Vibe's own "Model changed" marker.
+- The same file holds one saved shell grant (`allowlist_extra`). No shell command was run in the trials.
+
+### The deciding experiment: not run
+
+Plan: `vibe -p` detached, the stub as the only MCP server through `VIBE_MCP_SERVERS` with token A, then `--resume` with token B. Pass: a `tools/call` under each token in the stub's log, and a first run that outlives its launcher. **No prompt was sent**, because a condition set beforehand failed when read in the source of Vibe 3.2.7 (`core/config/vibe_schema.py`, `core/config/schema.py`):
+
+| Condition | Result [R] |
+|---|---|
+| The variable replaces the user's MCP servers | **No.** `mcp_servers` is merged by name (`WithUnionMerge`): the variable adds to the user's servers. |
+| Connectors off | Possible: `enable_connectors` is replaced by the higher layer. |
+| Saved grants unable to act | Not directly: `tools` is merged in depth, so a saved grant stays. `enabled_tools` is replaced, so allowing only the stub's tool should leave the shell out. |
+
+To run it later: a dedicated `VIBE_HOME` in which the pilot signs in himself, or his agreement that a merge is acceptable because he has no MCP server of his own.
+
 ## Limits of the study
 
 - One agent was tried, for a few seconds per turn. Claude, Codex and Gemini over ACP were read, not run.
-- Not tried: a real limit, a session of several hours, two clients on one session, a holder process, headless `vibe -p`, an accepted MCP call, sub-agents, `SIGKILL` in the middle of a turn (the client loss of trial 6 closed the input instead).
+- Not tried: a real limit, a session of several hours, two clients on one session, a detached process, headless `vibe -p`, an accepted MCP call, sub-agents, `SIGKILL` in the middle of a turn (the client loss of trial 6 closed the input instead).
 - The Rust SDK was read, not compiled. No cost in days is given: nothing was measured.
 - Vibe sends its own telemetry (its error output mentions pending Sentry events) [O]. What it contains was not examined. This matters for the data categories of [provider independence](provider-independence.md).
 - The protocol and the adapters are released almost weekly. Check the versions again before any decision.
 
 ## What the pilot has to decide
 
-1. **Direction:** keep Claude Code direct, and take ACP as the candidate for the second provider. Yes or no.
-2. **The holder:** accept that Anvil owns one detached process per ACP session, on the ST-37 pattern. Without it, ACP cannot implement `Launcher`.
-3. **The prototype:** a throwaway one, outside the product, with Vibe. It answers four questions. Does a session outlive a restart of Anvil and get found again? Is a lost holder seen as lost, never as finished? Does the MCP call carry the token of *this* session, after a resume too? Does an unset or unknown mode stop the launch? One "no" without a simple fix ends the lead.
-4. **Data:** which repositories may be sent to Mistral. None was in this study.
-5. **Permissions:** confirm "refuse by default, never `allow_always`, never an approving mode outside the role card".
+1. **Need:** is a second provider wanted now, and is a third one planned? Without either, this lead stops here. ACP does not solve the limits BL-6 was opened for.
+2. **The experiment:** sign in once in a dedicated `VIBE_HOME`, or accept the merge described above. Two short prompts then decide between the two adapters.
+3. **Data:** which repositories may be sent to Mistral. None was in this study.
+4. **Permissions:** confirm "refuse by default, never `allow_always`, never an approving mode, connectors off".
 
 ## Sources (read 2026-12-23)
 
@@ -172,7 +189,7 @@ Mistral Vibe `vibe-acp` 3.2.7, protocol version 1, macOS, model `mistral-5-0-nan
 - **[R6]** `codex-acp` 2.17.0, commit `bcbec20`, <https://github.com/agentclientprotocol/codex-acp> (`src/index.ts`, `docs/account-quota.md`).
 - **[R8]** <https://code.claude.com/docs/en/agent-sdk/overview>.
 - Rust SDK 5.10.0, commit `151bff6`, <https://github.com/agentclientprotocol/rust-sdk>; crate dates from the crates.io API. Registry: <https://github.com/agentclientprotocol/registry>. `acpx`: <https://github.com/openclaw/acpx>.
-- Mistral Vibe 3.2.7: the installed Python package (`vibe/acp/agent.py`, `utils.py`, `exceptions.py`, `vibe/core/agents/models.py`), <https://github.com/mistralai/mistral-vibe>.
+- Mistral Vibe 3.2.7: the installed Python package (`vibe/acp/agent.py`, `utils.py`, `exceptions.py`, `vibe/core/agents/models.py`, `vibe/core/config/vibe_schema.py`, `schema.py`, `layers/environment.py`), <https://github.com/mistralai/mistral-vibe>.
 
 ## Independent challenge (2026-12-23)
 
