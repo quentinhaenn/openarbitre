@@ -290,10 +290,19 @@ fn st223_an_acceptance_of_another_content_clears_nothing() {
         verdict_at("d-b", Accepted, 7),
     ];
     let at = |r: &str| BTreeMap::from([("d-b".to_string(), r.to_string())]);
-    assert_eq!(lineage::carriers(\&ds, \&at("r1"), \&BTreeMap::new(), \&v, \&l), []);
-    assert_eq!(lineage::carriers(\&ds, \&at("r2"), \&BTreeMap::new(), \&v, \&l), [gone("d-a")]);
+    assert_eq!(
+        lineage::carriers(&ds, &at("r1"), &BTreeMap::new(), &v, &l),
+        []
+    );
+    assert_eq!(
+        lineage::carriers(&ds, &at("r2"), &BTreeMap::new(), &v, &l),
+        [gone("d-a")]
+    );
     let unknown = BTreeMap::new();
-    assert_eq!(lineage::carriers(\&ds, \&unknown, \&BTreeMap::new(), \&v, \&l), [gone("d-a")]);
+    assert_eq!(
+        lineage::carriers(&ds, &unknown, &BTreeMap::new(), &v, &l),
+        [gone("d-a")]
+    );
 }
 
 /// The store does not list lineages by time.
@@ -589,7 +598,11 @@ fn st223_only_a_later_act_on_that_content_clears_it() {
     let ds = [on("d-b", &[B1]), on("d-n", &[B2])];
     let back = [(B1, "one"), (B2, "two")];
     log.push(held("d-n", ClarificationRequested, 30, &["two"]));
-    assert_eq!(with_blocks(&ds, &back, &log, &l), [live("d-n")], "a question");
+    assert_eq!(
+        with_blocks(&ds, &back, &log, &l),
+        [live("d-n")],
+        "a question"
+    );
     log.push(held("d-n", Accepted, 40, &["two"]));
     assert_eq!(with_blocks(&ds, &back, &log, &l), []);
     // an acknowledgement clears it too, and is not the acceptance of the rest

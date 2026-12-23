@@ -10,7 +10,7 @@ use crate::store::block_on;
 const PR: &str = "o/r#7";
 
 /// Explains the changed lines of the fixture, one decision per group of line numbers.
-struct Tell<'a>(&'a [(&'a str, &'a [i64])]);
+pub(super) struct Tell<'a>(pub(super) &'a [(&'a str, &'a [i64])]);
 
 impl Ai for Tell<'_> {
     fn complete<'a>(
@@ -61,7 +61,7 @@ impl Ai for Tell<'_> {
 
 impl Fx {
     /// The report of `head`, then explained by `told`.
-    fn explained(&self, head: &str, told: &[(&str, &[i64])]) -> Value {
+    pub(super) fn explained(&self, head: &str, told: &[(&str, &[i64])]) -> Value {
         self.move_to(head);
         let id = txt(&self.report(head), "id");
         let input = [
@@ -73,20 +73,20 @@ impl Fx {
             .unwrap()
     }
 
-    fn reviews(&self) -> Value {
+    pub(super) fn reviews(&self) -> Value {
         self.call("diff.reviews", obj(&[("pr", s(PR))]), None)
             .unwrap()
     }
 
     fn version(&self) -> i64 {
-        match at(&self.reviews(), "version") {
+        match at(&self.reviews(), "review_version") {
             Value::Int(n) => *n,
             other => panic!("{other:?}"),
         }
     }
 
     /// The row of `id` in the live decisions, else in what is still owed.
-    fn row(&self, id: &str) -> Value {
+    pub(super) fn row(&self, id: &str) -> Value {
         let all = self.reviews();
         let find = |l: &[Value]| l.iter().find(|d| txt(d, "id") == id).cloned();
         let live = find(list(&all, "decisions"));
@@ -107,7 +107,12 @@ impl Fx {
     }
 
     /// The verdict on what the pilot sees now; the error id when refused.
-    fn judge(&self, id: &str, verdict: &str, reason: Option<&str>) -> Result<Value, String> {
+    pub(super) fn judge(
+        &self,
+        id: &str,
+        verdict: &str,
+        reason: Option<&str>,
+    ) -> Result<Value, String> {
         let revision = txt(&self.row(id), "review_revision");
         let head = self.forge_head();
         self.judge_at(&head, id, &revision, verdict, reason)
@@ -138,11 +143,11 @@ impl Fx {
     }
 
     /// Commits `src/a.txt` on the branch; the new head.
-    fn push(&self, five: &str, thirty: &str) -> String {
+    pub(super) fn push(&self, five: &str, thirty: &str) -> String {
         commit(&self.repo, &[("src/a.txt", &text(five, thirty))])
     }
 
-    fn ask(&self, more: &[(&str, Value)]) -> Result<Value, String> {
+    pub(super) fn ask(&self, more: &[(&str, Value)]) -> Result<Value, String> {
         let head = self.forge_head();
         let mut input = vec![
             ("pr", s(PR)),
@@ -154,7 +159,7 @@ impl Fx {
         out.map_err(|e| e.id().to_string())
     }
 
-    fn answer(&self, pr: &str, request: &str, event: &str) -> Result<Value, String> {
+    pub(super) fn answer(&self, pr: &str, request: &str, event: &str) -> Result<Value, String> {
         let input = [
             ("pr", s(pr)),
             ("request", s(request)),
@@ -179,14 +184,14 @@ fn a_refusal_is_owed_until_the_pilot_accepts_even_within_one_clock_tick() {
     assert_eq!(fx.state("d-five"), "to_review");
     let before = fx.version();
     let out = fx.judge("d-five", "rejected", Some("wrong bound")).unwrap();
-    assert_eq!(at(&out, "version"), &Value::Int(before + 1));
+    assert_eq!(at(&out, "review_version"), &Value::Int(before + 1));
     let row = fx.row("d-five");
     assert_eq!(txt(&row, "state"), "rejected");
     assert_eq!(txt(&row, "reason"), "wrong bound");
-    assert_eq!(words(&row, "actions", "verdict"), [
-        "accepted",
-        "clarification_requested"
-    ]);
+    assert_eq!(
+        words(&row, "actions", "verdict"),
+        ["accepted", "clarification_requested"]
+    );
     assert_eq!(fx.owed(), ["decision d-five"]);
     // the clock of the fixture does not move: the order of the acts still holds
     fx.judge("d-five", "accepted", None).unwrap();
@@ -205,7 +210,8 @@ fn a_verdict_on_something_else_than_what_is_shown_is_refused_and_writes_nothing(
     let now = txt(&fx.row("d-five"), "review_revision");
     let writes = fx.writes();
     let on = |head: &str, id: &str, revision: &str, verdict: &str, reason| {
-        fx.judge_at(head, id, revision, verdict, reason).unwrap_err()
+        fx.judge_at(head, id, revision, verdict, reason)
+            .unwrap_err()
     };
     let h1 = fx.h1.as_str();
     assert_eq!(
@@ -241,6 +247,15 @@ fn a_verdict_on_something_else_than_what_is_shown_is_refused_and_writes_nothing(
         on(h1, "d-five", &now, "rejected", Some(&long)),
         "review_reason_invalid"
     );
+    assert_eq!(
+        on(h1, "d-five", &now, "rejected", Some("")),
+        "review_reason_invalid"
+    );
+    // not a verdict of this action
+    assert_eq!(
+        on(h1, "d-five", &now, "to_review", None),
+        "review_input_invalid"
+    );
     // a question is `diff.ask`, never a bare verdict
     assert_eq!(
         on(h1, "d-five", &now, "clarification_requested", None),
@@ -253,6 +268,12 @@ fn a_verdict_on_something_else_than_what_is_shown_is_refused_and_writes_nothing(
         "review_stale_head"
     );
     assert_eq!(fx.writes(), writes);
+    // the bound itself is kept
+    fx.move_to(h1);
+    let edge = "x".repeat(200);
+    fx.judge_at(h1, "d-five", &now, "rejected", Some(&edge))
+        .unwrap();
+    assert_eq!(txt(&fx.row("d-five"), "reason"), edge);
 }
 
 #[test]
@@ -307,7 +328,11 @@ fn a_refused_part_put_back_in_another_file_is_still_refused() {
     let first = new("src/new.txt");
     fx.move_to(&first);
     let id = txt(&fx.report(&first), "id");
-    let input = [("pr", s(PR)), ("report", s(&id)), ("again", Value::Bool(false))];
+    let input = [
+        ("pr", s(PR)),
+        ("report", s(&id)),
+        ("again", Value::Bool(false)),
+    ];
     let ai = Tell(&[("d-new", &[1]), ("d-five", &[5])]);
     fx.call("diff.interpret", obj(&input), Some(&ai)).unwrap();
     fx.judge("d-new", "rejected", Some("no such file")).unwrap();
@@ -372,7 +397,7 @@ fn an_analysis_that_cannot_run_keeps_every_refusal() {
 
 impl Fx {
     /// A head whose analysis is `unavailable`.
-    fn too_large(&self) -> String {
+    pub(super) fn too_large(&self) -> String {
         let many: String = (0..60_000).map(|i| format!("row {i}\n")).collect();
         commit(&self.repo, &[("src/big.txt", &many)])
     }
@@ -395,7 +420,12 @@ fn a_record_that_does_not_read_makes_the_refusals_unknown_and_stops_the_writes()
         fx.write(category, &format!("{PR}/x/y"), "body", "{nope");
         let all = fx.reviews();
         assert_eq!(txt(&all, "rejections.state"), "unknown", "{category}");
-        assert!(!txt(&all, "rejections.reason").is_empty());
+        let why = format!("the {category} record x/y cannot be read");
+        assert_eq!(txt(&all, "rejections.reason"), why);
+        assert_eq!(txt(&all, "unreadable"), why);
+        for hidden in ["decisions", "requests", "blocks", "rejections.carriers"] {
+            assert_eq!(opt(&all, hidden), None, "{category}: {hidden}");
+        }
         let head = fx.h1.clone();
         let refused = fx.judge_at(&head, "d-five", "r", "accepted", None);
         assert_eq!(refused.unwrap_err(), "review_unreadable", "{category}");
@@ -524,7 +554,10 @@ fn an_answer_names_a_request_of_that_pull_request() {
         fx.answer(PR, "q-none", "e").unwrap_err(),
         "request_not_found"
     );
-    assert_eq!(fx.answer("o/r#8", &id, "e").unwrap_err(), "request_other_pr");
+    assert_eq!(
+        fx.answer("o/r#8", &id, "e").unwrap_err(),
+        "request_other_pr"
+    );
     assert_eq!(fx.answer(PR, &id, "").unwrap_err(), "review_input_invalid");
     assert_eq!(
         fx.answer(PR, &id, "a/b").unwrap_err(),
@@ -550,7 +583,10 @@ fn a_question_on_lines_is_asked_only_where_nothing_explains_them() {
     let explained = [("block", s(block("explained")))];
     assert_eq!(fx.ask(&explained).unwrap_err(), "review_not_allowed");
     assert_eq!(fx.ask(&[]).unwrap_err(), "review_input_invalid");
-    let both = [("block", s(block("unexplained"))), ("decision", s("d-five"))];
+    let both = [
+        ("block", s(block("unexplained"))),
+        ("decision", s("d-five")),
+    ];
     assert_eq!(fx.ask(&both).unwrap_err(), "review_input_invalid");
     let stranger = [
         ("block", s(block("unexplained"))),
@@ -561,11 +597,17 @@ fn a_question_on_lines_is_asked_only_where_nothing_explains_them() {
     let same = fx.push("FIVE", "thirty");
     fx.move_to(&same);
     fx.report(&same);
-    assert_eq!(at(&list(&fx.reviews(), "requests")[0], "open"), &Value::Bool(true));
+    assert_eq!(
+        at(&list(&fx.reviews(), "requests")[0], "open"),
+        &Value::Bool(true)
+    );
     let nothing = fx.push("line 5", "line 30");
     fx.move_to(&nothing);
     fx.report(&nothing);
-    assert_eq!(at(&list(&fx.reviews(), "requests")[0], "open"), &Value::Bool(false));
+    assert_eq!(
+        at(&list(&fx.reviews(), "requests")[0], "open"),
+        &Value::Bool(false)
+    );
 }
 
 // ---- who, and what is read

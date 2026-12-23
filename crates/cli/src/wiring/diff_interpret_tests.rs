@@ -170,7 +170,12 @@ impl Fx {
     }
 
     /// The action as the dispatch calls it: `data_dir` and `forge` are added by the wiring.
-    pub(super) fn call(&self, name: &str, input: Value, ai: Option<&dyn Ai>) -> Result<Value, ActionError> {
+    pub(super) fn call(
+        &self,
+        name: &str,
+        input: Value,
+        ai: Option<&dyn Ai>,
+    ) -> Result<Value, ActionError> {
         let Value::Object(mut m) = input else {
             panic!()
         };
@@ -204,7 +209,7 @@ impl Fx {
         self.report_of("o/r#7", head)
     }
 
-    pub(super) fn interpret(&self, id: &str, again: bool, ai: &Fake) -> Result<Value, ActionError> {
+    fn interpret(&self, id: &str, again: bool, ai: &Fake) -> Result<Value, ActionError> {
         let input = [
             ("pr", s("o/r#7")),
             ("report", s(id)),
