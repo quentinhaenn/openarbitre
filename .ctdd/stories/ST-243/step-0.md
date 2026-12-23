@@ -24,17 +24,20 @@ Tried on throwaway stores with the release build and a stub for `claude`, except
 ## Rules
 
 - **R-1 A store has a place.** `<store file>.home` lies beside the store file, links resolved. It records four things: the path of the store file; the disk's number of the `.home` file itself; the store's own random number (its `device`, which every copy keeps); and whether a Touch ID key was ever enrolled (`owned`). The store is **at its place** when the first three are true now. Otherwise, `.home` absent or unreadable included, it is a **copy**.
-- **R-2 A copy only reads.** Every writing action is refused with `store_is_copy`, whoever asks; the message gives the path and what to do. No background work, no daily backup, no terminal, no key enrolled or removed, no `serve install`.
-- **R-3 `.home` is written in four cases only:**
+- **R-2 A copy only reads.** Every writing action is refused with `store_is_copy`, whoever asks; the message gives the path and what to do. No background work, no daily backup, no terminal, no key enrolled or removed. `serve install` puts the page files in place, so that the copy can be served and taken over, then refuses `store_is_copy` before the plist and any `launchctl` call, exit code non-zero; the message gives the next step (start `anvil serve`, take it over from the page). *Changed after the review of 2026-12-23, to be signed by the pilot.*
+- **R-3 `.home` is written in three cases only:**
   - Anvil creates a store (the file is absent or empty): always, over any `.home` left there, `owned` false.
-  - A creation was cut short: the store is not at its place and holds no write, checked inside a write transaction. It holds no session, approval or key to protect.
   - The first key is enrolled: the key first, then `owned` true. Cut short between the two, the store still counts as owned, since it holds a key record; `owned` is repaired at the next opening at its place.
   - The pilot takes a store over: `owned` true.
+
+  A creation cut short needs no case of its own: `.home` is written and synced inside the creation transaction, before its commit. A cut leaves no store, and the next opening creates it, over any `.home` left there. A committed store that is not at its place is a copy, even when it holds no write (a backup of a new store).
 
   Opening any other store never writes it.
 - **R-4 Taking over** is one action of the page, `anvil.store.adopt`, reserved to the pilot: Touch ID, with a key the store holds. The page first shows the path, that the other store must no longer be used, and two counts:
   - sessions whose working copy is not under this folder's `worktrees`: marked released, without touching them;
-  - approvals not yet used: cancelled if there is at least one such session, else kept. On the first opening after the update there is normally none, so sessions and approvals stay.
+  - approvals not yet used: **always cancelled** by a take-over that changes the place, whether or not a session comes from elsewhere. *Changed after the review of 2026-12-23, to be signed by the pilot.*
+
+  A store already at its place is unchanged: 0 and 0, nothing cancelled.
 
   Refused in a sandbox (`sandbox_no_write`), on a file named `<store>.<YYYY-MM-DD>.bak`, and when another existing store of the folder is at its place: they would share `worktrees`, `sessions` and `exec`.
 - **R-5 New is written, never guessed** (the pilot's third condition). A store is owned if its `.home` says so, **or** if it holds any key record, readable or not. A key is enrolled without a touch only in a store at its place that is not owned. In an owned store where no key can be read, no window opens and no key is enrolled: `presence_unreadable`. The place is checked first, so a copy answers `store_is_copy`. **At this step that closes the page's pilot rights only**: the terminal's writes go on as today until step 3 of the model. Today a key that cannot be read counts as "no key", and anyone may enrol the next one (`enrolled`, `serve/presence.rs`; by reading).
@@ -62,11 +65,13 @@ The files side of R-1 was tried with a model of the rule on this Mac (APFS), 15 
 
 | Element | Before | After |
 |---|---|---|
-| New refusal `store_is_copy` | none | every writing action, the terminal, enrolling or removing a key, `serve install`, and `anvil.store.adopt`, as in R-2 and R-4 |
+| New refusal `store_is_copy` | none | every writing action, the terminal, enrolling or removing a key, `serve install` (after the page files), and `anvil.store.adopt`, as in R-2 and R-4 |
 | New refusal `presence_unreadable` | a store whose keys cannot be read accepts a new one | R-5 |
 | New action `anvil.store.adopt` (`pilot_only`, mutating) | none | takes the open store over: `{path, released, cancelled}`; the two counts before the touch come with `GET /api/presence`. The only write accepted on a copy |
 | New file `<store file>.home` | none | the place of a store |
 | `GET /api/presence` | | adds `copy: true` or `false`, for the page's line "This is a copy: it only reads" |
+| `GET /api/presence` on a copy | | adds `adopt: {path, sessions, approvals}`, the counts shown before the touch |
+| `anvil.store.adopt` on a store at its place | | succeeds, `released` 0 and `cancelled` 0, nothing written |
 
 Dropped from the first version: `session_not_here`, `store_is_backup`, a sandbox that starts nothing, and the count on the real store before the deployment. "Stop session" cannot be refused on a store at its place.
 
@@ -93,6 +98,8 @@ Dropped from the first version: `session_not_here`, `store_is_backup`, a sandbox
 | R-5 | same file, `enrolment_stores_a_key_and_leaves_the_window_closed` (already there) | **green**: a new store takes its first key |
 | R-3 | `agents_wake.rs`, `a_store_with_no_recorded_place_only_reads` | red |
 | R-1 | `agents_wake.rs`, `a_store_reached_through_a_link_still_acts`, `a_backup_put_back_over_the_store_acts_again` | **green**: guards |
+| R-2 | `serve_agent.rs`, `install_on_a_copy_only_puts_the_page_in_place`; `serve/tests_go.rs`, `a_copy_alone_in_a_folder_gets_the_page_and_is_taken_over` | red (review of 2026-12-23) |
+| R-4 | `serve/tests_go.rs`, `a_take_over_cancels_the_approvals_with_no_session_from_elsewhere` | red (review of 2026-12-23) |
 | R-2, R-4 | `sandbox.rs`, `a_sandbox_made_from_a_store_cannot_act_with_its_window_open` | red |
 | R-6 | `sandbox.rs`, `the_default_store_is_never_a_sandbox` | red |
 
@@ -100,6 +107,7 @@ Dropped from the first version: `session_not_here`, `store_is_backup`, a sandbox
 
 ## Limits
 
+- A restore in place (same path) is not a take-over: approvals used or revoked since the backup come back unused. The restore runbook revokes them by hand before agents restart.
 - Any program of the pilot's Unix user can write a `.home` file, edit the store, or call `claude` and `git` itself.
 - A store with no key and no `.home` cannot be taken over: only throwaway stores are in that case.
 - A copy cannot show what a writing action computes, the report of a pull request for instance.
