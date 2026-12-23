@@ -1448,7 +1448,7 @@ fn the_stored_record_names_its_time_and_its_commands() {
     assert_eq!(r["action"], "law.verify");
     assert_eq!(
         r["commands"],
-        serde_json::json!(["cargo test -p pricing --no-fail-fast --color never"])
+        serde_json::json!([LIST, format!("{EXACT} discount_above_half_is_refused")])
     );
 }
 
@@ -2836,7 +2836,7 @@ fn a_law_verify_folder_that_is_not_ours_is_refused_and_left_as_it_is() {
 fn an_unreadable_folder_left_in_the_tests_tmp_does_not_stop_the_next_verify() {
     use std::os::unix::fs::PermissionsExt;
     // only an integration test is given CARGO_TARGET_TMPDIR
-    let leaves = "#[test]\nfn leaves_a_locked_folder() {\n    use std::os::unix::fs::PermissionsExt;\n    let d = std::path::Path::new(env!(\"CARGO_TARGET_TMPDIR\")).join(\"locked\");\n    if std::fs::create_dir(&d).is_ok() {\n        std::fs::write(d.join(\"f\"), \"x\").unwrap();\n        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o000)).unwrap();\n    }\n}\n";
+    let leaves = "// CTDD: REF-01\n#[test]\nfn leaves_a_locked_folder() {\n    use std::os::unix::fs::PermissionsExt;\n    let d = std::path::Path::new(env!(\"CARGO_TARGET_TMPDIR\")).join(\"locked\");\n    if std::fs::create_dir(&d).is_ok() {\n        std::fs::write(d.join(\"f\"), \"x\").unwrap();\n        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o000)).unwrap();\n    }\n}\n";
     let p = proj(
         "locked",
         "dep = { path = \"dep\" }\n",
@@ -2991,4 +2991,222 @@ fn a_check_that_cannot_be_done_after_the_tests_records_nothing() {
     let held = p.at("src/generated.rs");
     std::fs::set_permissions(held, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(got, (Some("revision_moved".to_string()), 0));
+}
+
+// ST-238 §9 (fast/01_sheet.md): cargo lists every test, then runs only those a law names.
+
+const LIST: &str = "cargo test -p pricing --no-fail-fast --color never -- --list";
+const EXACT: &str = "cargo test -p pricing --no-fail-fast --color never -- --exact";
+const MISSING: &str = "REF-01 MISSING";
+const NAMED: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {}\n";
+
+/// A test no law names: it leaves `<base>/ran` and fails.
+const UNNAMED: &str = "#[test]\nfn unnamed_fails() { std::fs::write(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../ran\"), \"\").unwrap(); panic!() }\n";
+
+/// The crate `pricing`: the types the law names, then `tests`.
+fn lib_of(tests: &str) -> String {
+    format!("{HEAD}{tests}")
+}
+
+/// `law.verify` on a real store: the first two words of its answer (else the error id), and the recorded commands.
+fn asked(p: &Proj, tag: &str) -> (String, Vec<String>) {
+    let f = fx(tag);
+    let input = obj(&[
+        ("repo", Value::Str(p.repo.display().to_string())),
+        ("target_dir", Value::Str("target".into())),
+    ]);
+    let said = match f.exec("law.verify", input) {
+        Ok(v) => lines(&v)[0].clone(),
+        Err(e) if e.id() == "law_verify_failed" => e.message().to_string(),
+        Err(e) => e.id().to_string(),
+    };
+    let said = said
+        .split_whitespace()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ");
+    (said, stored_commands(&f))
+}
+
+fn stored_commands(f: &Fx) -> Vec<String> {
+    let all = block_on(f.store.records("law", VERDICT_CATEGORY))
+        .unwrap()
+        .unwrap();
+    let Some((_, record)) = all.first() else {
+        return Vec::new();
+    };
+    let json = record.text(VERDICT_FIELD).expect("the record");
+    let r: serde_json::Value = serde_json::from_str(&json).unwrap();
+    serde_json::from_value(r["commands"].clone()).unwrap()
+}
+
+#[test]
+fn only_the_tests_a_law_names_are_run_and_the_commands_say_so() {
+    // one check in the library, one in an integration test: its runtime name has no `tests::b::`
+    let other = "// CTDD: REF-01\n#[test]\nfn z_is_refused() {}\n";
+    let p = proj(
+        "named-only",
+        "",
+        &lib_of(&format!("{NAMED}{UNNAMED}")),
+        &[("tests/b.rs", other)],
+        "",
+    );
+    let both = format!("{EXACT} discount_above_half_is_refused z_is_refused");
+    assert_eq!(
+        asked(&p, "named-only"),
+        (GREEN.to_string(), vec![LIST.to_string(), both])
+    );
+    assert!(!p.base.join("ran").exists(), "a test no law names ran");
+}
+
+#[test]
+fn the_commands_keep_the_declared_features() {
+    let p = proj(
+        "named-features",
+        "\n[features]\nextra = []\n\n[package.metadata.law]\nfeatures = [\"extra\"]\n",
+        &lib_of(NAMED),
+        &[],
+        "",
+    );
+    let with = |end: &str| {
+        format!("cargo test -p pricing --no-fail-fast --color never --features extra -- {end}")
+    };
+    assert_eq!(
+        asked(&p, "named-features").1,
+        [
+            with("--list"),
+            with("--exact discount_above_half_is_refused")
+        ]
+    );
+}
+
+#[test]
+fn a_named_test_cargo_does_not_list_is_missing_and_nothing_is_run() {
+    let gone = NAMED.replace("#[test]", "#[cfg(any())]\n#[test]");
+    for (tag, rest) in [("gone", UNNAMED), ("gone-alone", "")] {
+        let p = proj(tag, "", &lib_of(&format!("{gone}{rest}")), &[], "");
+        assert_eq!(
+            asked(&p, tag),
+            (MISSING.to_string(), vec![LIST.to_string()]),
+            "{tag}"
+        );
+        assert!(!p.base.join("ran").exists(), "{tag}: every test ran");
+    }
+}
+
+#[test]
+fn an_ignored_named_test_alone_is_missing() {
+    let test = NAMED.replace("#[test]", "#[test]\n#[ignore]");
+    let p = proj("ignored-alone", "", &lib_of(&test), &[], "");
+    let run = format!("{EXACT} discount_above_half_is_refused");
+    assert_eq!(
+        asked(&p, "ignored-alone"),
+        (MISSING.to_string(), vec![LIST.to_string(), run])
+    );
+}
+
+// Guard, green before the change.
+#[test]
+fn a_name_in_two_programs_fails_when_one_of_them_fails() {
+    // one check id, in the library's test program and in the binary's
+    let main = "fn main() {}\n// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() { panic!() }\n";
+    let p = proj(
+        "two-programs",
+        "",
+        &lib_of(NAMED),
+        &[("src/main.rs", main)],
+        "",
+    );
+    assert_eq!(p.said(), FAIL);
+}
+
+// Guard, green before the change.
+#[test]
+fn a_test_no_law_names_that_does_not_compile_stops_the_verify() {
+    let p = proj(
+        "broken-other",
+        "",
+        &lib_of(NAMED),
+        &[("tests/broken.rs", "#[test]\nfn x() { not rust }\n")],
+        "",
+    );
+    let e = verify_in(&p.repo, Path::new("target")).expect_err("does not compile");
+    assert_eq!(e.id(), "law_test_run_failed", "{}", e.message());
+}
+
+#[test]
+fn a_trace_of_a_test_no_law_names_is_not_counted() {
+    let other = GOOD
+        .replace("// CTDD: REF-01\n", "")
+        .replace("discount_above_half_is_refused", "unnamed_records");
+    let f = fx("unnamed-trace");
+    let d = committed_rt("unnamed-trace", &format!("{IDLE}{other}"));
+    let e = f.verify(&d).expect_err("the named test records no case");
+    assert_eq!(e.id(), "law_verify_failed", "{}", e.message());
+    assert!(
+        e.message()
+            .contains("REF-01 VACUOUS 0 of 10; example 0 never read; example 1 never read"),
+        "{}",
+        e.message()
+    );
+}
+
+/// `src/generated.rs` is read by the compiler and ignored by git; the runner writes it after the list.
+#[cfg(unix)]
+#[test]
+fn a_source_changed_between_the_list_and_the_run_records_nothing() {
+    let runner = "\"$@\"; s=$?\ncase \"$*\" in *--list*) [ -e ../moved ] || { : > ../moved; echo '// moved' >> src/generated.rs; };; esac\nexit $s\n";
+    let p = proj(
+        "list-then-run",
+        "",
+        &lib_of(&format!("{NAMED}mod generated;\n")),
+        &[("src/generated.rs", ""), ("runner.sh", runner)],
+        "[target.'cfg(all())']\nrunner = [\"sh\", \"runner.sh\"]\n",
+    );
+    assert_eq!(
+        recorded(&p, "list-then-run"),
+        (Some("revision_moved".to_string()), 0)
+    );
+    assert!(p.base.join("moved").exists(), "no list was asked");
+}
+
+/// A check in a `#[path]` module, `rust:pricing::w::a_tests::…`, which cargo calls `a::…`.
+fn mounted(tag: &str, lib: &str, files: &[(&str, &str)]) -> Proj {
+    let lib = lib_of(&format!(
+        "#[cfg(test)]\n#[path = \"w/a_tests.rs\"]\nmod a;\n{lib}"
+    ));
+    let mut all = vec![("src/w/a_tests.rs", NAMED)];
+    all.extend_from_slice(files);
+    proj(tag, "", &lib, &all, "")
+}
+
+/// The refusal names the mounted check, so no other check is the missing one.
+fn assert_mounted_missing(p: &Proj) {
+    let said = verdict_in(&p.repo, Path::new("target"));
+    let want =
+        "REF-01 MISSING check rust:pricing::w::a_tests::discount_above_half_is_refused did not run";
+    assert!(said.contains(want), "{said}");
+}
+
+const SAME_NAME: &str =
+    "#[cfg(test)]\nmod other {\n    #[test]\n    fn discount_above_half_is_refused() {}\n}\n";
+
+// Guards, green before the change: the verdict of a mounted check depends on the tests with its name.
+#[test]
+fn a_mounted_check_with_a_namesake_the_code_index_knows_keeps_its_verdict() {
+    // the namesake ran: the one other test is the check
+    let p = mounted("near-ran", SAME_NAME, &[]);
+    assert_eq!(p.said(), GREEN);
+    // the namesake is ignored: nobody knows which the outcome is
+    let ignored = SAME_NAME.replace("#[test]", "#[test]\n    #[ignore]");
+    assert_mounted_missing(&mounted("near-ignored", &ignored, &[]));
+}
+
+#[test]
+fn a_mounted_name_that_could_mean_two_tests_stays_missing() {
+    // made by a macro, so unknown to the code index: cargo lists `a::…` and `props::a::…`
+    let made = "#[cfg(test)]\nmod props {\n    pub mod a {\n        macro_rules! t { ($n:ident) => { #[test] fn $n() {} }; }\n        t!(discount_above_half_is_refused);\n    }\n}\n";
+    // a second check whose runtime name is `a::…`: running it also runs the first of the two
+    let other = format!("mod a {{\n{NAMED}}}\n");
+    assert_mounted_missing(&mounted("two-meant", made, &[("tests/other.rs", &other)]));
 }

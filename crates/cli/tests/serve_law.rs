@@ -22,7 +22,7 @@ const LIB: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Emp
 /// Well under the 30 s of the shim and the 10 s the client waits, with room for a loaded machine.
 const AT_ONCE: Duration = Duration::from_secs(5);
 
-/// Two declared repositories, and a `cargo` that adds a line to `calls`, then waits while `hold` exists.
+/// Two declared repositories, and a `cargo` that adds a line to `calls` (not for `--exact`: one per Verify), then waits while `hold` exists.
 struct Held {
     env: Env,
     home: PathBuf,
@@ -37,7 +37,7 @@ impl Held {
         std::fs::create_dir_all(&bin).unwrap();
         // gives up after 30 s so a failed test leaves no process behind
         let script = format!(
-            "#!/bin/sh\n[ \"$1\" = test ] || exit 0\necho x >> '{0}/calls'\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nif [ -e '{0}/broken' ]; then echo 'error: could not compile'; exit 101; fi\necho '     Running unittests src/lib.rs (target/debug/deps/x)'\necho 'test discount_above_half_is_refused ... ok'\n",
+            "#!/bin/sh\n[ \"$1\" = test ] || exit 0\ncase \"$*\" in *--exact*) exact=1 ;; *) echo x >> '{0}/calls' ;; esac\nn=0\nwhile [ -e '{0}/hold' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done\nif [ -e '{0}/broken' ]; then echo 'error: could not compile'; exit 101; fi\nif [ -n \"$exact\" ] && [ -e '{0}/broken-run' ]; then echo 'error: could not compile'; exit 101; fi\necho '     Running unittests src/lib.rs (target/debug/deps/x)'\ncase \"$*\" in *--list*) echo 'discount_above_half_is_refused: test' ;; *) echo 'test discount_above_half_is_refused ... ok' ;; esac\n",
             home.display()
         );
         write_exec(&bin.join("cargo"), &script, &[]);
@@ -210,6 +210,16 @@ fn a_failed_run_leaves_the_next_one_free() {
         assert_eq!(r.json()["error"]["id"], "law_test_run_failed", "{}", r.body);
         assert_eq!(h.calls(), n);
     }
+}
+
+#[test]
+fn a_run_of_the_named_tests_that_starts_no_program_is_a_failed_run() {
+    let h = Held::new("serve-law-broken-run");
+    std::fs::write(h.home.join("broken-run"), "").unwrap();
+    h.release();
+    let s = Server::start(&h.env, &[]);
+    let r = page(s.port, "POST", "/api/law.verify", &body(&h.one));
+    assert_eq!(r.json()["error"]["id"], "law_test_run_failed", "{}", r.body);
 }
 
 #[test]
