@@ -10,7 +10,7 @@ use anvil_core::{
 use anvil_diff::merge::{self, Bound, Cycle, Level, Override, Read, Reviewed, Row};
 use anvil_diff::request::{self, Target};
 use anvil_diff::verdict as old_review;
-use anvil_diff::zones::{Zone, declared_zone};
+use anvil_diff::zones::{Zone, zone_of};
 use anvil_diff::{analyzers, comparison, stored};
 use anvil_prs::{PullForge, Token};
 use anvil_sqlite::SqliteStore;
@@ -24,6 +24,10 @@ use crate::modules::foundation::{object, text};
 use crate::modules::pulls::GhPulls;
 use crate::modules::{agents, envforge};
 use crate::store::{block_on, map_apply, map_store, wait};
+
+/// Inputs of `prs.merge` only this check writes: no caller can send them, the schema has none.
+pub(crate) const BASE_OID: &str = "judged_base_oid";
+pub(crate) const BODY_HASH: &str = "judged_body_hash";
 
 /// Longest a read of the forge may take.
 const READ_MS: u64 = 5_000;
@@ -180,36 +184,18 @@ fn analysis(f: &Facts) -> Read<merge::Analysis> {
 }
 
 /// The decisions with their state, and the questions on lines still waiting.
-fn review(f: &Facts, a: Option<&Result<Analysis, String>>) -> Read<(Vec<Reviewed>, usize)> {
+fn review(f: &Facts) -> Read<(Vec<Reviewed>, usize)> {
     if let Some(why) = &f.unreadable {
         return Err(why.clone());
     }
     let Some(now) = f.now() else {
         return Err("there is no report".into());
     };
-    let declared = a.is_some_and(|a| {
-        a.as_ref().is_ok_and(|a| {
-            let i = a.inputs();
-            i.comparison
-                .blocks
-                .iter()
-                .any(|b| declared_zone(&b.path, i.zones).is_some())
-        })
-    });
     let reviewed = |d: &anvil_diff::model::Decision| {
         let (_, state) = now.decisions.get(&d.id)?;
-        let id = d.id.clone();
-        // ponytail: with no zone declared for the changed paths every path defaults to `Full`, so a stored `high` may be only
-        // that floor; it counts as `normal` there. Upgrade: store the importance the model gave.
-        let floor_only = !declared && d.importance == "high";
-        let importance = if floor_only {
-            "normal".into()
-        } else {
-            d.importance.clone()
-        };
         Some(Reviewed {
-            id,
-            importance,
+            id: d.id.clone(),
+            importance: d.importance.clone(),
             state: *state,
         })
     };
@@ -221,7 +207,8 @@ fn review(f: &Facts, a: Option<&Result<Analysis, String>>) -> Read<(Vec<Reviewed
     Ok((decisions, on_lines.count()))
 }
 
-/// Lines and facts nobody explains: where a zones file says `Full`, then elsewhere.
+/// Lines and facts nobody explains: in a `Full` zone, then elsewhere. A zones file makes `Full` what
+/// it does not cover; without one no zone is known.
 fn residuals(f: &Facts, a: Option<&Result<Analysis, String>>) -> Read<(u32, u32)> {
     let Some((_, st)) = &f.current else {
         return Err("there is no report".into());
@@ -234,7 +221,7 @@ fn residuals(f: &Facts, a: Option<&Result<Analysis, String>>) -> Read<(u32, u32)
     let mut count = (0u32, 0u32);
     let mut add = |path: &str, n: usize| {
         let n = u32::try_from(n).unwrap_or(u32::MAX);
-        if declared_zone(path, i.zones) == Some(Zone::Full) {
+        if i.zones.declared() && zone_of(path, i.zones) == Zone::Full {
             count.0 = count.0.saturating_add(n);
         } else {
             count.1 = count.1.saturating_add(n);
@@ -399,7 +386,7 @@ async fn judge_with<S: Store>(
         laws: Ok(vec![]),
         tests: Ok(vec![]),
         analysis: analysis(f),
-        review: review(f, a.as_ref()),
+        review: review(f),
         residuals: residuals(f, a.as_ref()),
     };
     let raw = merge::merge_verdict(&parts);
@@ -588,11 +575,8 @@ fn merging(input: Value, store: &SqliteStore, clock: &dyn Clock) -> Result<Value
     diff_on(store)?;
     let head = Some(t("head")).filter(|h| super::head_ok(h));
     let view = ModuleStore::new(store, "diff", Author::System, clock);
-    let facts = (
-        live(store, Some(env), locator),
-        head,
-        cycle_fact(store, locator),
-    );
+    let now = live(store, Some(env), locator);
+    let facts = (now.clone(), head, cycle_fact(store, locator));
     let j = block_on(judge(&view, &pr, facts))??;
     let version = match &input {
         Value::Object(m) => m.get("review_version"),
@@ -609,6 +593,11 @@ fn merging(input: Value, store: &SqliteStore, clock: &dyn Clock) -> Result<Value
     let Value::Object(mut m) = input else {
         return Ok(input);
     };
+    // what the merge's own read of the forge must still say (RG-22)
+    if let Ok(l) = now {
+        m.insert(BASE_OID.into(), Value::Str(l.base_oid));
+        m.insert(BODY_HASH.into(), Value::Str(l.body_hash));
+    }
     if !j.used.is_empty() {
         m.insert("message".into(), Value::Str(trailers(&message, &j.used)));
     }

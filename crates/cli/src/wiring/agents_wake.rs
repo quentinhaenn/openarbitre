@@ -1014,11 +1014,12 @@ impl<R: anvil_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<bool, ActionError> {
+        // queued whatever the tool can do: the push waits
+        self.deliver_questions(ctx).await?;
         if !self.can_push() {
             return Ok(false);
         }
         self.push_scan(ctx).await?;
-        self.deliver_questions(ctx).await?;
         self.push_tick(ctx).await
     }
 }

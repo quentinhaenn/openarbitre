@@ -583,11 +583,20 @@ impl<R: Repo> Agents<R> {
             Some(st) => Some((st.rec.rev(), self.ended_state(&ctx.store, &st).await)),
             None => None,
         };
-        let early = self.early_unproven(ctx, name, project).await?;
-        let _lock = lock(&data)?;
-        let st = write_stored(ctx, name, project)
-            .await?
-            .ok_or_else(unknown)?;
+        let mut again = false;
+        let (_lock, st, early) = loop {
+            let early = self.early_unproven(ctx, name, project).await?;
+            let held = lock(&data)?;
+            let st = write_stored(ctx, name, project)
+                .await?
+                .ok_or_else(unknown)?;
+            let moved = early.as_ref().is_some_and(|(at, _)| *at != st.rec.rev());
+            // another `end` finished while this one waited: read again, once, outside the lock (PROP-5)
+            if again || !moved || st.rec.end == End::None {
+                break (held, st, early);
+            }
+            again = true;
+        };
         if ctx.principal.session().is_some() {
             let why = "only the pilot takes this action";
             return Err(to_error(Refusal::new(NOT_PILOT_ACTION, "caller", why)));

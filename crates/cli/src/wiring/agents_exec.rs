@@ -915,16 +915,12 @@ fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), Act
         let _ = crate::store::block_on(record_refusal(&ctx, id, &e));
     }
     let taking = taken?;
-    // kept before the requester is told, and again once `finish` has written the outcome of the run
     let lifted = lifted.take();
-    let keep = || crate::store::block_on(record_overrides(&ctx, id, &lifted));
-    if !lifted.is_empty() {
-        keep()??;
-    }
     line("taken".into());
     let alert = crate::store::block_on(agents.finish(&ctx, taking))??;
+    // once `finish` has written the outcome of this run
     if !lifted.is_empty() {
-        keep()??;
+        crate::store::block_on(record_overrides(&ctx, id, &lifted))??;
     }
     if let Some(Alert(m)) = alert {
         let _ = crate::signals::deposit(&sqlite, clock.now(), "agents", &m);

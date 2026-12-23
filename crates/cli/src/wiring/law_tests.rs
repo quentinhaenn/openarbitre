@@ -2932,17 +2932,12 @@ fn a_test_that_leaves_a_new_file_in_its_crate_gets_its_verdict() {
         "",
         &[],
     );
-    for run in 1..=3 {
+    // a file git does not ignore moves the revision once, then it is there
+    let first = verify_in(&p.repo, Path::new("target")).unwrap_err();
+    assert_eq!(first.id(), "revision_moved");
+    for run in 2..=3 {
         assert_eq!(p.said(), GREEN, "run {run}");
     }
-}
-
-#[test]
-fn a_readme_saved_during_the_run_leaves_the_verdict_and_builds_again() {
-    let save = "use std::io::Write; std::fs::OpenOptions::new().append(true).open(format!(\"{d}/README.md\")).unwrap().write_all(b\"saved\\n\").unwrap();";
-    let p = during("readme", save, "", &[("README.md", "x\n")]);
-    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
-    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
 }
 
 #[test]

@@ -553,6 +553,15 @@ impl Prs {
         let verdict = verdict_of(input);
         let token = self.token(&ctx.store, env).await?;
         let pr = self.forge.get(&token, locator).map_err(read_error)?;
+        let moved = |k: &str, now: &str| text(input, k).is_some_and(|was| was != now);
+        if moved(crate::modules::merge_verdict::BASE_OID, &pr.base_oid)
+            || moved(crate::modules::merge_verdict::BODY_HASH, &pr.body_hash)
+        {
+            return Err(ActionError::refusal(
+                "report_not_current",
+                "the base branch or the description changed while the merge was checked: read the report again",
+            ));
+        }
         let reason = text(input, "override_reason");
         let checked = decide(&pr, head, base, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
         let sent = match (checked, reason, &verdict) {

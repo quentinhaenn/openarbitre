@@ -2426,7 +2426,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let reg = scope::Registry(ctx.projects);
         let seen = self.seen(ctx).await?;
         let start = ctx.clock.now();
-        let mut out = Vec::new();
+        let (mut out, mut loaded) = (Vec::new(), Vec::new());
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
             let text = |v: &str| Value::Str(v.into());
             let stored = stored_from(&row.key, &row.state).ok().flatten();
@@ -2478,9 +2478,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             fields.extend(served.map(|v| ("launch_refused", v)));
             fields.extend(view_part);
             out.push(object(fields));
+            loaded.extend(stored);
         }
         let unrouted = match who {
-            None => self.unrouted(ctx).await?,
+            None => self.unrouted(&reg, &seen.all, &loaded),
             Some(_) => None,
         };
         let listed = [("chantiers", Value::List(out))];

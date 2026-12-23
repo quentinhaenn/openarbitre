@@ -792,7 +792,8 @@ fn what_changes_between_the_verdict_and_the_merge_call_is_not_merged() {
     // RG-22: the merge reads the pull request again after the verdict
     let fx = scene("merge-race");
     fx.told();
-    let changes: [(&str, &dyn Fn(&mut Live)); 4] = [
+    type Change<'a> = (&'a str, &'a dyn Fn(&mut Live));
+    let changes: [Change<'_>; 4] = [
         ("head", &|l| l.head = fx.h2.clone()),
         ("base branch", &|l| l.base_ref = "release".into()),
         ("base commit", &|l| l.base = fx.h2.clone()),

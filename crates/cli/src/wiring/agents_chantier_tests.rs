@@ -366,6 +366,8 @@ impl Fx {
             target: "main".into(),
         });
         self.put(c, &rec);
+        // its submitter, whose clone the change is read in
+        self.put_field("session", "s", "repo", &self.repo_of(c));
     }
 
     /// `records_a_change`, and pull request 7 is merged.

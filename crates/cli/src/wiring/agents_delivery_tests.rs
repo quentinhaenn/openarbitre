@@ -339,6 +339,8 @@ fn a_session_of_another_project_never_gets_it() {
 #[test]
 fn reconcile_delivers_too() {
     let (f, sim) = scene("dlv-reconcile");
+    // launched: a reservation would be undone by the same run
+    f.put_field("session", "s-1", "tool_ref", "fk");
     sim.ask(PR, "q-1");
     f.run("agents.reconcile", &[], &[]).unwrap();
     assert_eq!(sent(&f), ["request s-1 pending"]);

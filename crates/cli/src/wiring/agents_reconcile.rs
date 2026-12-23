@@ -252,9 +252,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 _ => {}
             }
         }
-        if self.can_push() {
-            self.deliver_questions(ctx).await?;
-        }
+        self.deliver_questions(ctx).await?;
         let planned: BTreeSet<&str> = plan
             .iter()
             .filter_map(|a| match a {

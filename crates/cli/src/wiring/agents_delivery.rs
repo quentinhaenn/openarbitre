@@ -82,13 +82,12 @@ fn route(claims: &[Claim], pr: &str) -> Route {
     }
 }
 
-/// The session that works on the current attempt of `st`.
+/// The session of the current attempt of `st`; a stopped one is woken by the push.
 fn holder(all: &[Rec], reg: &scope::Registry<'_>, st: &Stored) -> Option<Holder> {
     let attempt = st.rec.attempt();
     let holds = |r: &&Rec| {
-        r.lifecycle() == Lifecycle::Running
+        !matches!(r.lifecycle(), Lifecycle::Released | Lifecycle::Lost)
             && r.state != Some(State::NotFound)
-            && !r.released
             && r.attempt == Some(attempt)
             && scope::works_for(reg, r, &st.key, &st.repo)
     };
@@ -98,25 +97,20 @@ fn holder(all: &[Rec], reg: &scope::Registry<'_>, st: &Stored) -> Option<Holder>
     })
 }
 
-async fn claims<S: Store>(ctx: &Context<'_, S>) -> Result<Vec<Claim>, ActionError> {
-    let reg = scope::Registry(ctx.projects);
-    let all = recs(&ctx.store).await?;
-    let mut out = Vec::new();
-    for (key, _) in ctx.store.records("chantier").await.map_err(map_store)? {
-        let Some(st) = super::chantier::load(&ctx.store, &key).await? else {
-            continue;
-        };
-        if st.rec.review.is_empty() || st.rec.live().is_err() {
-            continue;
-        }
-        out.push(Claim {
-            locator: as_locator(&st.rec.review).into_owned(),
-            project: st.project.clone(),
-            name: anvil_agents::key::unscope(&key).1.to_string(),
-            holder: holder(&all, &reg, &st),
-        });
-    }
-    Ok(out)
+/// The claims of the live work items of `items` that have a pull request.
+fn claims<'a>(
+    reg: &scope::Registry<'_>,
+    all: &[Rec],
+    items: impl IntoIterator<Item = &'a Stored>,
+) -> Vec<Claim> {
+    let live = |st: &&Stored| !st.rec.review.is_empty() && st.rec.live().is_ok();
+    let claim = |st: &Stored| Claim {
+        locator: as_locator(&st.rec.review).into_owned(),
+        project: st.project.clone(),
+        name: anvil_agents::key::unscope(&st.key).1.to_string(),
+        holder: holder(all, reg, st),
+    };
+    items.into_iter().filter(live).map(claim).collect()
 }
 
 /// The pushes about questions.
@@ -226,7 +220,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Err(_) => unread.push(pr),
             }
         }
-        let claims = claims(ctx).await?;
+        let mut items = Vec::new();
+        for (key, _) in ctx.store.records("chantier").await.map_err(map_store)? {
+            // a work item that does not decode claims nothing: its questions stay unrouted
+            items.extend(super::chantier::load(&ctx.store, &key).await.ok().flatten());
+        }
+        let sessions = recs(&ctx.store).await?;
+        let claims = claims(&scope::Registry(ctx.projects), &sessions, &items);
         let mut sent = sent(&ctx.store).await?;
         let told = told(&ctx.store, &sent).await?;
         let silent = |s: &Sent| {
@@ -300,17 +300,17 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// The open questions no work item takes, without their text; `None` when unread.
-    pub(super) async fn unrouted<S: Store>(
+    pub(super) fn unrouted(
         &self,
-        ctx: &Context<'_, S>,
-    ) -> Result<Option<Value>, ActionError> {
-        let Some(all) = self.all_reviews() else {
-            return Ok(None);
-        };
-        let claims = claims(ctx).await?;
+        reg: &scope::Registry<'_>,
+        sessions: &[Rec],
+        items: &[Stored],
+    ) -> Option<Value> {
+        let all = self.all_reviews()?;
+        let claims = claims(reg, sessions, items);
         let mut out = Vec::new();
         for (_, of) in all {
-            let Ok(of) = of else { return Ok(None) };
+            let of = of.ok()?;
             let lost = of
                 .asked
                 .into_iter()
@@ -319,7 +319,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 lost.map(|q| object([("pr", Value::Str(q.pr)), ("request", Value::Str(q.id))])),
             );
         }
-        Ok(Some(Value::List(out)))
+        Some(Value::List(out))
     }
 
     /// What a launch message says of the work item's review: the citations of the attempt, then

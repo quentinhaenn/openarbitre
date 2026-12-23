@@ -10,13 +10,13 @@ const ALL: [Category; 5] = [
     Category::ModuleNotEnabled,
 ];
 
-/// Rows `(category, json name, code)` of the table under `## Exit codes` in `README.md`.
+/// Rows `(category, json name, code)` of the table under `## Exit codes` in `docs/cli.md`.
 fn readme_rows() -> Vec<(String, Option<String>, u8)> {
-    let readme = include_str!("../../../README.md");
+    let readme = include_str!("../../../docs/cli.md");
     let section = readme
         .split("\n## Exit codes\n")
         .nth(1)
-        .expect("README section `## Exit codes`");
+        .expect("docs/cli.md section `## Exit codes`");
     let section = section.split("\n## ").next().unwrap();
     let clean = |c: &str| c.trim().trim_matches('`').to_string();
     section
