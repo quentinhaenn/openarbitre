@@ -146,8 +146,8 @@ fn out(pairs: &[(&str, String)]) -> Value {
     )
 }
 
-/// RG-ST35-5.1: copy the interface, write the agent file, load it. Idempotent.
-pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
+/// Puts the interface next to the store, after the checks of an install.
+pub fn install_page(host: &Host, i: &Install) -> Result<(), ActionError> {
     if host.os != "macos" {
         return Err(ActionError::refusal(
             "unsupported_system",
@@ -160,9 +160,14 @@ pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
             "the interface is not built: run scripts/build-ui.sh, then retry",
         ));
     }
-    let (plist_path, log) = (host.plist_path(), host.log_path());
     let _ = std::fs::remove_dir_all(i.web_dest);
-    copy_dir(i.web_src, i.web_dest).map_err(|e| io("cannot copy the interface", e))?;
+    copy_dir(i.web_src, i.web_dest).map_err(|e| io("cannot copy the interface", e))
+}
+
+/// RG-ST35-5.1: copy the interface, write the agent file, load it. Idempotent.
+pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
+    install_page(host, i)?;
+    let (plist_path, log) = (host.plist_path(), host.log_path());
     for dir in [plist_path.parent(), log.parent()].into_iter().flatten() {
         std::fs::create_dir_all(dir).map_err(|e| io("cannot create a directory", e))?;
     }

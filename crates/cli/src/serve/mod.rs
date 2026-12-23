@@ -142,10 +142,8 @@ fn install(
     m: &clap::ArgMatches,
     store: &std::path::Path,
 ) -> crate::cli::Outcome {
-    // the service is never pointed at a copy (`.ctdd/stories/ST-243/step-0.md` R-2)
-    if let Some(s) = store::open_existing(store)? {
-        store::at_place(&s)?;
-    }
+    // a copy gets the page only, never the service (`.ctdd/stories/ST-243/step-0.md` R-2)
+    let is_copy = store::open_existing(store)?.is_some_and(|s| !s.at_place());
     let binary = std::env::current_exe()
         .and_then(|b| b.canonicalize())
         .map_err(|e| ActionError::tool_error("install_failed", format!("binary path: {e}")))?;
@@ -165,17 +163,26 @@ fn install(
     let port = m.get_one::<u16>("port").copied().unwrap_or(DEFAULT_PORT);
     let path_var = std::env::var_os("PATH").unwrap_or_default();
     let alias = alias_hint(&binary, &path_var);
-    let mut out = agent::install(
-        host,
-        &agent::Install {
-            binary: &binary,
-            web_src: &web_src,
-            web_dest: &web_dest,
-            port,
-            store_env: store_env.as_deref(),
-            path: &agent::launch_path(std::env::var("PATH").ok().as_deref()),
-        },
-    )?;
+    let launch_path = agent::launch_path(std::env::var("PATH").ok().as_deref());
+    let wanted = agent::Install {
+        binary: &binary,
+        web_src: &web_src,
+        web_dest: &web_dest,
+        port,
+        store_env: store_env.as_deref(),
+        path: &launch_path,
+    };
+    if is_copy {
+        agent::install_page(host, &wanted)?;
+        return Err(ActionError::refusal(
+            store::STORE_IS_COPY,
+            format!(
+                "{} is a copy of a store and only reads: the page is installed, the service is not; start `anvil serve` on this store, take it over from the page, then run `anvil serve install` again",
+                store.display()
+            ),
+        ));
+    }
+    let mut out = agent::install(host, &wanted)?;
     if let (Some(a), anvil_core::Value::Object(map)) = (alias, &mut out) {
         map.insert("alias".into(), anvil_core::Value::Str(a));
     }
