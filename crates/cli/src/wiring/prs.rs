@@ -169,7 +169,12 @@ fn merge_input() -> Vec<Property> {
             s(),
         ),
         // required by the merge verdict, which refuses `report_not_current` without them (ST-223 RG-22)
-        prop("report", "Id of the report the pilot saw.", false, s()),
+        prop(
+            "report",
+            "Id of the report the pilot saw; without it a reviewed pull request is refused.",
+            false,
+            s(),
+        ),
         prop(
             "review_version",
             "Review version the pilot saw.",
@@ -884,7 +889,7 @@ impl<S: Store> Module<S> for Prs {
                     ),
                     prop(
                         "warnings",
-                        "close_not_ready or close_failed: the work item of the branch was not ended.",
+                        "close_not_ready or close_failed: the work item of the branch was not ended; outside_cycle: it was, by a merge its cycle did not validate.",
                         false,
                         list(string(None)),
                     ),

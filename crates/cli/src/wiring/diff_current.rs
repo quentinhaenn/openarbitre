@@ -72,10 +72,12 @@ pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value
     if let Some(forge) = pr.and_then(|pr| facts(store, &pr)) {
         m.insert("forge".into(), forge);
     }
-    if let (true, Some(Value::Str(p))) =
-        (matches!(name, "diff.gate" | "diff.override"), m.get("pr"))
-    {
-        let cycle = diff_review::merge_verdict::cycle_value(store, p);
+    if let (true, Some(Value::Str(p))) = (
+        matches!(name, "diff.gate" | "diff.override"),
+        m.get("pr").cloned(),
+    ) {
+        let now = Value::Object(m.clone());
+        let cycle = diff_review::merge_verdict::cycle_value(store, &p, &now);
         m.insert("cycle".into(), cycle);
     }
     Value::Object(m)

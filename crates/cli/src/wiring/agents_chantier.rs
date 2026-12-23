@@ -713,10 +713,12 @@ pub(super) async fn load<S: Store>(
 }
 
 /// What the cycle says of a merge of `locator` (ST-223 RG-19): `None` without a work item whose main
-/// review it is, else the refusals of each (a phase not validated).
+/// review it is, else the refusals of each: a phase not validated, or `pr` (the pull request as the
+/// forge gave it) that is no longer the validated change. Without `pr`, only the phases are read.
 pub(crate) async fn cycle_of<S: Store>(
     view: &ModuleStore<'_, S>,
     locator: &str,
+    pr: Option<&anvil_core::ForgeObject>,
 ) -> Result<Option<Vec<String>>, ActionError> {
     let mut found: Option<Vec<String>> = None;
     for (key, _) in view.records(CAT).await.map_err(map_store)? {
@@ -727,8 +729,21 @@ pub(crate) async fn cycle_of<S: Store>(
             continue;
         }
         let name = key::unscope(&key).1;
-        let refusal = st.rec.gate(name).err().map(|r| r.reason);
-        found.get_or_insert_with(Vec::new).extend(refusal);
+        let refusals = found.get_or_insert_with(Vec::new);
+        let Some(o) = pr.filter(|_| st.rec.gate(name).is_ok()) else {
+            refusals.extend(st.rec.gate(name).err().map(|r| r.reason));
+            continue;
+        };
+        let all = recs(view).await?;
+        let read = pr_in(
+            change_root(&all, &st),
+            locator,
+            o,
+            validated_change(&st.rec),
+        );
+        let gate = cycle_gate(&st.rec, name, read.as_ref().ok(), NOT_REQUIRED_YET);
+        refusals.extend(gate.err().into_iter().flatten().map(|r| r.reason));
+        refusals.extend(read.err());
     }
     Ok(found)
 }

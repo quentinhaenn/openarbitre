@@ -4,8 +4,8 @@
 
 use anvil_agents::gesture::parse_object;
 use anvil_core::{
-    ActionError, Author, Clock, Context, ModuleStore, Output, Store, Value, decode, enabled_from,
-    state_record,
+    ActionError, Author, Clock, Context, ForgeObject, ForgeState, ModuleStore, Output, Store,
+    Value, decode, enabled_from, state_record,
 };
 use anvil_diff::merge::{self, Bound, Cycle, Level, Override, Read, Reviewed, Row};
 use anvil_diff::request::{self, Target};
@@ -289,13 +289,19 @@ async fn invariants<S: Store>(
     Ok((violated, weakened))
 }
 
-/// The cycle of the work item of `locator`, as the agents module holds it.
-pub(crate) fn cycle_fact(store: &SqliteStore, locator: &str) -> Read<Cycle> {
+/// The cycle of the work item of `locator`, as the agents module holds it, for the pull request at
+/// `live`.
+fn cycle_fact(store: &SqliteStore, locator: &str, live: &Read<Live>) -> Read<Cycle> {
+    let pr = live.as_ref().ok().map(|l| ForgeObject {
+        state: ForgeState::Open,
+        version: 0,
+        head: Some(l.head.clone()),
+        base: Some(l.base_ref.clone()),
+        passed: false,
+    });
     let view = ModuleStore::new(store, "agents", Author::System, &SystemClock);
-    match block_on(agents::cycle_of(&view, locator)) {
+    match block_on(agents::cycle_of(&view, locator, pr.as_ref())) {
         Ok(Ok(None)) => Ok(Cycle::NoWorkItem),
-        // ponytail: only the phases are read; the comparison of the PR with the validated patch stays
-        // with ST-208's check on a gesture. Upgrade: call `cycle_gate` with the PR read here.
         Ok(Ok(Some(refusals))) => Ok(Cycle::Item {
             refusals,
             checks_absent: true,
@@ -304,9 +310,10 @@ pub(crate) fn cycle_fact(store: &SqliteStore, locator: &str) -> Read<Cycle> {
     }
 }
 
-/// `cycle_fact` as an input of `diff.gate` and `diff.override`, which cannot read the agents module.
-pub(crate) fn cycle_value(store: &SqliteStore, locator: &str) -> Value {
-    match cycle_fact(store, locator) {
+/// `cycle_fact` as an input of `diff.gate` and `diff.override`, which cannot read the agents module;
+/// `input` carries what the forge last said.
+pub(crate) fn cycle_value(store: &SqliteStore, locator: &str, input: &Value) -> Value {
+    match cycle_fact(store, locator, &snapshot(input)) {
         Ok(Cycle::NoWorkItem) => object([("state", s("none"))]),
         Ok(Cycle::Item { refusals, .. }) => {
             let all = Value::List(refusals.iter().map(|r| s(r)).collect());
@@ -569,14 +576,17 @@ fn merging(input: Value, store: &SqliteStore, clock: &dyn Clock) -> Result<Value
     let t = |k: &str| text(&input, k).unwrap_or_default();
     let (env, locator) = (t("environment"), t("locator"));
     let Some(pr) = diff_current::pr_key(locator) else {
-        // the action says what is wrong with it
-        return Ok(input);
+        return Err(ActionError::refusal(
+            "pr_input_invalid",
+            "the locator is owner/repo#n",
+        ));
     };
     diff_on(store)?;
     let head = Some(t("head")).filter(|h| super::head_ok(h));
     let view = ModuleStore::new(store, "diff", Author::System, clock);
     let now = live(store, Some(env), locator);
-    let facts = (now.clone(), head, cycle_fact(store, locator));
+    let cycle = cycle_fact(store, locator, &now);
+    let facts = (now.clone(), head, cycle);
     let j = block_on(judge(&view, &pr, facts))??;
     let version = match &input {
         Value::Object(m) => m.get("review_version"),
@@ -653,11 +663,9 @@ pub(crate) fn gesture(
             ActionError::tool_error("merge_verdict_unreadable", why)
         };
         let pr = diff_current::pr_key(&locator).ok_or_else(unread)?;
-        let facts = (
-            live(store, env, &locator),
-            None,
-            cycle_fact(store, &locator),
-        );
+        let now = live(store, env, &locator);
+        let cycle = cycle_fact(store, &locator, &now);
+        let facts = (now, None, cycle);
         let j = block_on(judge(&diff, &pr, facts))??;
         if !j.merges() {
             return Err(j.refusal(&locator));

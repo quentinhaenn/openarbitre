@@ -705,6 +705,34 @@ fn a_merge_go_is_refused_unless_the_pull_request_is_the_validated_change() {
     assert_eq!(what, "phase_changed", "{why}");
 }
 
+// ST-223 RG-19: a merge from the pull request page reads the change too, as a gesture does
+#[test]
+fn the_cycle_refuses_a_pull_request_that_is_no_longer_the_validated_change() {
+    let r = real("cycle-of");
+    let (copy, first) = r.on_github();
+    r.validated("c", 6, &first);
+    let at = |head: &str, base: &str| {
+        let o = ForgeObject {
+            state: ForgeState::Open,
+            version: 0,
+            head: Some(head.into()),
+            base: Some(base.into()),
+            passed: false,
+        };
+        let ctx = r.ctx();
+        let of = super::super::chantier::cycle_of(&ctx.store, REVIEW_AT, Some(&o));
+        block_on(of).unwrap().unwrap().expect("a work item")
+    };
+    assert_eq!(at(&first, "main"), [""; 0]);
+    let head = commit(&copy, "g.txt", "pushed after the validation");
+    r.push(&copy);
+    let why = at(&head, "main");
+    assert_eq!(why.len(), 1, "{why:?}");
+    assert!(why[0].contains("patch differs"), "{why:?}");
+    let why = at(&"f".repeat(40), "main").join(" ");
+    assert!(why.contains("fetch"), "{why}");
+}
+
 // CTDD: RG-208-42, RG-208-43, T-c
 #[test]
 fn a_changed_pull_request_is_shown_then_accepted_by_rebind() {

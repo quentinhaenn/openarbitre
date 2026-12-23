@@ -591,6 +591,54 @@ fn an_unavailable_report_with_a_refusal_needs_both_gestures() {
 
 // ---- `diff.gate`
 
+/// A work item with every phase validated, on `PR`, whose validated change was never recorded.
+fn validated_item(fx: &Fx) {
+    use anvil_agents::chantier::{Chantier, builtin_full};
+    let mut rec = Chantier::create(&builtin_full(), "system", 1);
+    while let Some(n) = rec.current() {
+        let role = rec.phases[n].roles[0].clone();
+        let sent = rec.submit(&role, "s-1", 1).unwrap().next;
+        rec = sent.decide("validate", 1).map_or(sent, |d| d.next);
+    }
+    rec.review = PR.into();
+    let agents = anvil_core::ModuleStore::new(&fx.store, "agents", Author::UiUser, &fx.clock);
+    let repo = ("repo", fx.repo.to_string_lossy().into_owned());
+    let field = |(k, v): (&str, String)| {
+        let change = anvil_core::Change::field(k, v.as_bytes());
+        ("chantier".to_string(), "c".to_string(), change)
+    };
+    let all: Vec<_> = rec.fields().into_iter().chain([repo]).map(field).collect();
+    block_on(agents.apply(&all)).unwrap().unwrap();
+}
+
+#[test]
+fn a_change_that_cannot_be_compared_with_the_validated_one_does_not_merge() {
+    let fx = scene("merge-cycle");
+    fx.told();
+    fx.judge("d-five", "accepted", None).unwrap();
+    validated_item(&fx);
+    assert_eq!(
+        refused_rows(&fx.gate()),
+        ["cycle cycle_refused cycle_refused checks_absent"]
+    );
+    assert_eq!(refusing(fx.merge()), ["cycle"]);
+    assert_eq!(fx.merges(), "");
+}
+
+#[test]
+fn a_locator_the_verdict_cannot_read_never_reaches_the_merge() {
+    let fx = scene("merge-locator");
+    fx.told();
+    fx.judge("d-five", "accepted", None).unwrap();
+    let Value::Object(mut input) = fx.merge_input() else {
+        panic!()
+    };
+    input.insert("locator".into(), s("o/r#18446744073709551616"));
+    let r = fx.pilot("prs.merge", Value::Object(input));
+    assert_eq!(id_of(r), "pr_input_invalid");
+    assert_eq!(fx.merges(), "");
+}
+
 #[test]
 fn the_gate_says_what_the_merge_will_do() {
     let fx = scene("merge-gate");

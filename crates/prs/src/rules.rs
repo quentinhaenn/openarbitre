@@ -231,11 +231,14 @@ fn segment_ok(s: &str) -> bool {
 }
 
 /// `owner/repo#n` as `(owner, repo, n)`: segments of `[A-Za-z0-9._-]` (not `.`/`..`), `n` digits
-/// without a leading zero.
+/// without a leading zero, within `u64` (as `anvil_sources::forge::pr_locator`).
 pub fn parse_locator(s: &str) -> Option<(&str, &str, &str)> {
     let (repo, n) = s.split_once('#')?;
     let (o, r) = repo.split_once('/')?;
-    let n_ok = !n.is_empty() && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit());
+    let n_ok = !n.is_empty()
+        && !n.starts_with('0')
+        && n.bytes().all(|b| b.is_ascii_digit())
+        && n.parse::<u64>().is_ok();
     (segment_ok(o) && segment_ok(r) && n_ok).then_some((o, r, n))
 }
 

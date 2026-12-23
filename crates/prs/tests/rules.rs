@@ -157,8 +157,21 @@ fn locators() {
         Some(("a.b", "c_d-e", "120"))
     );
     for bad in [
-        "../x#1", "a/b#01", "a/b#0", "a/b#", "a/b", "a#1", "a/b#1x", "a b/c#1", "a/b/c#1", "./b#1",
-        "a/..#1", "a/b#-1", "",
+        "../x#1",
+        "a/b#01",
+        "a/b#0",
+        "a/b#",
+        "a/b",
+        "a#1",
+        "a/b#1x",
+        "a b/c#1",
+        "a/b/c#1",
+        "./b#1",
+        "a/..#1",
+        "a/b#-1",
+        "",
+        // 2^64: the merge verdict cannot read it, so the merge must not either
+        "a/b#18446744073709551616",
     ] {
         assert_eq!(parse_locator(bad), None, "{bad}");
     }
