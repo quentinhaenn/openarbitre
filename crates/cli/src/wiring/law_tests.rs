@@ -1304,7 +1304,7 @@ fn verdict_in(d: &Path, target: &Path) -> String {
     }
 }
 
-/// Dates every file under `dir` an hour ahead: a build made after any date `law.verify` gives.
+/// Dates every file under `dir` an hour ahead: a build newer than any source.
 fn date_ahead(dir: &Path) {
     let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
     for e in std::fs::read_dir(dir).unwrap() {
@@ -1334,7 +1334,7 @@ fn a_build_of_another_checkout_in_a_folder_outside_is_not_taken() {
     let first = |d| verdict_in(d, &target);
     let other = first(&right);
     assert!(!other.contains("FAIL"), "{other}");
-    date_ahead(&target.join("debug"));
+    date_ahead(&target);
     let ours = first(&broken);
     assert!(
         ours.contains("FAIL"),
@@ -1345,14 +1345,14 @@ fn a_build_of_another_checkout_in_a_folder_outside_is_not_taken() {
     std::os::unix::fs::symlink(&target, broken.join("target")).unwrap();
     std::fs::write(broken.join(".gitignore"), "target\n").unwrap();
     let _ = first(&right);
-    date_ahead(&target.join("debug"));
+    date_ahead(&target);
     let linked = verdict_in(&broken, Path::new("target"));
     assert!(linked.contains("FAIL"), "through a link: {linked}");
 }
 
-// cargo's own files, listed by git here, must stay newer than the sources
+// the build folder is listed by git here: it is not a source
 #[test]
-fn a_build_folder_git_does_not_ignore_is_not_renewed() {
+fn a_build_folder_git_does_not_ignore_is_left_out() {
     let code = |limit| {
         let test = LIB.replace("refused() {}", "refused() { assert_eq!(limit(), 50); }");
         format!("pub fn limit() -> u8 {{ {limit} }}\n{test}")
@@ -1369,77 +1369,6 @@ fn a_build_folder_git_does_not_ignore_is_not_renewed() {
     put_old(&d.join("src/lib.rs"), &code(51));
     let broken = first();
     assert!(broken.contains("FAIL"), "the old program ran: {broken}");
-}
-
-#[cfg(unix)]
-#[test]
-fn a_date_that_cannot_be_renewed_refuses_before_any_build() {
-    use std::os::unix::fs::PermissionsExt;
-    let d = plain_repo("no-date");
-    let held = d.join("notes.txt");
-    std::fs::write(&held, "").unwrap();
-    let mode = |m| std::fs::set_permissions(&held, std::fs::Permissions::from_mode(m)).unwrap();
-    mode(0o000);
-    let e = verify_in(&d, Path::new("target"));
-    mode(0o644);
-    let e = e.expect_err("nothing vouches for this build");
-    assert_eq!(e.id(), "law_unwritable");
-    assert!(e.message().contains("notes.txt"), "{}", e.message());
-    assert!(!d.join("target/debug").exists(), "nothing was built");
-    let hits = std::fs::read_dir(d.join("target/law-hits")).unwrap();
-    assert_eq!(hits.count(), 0, "the hits folder is left");
-}
-
-#[cfg(unix)]
-#[test]
-fn only_the_files_of_the_checkout_get_a_new_date() {
-    let d = plain_repo("dates");
-    let outside = std::env::temp_dir().join(format!("anvil-law-far-{}", std::process::id()));
-    put_old(&outside, "");
-    put_old(&d.join("target.txt"), "");
-    std::os::unix::fs::symlink(&outside, d.join("far.txt")).unwrap();
-    // a tracked folder replaced by a link to a folder outside
-    let away = std::env::temp_dir().join(format!("anvil-law-away-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&away);
-    std::fs::create_dir_all(d.join("data")).unwrap();
-    std::fs::write(d.join("data/x.txt"), "").unwrap();
-    git(&d, &["add", "data"]);
-    std::fs::rename(d.join("data"), &away).unwrap();
-    std::os::unix::fs::symlink(&away, d.join("data")).unwrap();
-    put_old(&away.join("x.txt"), "");
-    // ignored files, one of them behind a link that stays inside
-    std::fs::write(d.join(".gitignore"), "/target\n/kept.txt\n/real.txt\n").unwrap();
-    put_old(&d.join("kept.txt"), "");
-    put_old(&d.join("real.txt"), "");
-    std::os::unix::fs::symlink("real.txt", d.join("near.txt")).unwrap();
-    let date = |p: &Path| std::fs::metadata(p).unwrap().modified().unwrap();
-    let before = date(&outside);
-    let stray = d.join("laws/stray.spec");
-    std::fs::write(&stray, "").unwrap();
-    let e = verify_in(&d, Path::new("target")).expect_err("a spec without its law");
-    assert_eq!(e.id(), "law_check_failed");
-    assert_eq!(
-        date(&d.join("target.txt")),
-        before,
-        "refused first, no new date"
-    );
-    std::fs::remove_file(&stray).unwrap();
-    let _ = verify_in(&d, Path::new("target"));
-    assert_eq!(date(&outside), before, "a link does not reach outside");
-    assert_eq!(
-        date(&away.join("x.txt")),
-        before,
-        "nor does a linked folder"
-    );
-    assert_eq!(date(&d.join("kept.txt")), before, "an ignored file is left");
-    assert!(
-        date(&d.join("real.txt")) > before,
-        "a link inside renews its target"
-    );
-    assert!(
-        date(&d.join("target.txt")) > before,
-        "an untracked file is renewed"
-    );
 }
 
 #[test]
@@ -2182,4 +2111,510 @@ fn compile_is_mutating_and_not_pilot_only() {
         .find(|x| x.name == "law.compile")
         .expect("law.compile");
     assert_eq!((c.pilot_only, c.mutating), (false, true));
+}
+
+// ST-238, docs/decisions/verify-stale-build.md: what `law.verify` builds, and what it then says.
+
+/// The verdict of a fixture whose limit is 50 (green test, no case recorded: not blocking in Std), and of one whose limit is not.
+const GREEN: &str = "REF-01 VACUOUS";
+const FAIL: &str = "REF-01 FAIL";
+
+/// A test that reads its limit from the dependency `dep`.
+const USES_DEP: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() { assert_eq!(dep::limit(), 50); }\n";
+
+fn limit(n: u8) -> String {
+    format!("pub fn limit() -> u8 {{ {n} }}\n")
+}
+
+/// `base/repo` is the checkout; what is beside it in `base` is outside. `rustc.log` names each crate compiled.
+struct Proj {
+    base: PathBuf,
+    repo: PathBuf,
+}
+
+/// The crate `pricing` with `lib` and `files` (paths from `repo`), compiled law, nothing built.
+/// `deps` follows `[dependencies]`, `config` follows the rustc wrapper in `.cargo/config.toml`.
+fn proj(tag: &str, deps: &str, lib: &str, files: &[(&str, &str)], config: &str) -> Proj {
+    let base = std::env::temp_dir().join(format!("anvil-fresh-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let base = base.canonicalize().unwrap();
+    let repo = base.join("repo");
+    let manifest = format!(
+        "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n{deps}"
+    );
+    let log = base.join("rustc.log");
+    let wrapper = format!(
+        "#!/bin/sh\np=\nfor a; do [ \"$p\" = --crate-name ] && echo \"$a\" >> '{}'; p=$a; done\nexec \"$@\"\n",
+        log.display()
+    );
+    std::fs::write(base.join("wrap.sh"), wrapper).unwrap();
+    assert!(
+        Command::new("chmod")
+            .arg("+x")
+            .arg(base.join("wrap.sh"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let config = format!(
+        "[build]\nrustc-wrapper = \"{}\"\n{config}",
+        base.join("wrap.sh").display()
+    );
+    let own = [
+        ("repo/Cargo.toml", manifest.as_str()),
+        ("repo/.cargo/config.toml", config.as_str()),
+        ("repo/.gitignore", "/target\n/src/generated.rs\n"),
+        ("repo/laws/pricing.law", LAW),
+        ("repo/src/lib.rs", lib),
+    ];
+    for (rel, text) in own {
+        put(&base.join(rel), text);
+    }
+    for (rel, text) in files {
+        put(&repo.join(rel), text);
+    }
+    git(&repo, &["init", "-q"]);
+    settle_lock(&repo);
+    git(&repo, &["add", "-A"]);
+    compile(&repo, false).expect("compiles");
+    commit(&repo);
+    Proj { base, repo }
+}
+
+fn put(to: &Path, text: &str) {
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    std::fs::write(to, text).unwrap();
+}
+
+/// The crate `dep` at `at` (from the checkout), its limit 50.
+fn with_dep(tag: &str, at: &str) -> Proj {
+    let manifest = format!("{at}/Cargo.toml");
+    let source = format!("{at}/src/lib.rs");
+    proj(
+        tag,
+        &format!("dep = {{ path = \"{at}\" }}\n"),
+        USES_DEP,
+        &[(&manifest, DEP), (&source, &limit(50))],
+        "",
+    )
+}
+
+const DEP: &str = "[package]\nname = \"dep\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+
+impl Proj {
+    fn at(&self, rel: &str) -> PathBuf {
+        self.repo.join(rel)
+    }
+
+    /// `law.verify` with the user's build folder `target`: rule and verdict word, of the answer or of the refusal.
+    fn said(&self) -> String {
+        let said = verdict_in(&self.repo, Path::new("target"));
+        said.split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The crates compiled since the last call, by anyone.
+    fn built(&self) -> Vec<String> {
+        let log = self.base.join("rustc.log");
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_file(&log);
+        let names: std::collections::BTreeSet<String> = text
+            .lines()
+            .filter(|n| *n != "___")
+            .map(str::to_string)
+            .collect();
+        names.into_iter().collect()
+    }
+
+    /// `law.verify`, and the crates it compiled.
+    fn run(&self) -> (String, Vec<String>) {
+        self.built();
+        let said = self.said();
+        (said, self.built())
+    }
+}
+
+fn ran(said: &str, built: &[&str]) -> (String, Vec<String>) {
+    (
+        said.to_string(),
+        built.iter().map(|s| s.to_string()).collect(),
+    )
+}
+
+fn date(p: &Path) -> std::time::SystemTime {
+    std::fs::metadata(p).unwrap().modified().unwrap()
+}
+
+#[test]
+fn an_unchanged_tree_is_not_built_again_and_keeps_its_dates() {
+    let p = with_dep("unchanged", "../dep");
+    let files = [
+        p.at("Cargo.toml"),
+        p.at("src/lib.rs"),
+        p.at("laws/pricing.law"),
+        p.base.join("dep/src/lib.rs"),
+    ];
+    let before: Vec<_> = files.iter().map(|f| date(f)).collect();
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+    assert_eq!(p.run(), ran(GREEN, &[]));
+    assert_eq!(p.run(), ran(GREEN, &[]));
+    assert_eq!(files.iter().map(|f| date(f)).collect::<Vec<_>>(), before);
+    assert!(!p.at("target/debug").exists(), "the user's folder is used");
+}
+
+#[test]
+fn an_ordinary_edit_builds_only_what_it_reaches() {
+    let p = with_dep("edit", "dep");
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+    put(&p.at("src/lib.rs"), &format!("{USES_DEP}// edited\n"));
+    assert_eq!(p.run(), ran(GREEN, &["pricing"]));
+    put(&p.at("dep/src/lib.rs"), &limit(51));
+    assert_eq!(p.run(), ran(FAIL, &["dep", "pricing"]));
+}
+
+/// Another content with an older date, and back: each is built, and then left as it is.
+fn older_content_is_built(p: &Proj, source: &Path) {
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+    for (n, said) in [(51, FAIL), (50, GREEN)] {
+        put_old(source, &limit(n));
+        // the second replacement has the very date of the first
+        let (got, built) = p.run();
+        assert_eq!(got, said, "the old program ran");
+        assert!(built.contains(&"dep".to_string()), "{built:?}");
+        assert_eq!(p.run(), ran(said, &[]));
+    }
+}
+
+#[test]
+fn a_dependency_in_the_repository_is_built_again() {
+    let p = with_dep("older-inside", "dep");
+    older_content_is_built(&p, &p.at("dep/src/lib.rs"));
+}
+
+#[test]
+fn a_dependency_outside_the_repository_is_built_again() {
+    let p = with_dep("older-outside", "../dep");
+    older_content_is_built(&p, &p.base.join("dep/src/lib.rs"));
+}
+
+#[test]
+fn a_vendored_dependency_is_built_again() {
+    let checksum = format!("{{\"files\":{{}},\"package\":\"{}\"}}", "0".repeat(64));
+    let p = proj(
+        "vendored",
+        "dep = \"0.1.0\"\n",
+        USES_DEP,
+        &[
+            ("vendor/dep/Cargo.toml", DEP),
+            ("vendor/dep/src/lib.rs", &limit(50)),
+            ("vendor/dep/.cargo-checksum.json", &checksum),
+        ],
+        "[source.crates-io]\nreplace-with = \"here\"\n[source.here]\ndirectory = \"vendor\"\n",
+    );
+    let source = p.at("vendor/dep/src/lib.rs");
+    older_content_is_built(&p, &source);
+    // cargo takes a vendored package as immutable, whatever its date
+    put(&source, &limit(51));
+    assert_eq!(p.said(), FAIL, "the old program ran");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_source_git_ignores_or_one_outside_the_checkout_is_built_again() {
+    let lib = USES_DEP.replace(
+        "assert_eq!(dep::limit(), 50);",
+        "assert_eq!((generated::limit(), far::limit()), (50, 50));",
+    ) + "mod generated;\nmod far;\n";
+    let p = proj(
+        "ignored",
+        "",
+        &lib,
+        &[("src/generated.rs", &limit(50)), ("../far.rs", &limit(50))],
+        "",
+    );
+    std::os::unix::fs::symlink(p.base.join("far.rs"), p.at("src/far.rs")).unwrap();
+    assert_eq!(p.said(), GREEN);
+    for source in [p.at("src/generated.rs"), p.base.join("far.rs")] {
+        put_old(&source, &limit(51));
+        assert_eq!(p.said(), FAIL, "the old {} ran", source.display());
+        put_old(&source, &limit(50));
+        assert_eq!(p.said(), GREEN, "the old {} ran", source.display());
+    }
+}
+
+#[test]
+fn a_file_a_build_script_reads_without_saying_so_is_seen() {
+    let build = "fn main() {\n    println!(\"cargo::rerun-if-changed=build.rs\");\n    let v = std::fs::read_to_string(\"limit.txt\").unwrap_or(\"50\".into());\n    println!(\"cargo::rustc-env=LIMIT={}\", v.trim());\n}\n";
+    let lib = USES_DEP.replace("dep::limit(), 50", "env!(\"LIMIT\"), \"50\"");
+    let p = proj("script", "", &lib, &[("build.rs", build)], "");
+    let file = p.at("limit.txt");
+    assert_eq!(p.said(), GREEN);
+    put(&file, "51");
+    assert_eq!(p.said(), FAIL, "added");
+    put_old(&file, "50");
+    assert_eq!(p.said(), GREEN, "older");
+    put_old(&file, "51");
+    assert_eq!(p.said(), FAIL, "older");
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(p.said(), GREEN, "removed");
+    assert_eq!(p.run(), ran(GREEN, &[]));
+}
+
+#[test]
+fn a_file_a_macro_of_ours_reads_without_saying_so_is_seen() {
+    let manifest = "[package]\nname = \"mac\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[lib]\nproc-macro = true\n";
+    let mac = "#[proc_macro]\npub fn limit(_: proc_macro::TokenStream) -> proc_macro::TokenStream {\n    std::fs::read_to_string(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../limit.txt\")).unwrap().trim().parse().unwrap()\n}\n";
+    let lib = USES_DEP.replace("dep::limit()", "mac::limit!()");
+    let p = proj(
+        "macro",
+        "mac = { path = \"mac\" }\n",
+        &lib,
+        &[
+            ("mac/Cargo.toml", manifest),
+            ("mac/src/lib.rs", mac),
+            ("limit.txt", "50"),
+        ],
+        "",
+    );
+    assert_eq!(p.said(), GREEN);
+    put(&p.at("limit.txt"), "51");
+    assert_eq!(p.said(), FAIL, "the old expansion ran");
+}
+
+#[test]
+fn a_second_file_for_the_same_module_stops_the_verify() {
+    let lib = USES_DEP.replace("dep::limit()", "m::limit()") + "mod m;\n";
+    let p = proj("two-files", "", &lib, &[("src/m.rs", &limit(50))], "");
+    assert_eq!(p.said(), GREEN);
+    put(&p.at("src/m/mod.rs"), &limit(51));
+    let e = verify_in(&p.repo, Path::new("target")).expect_err("rustc refuses the two files");
+    assert_eq!(e.id(), "law_test_run_failed");
+    assert!(e.message().contains("E0761"), "{}", e.message());
+}
+
+/// `cargo test` run by hand in `folder`.
+fn by_hand(p: &Proj, folder: &str) {
+    let o = Command::new("cargo")
+        .args(["test", "--offline", "-p", "pricing"])
+        .current_dir(&p.repo)
+        .env("CARGO_TARGET_DIR", p.at(folder))
+        .env_remove("LAW_HITS_DIR")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn a_build_by_hand_between_two_verifies_is_not_taken() {
+    let p = with_dep("by-hand", "dep");
+    let source = p.at("dep/src/lib.rs");
+    for folder in ["target", "target/law-verify"] {
+        put(&source, &limit(51));
+        assert_eq!(p.said(), FAIL);
+        assert!(p.at("target/law-verify").is_dir(), "Verify's own folder");
+        put(&source, &limit(50));
+        by_hand(&p, folder);
+        put_old(&source, &limit(51));
+        assert_eq!(p.said(), FAIL, "the program built by hand in {folder} ran");
+    }
+}
+
+#[test]
+fn a_missing_or_damaged_record_builds_again() {
+    let p = with_dep("record", "dep");
+    assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+    let damages: [fn(&Path); 2] = [
+        |f| std::fs::remove_file(f).unwrap(),
+        |f| std::fs::write(f, b"\xff{garbage").unwrap(),
+    ];
+    for damage in damages {
+        // the record and the lock are the files beside the folder
+        let beside: Vec<PathBuf> = std::fs::read_dir(p.at("target"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|f| f.is_file())
+            .collect();
+        assert!(!beside.is_empty(), "no record beside the folder");
+        beside.iter().for_each(|f| damage(f));
+        assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+        assert_eq!(p.run(), ran(GREEN, &[]));
+    }
+}
+
+#[test]
+fn a_failed_build_and_a_source_dated_1970_do_not_hide_a_change() {
+    let p = with_dep("epoch", "dep");
+    let source = p.at("dep/src/lib.rs");
+    assert_eq!(p.said(), GREEN);
+    put(&source, "not rust\n");
+    let e = verify_in(&p.repo, Path::new("target")).expect_err("does not compile");
+    assert_eq!(e.id(), "law_test_run_failed");
+    for (n, said) in [(51, FAIL), (50, GREEN)] {
+        put(&source, &limit(n));
+        std::fs::File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert_eq!(p.said(), said, "the old program ran");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_read_builds_again_each_time() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = with_dep("unreadable", "dep");
+    let held = p.at("notes.txt");
+    put(&held, "x");
+    assert_eq!(p.said(), GREEN);
+    std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o000)).unwrap();
+    for _ in 0..2 {
+        assert_eq!(p.run(), ran(GREEN, &["dep", "pricing"]));
+    }
+    std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o644)).unwrap();
+}
+
+#[test]
+fn a_build_dir_set_by_a_config_is_not_used() {
+    let p = proj(
+        "build-dir",
+        "",
+        &USES_DEP.replace("dep::limit()", "50"),
+        &[],
+        "build-dir = \"../elsewhere\"\n",
+    );
+    assert_eq!(p.run(), ran(GREEN, &["pricing"]));
+    assert!(
+        !p.base.join("elsewhere").exists(),
+        "built in the config's folder"
+    );
+    assert_eq!(p.run(), ran(GREEN, &[]));
+}
+
+#[test]
+fn a_folder_that_cannot_be_prepared_refuses_and_builds_nothing() {
+    let p = with_dep("no-folder", "dep");
+    put(&p.at("target/law-verify"), "a file where the folder goes");
+    p.built();
+    let e = verify_in(&p.repo, Path::new("target")).expect_err("no folder to build in");
+    assert_eq!(e.id(), "law_unwritable", "{}", e.message());
+    assert!(p.built().is_empty(), "something was built");
+}
+
+/// The limit test, which first does `during` to the sources; `mod other` is a file the compiler reads.
+fn moving(during: &str) -> String {
+    USES_DEP.replace(
+        "assert_eq!(dep::limit(), 50);",
+        &format!("{during} assert_eq!(dep::limit(), 50);"),
+    ) + "mod other;\n"
+}
+
+#[test]
+fn a_source_written_while_the_tests_run_records_nothing() {
+    let append = |file: &str| {
+        format!(
+            "use std::io::Write; std::fs::OpenOptions::new().append(true).open(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{file}\")).unwrap().write_all(b\"// moved\\n\").unwrap();"
+        )
+    };
+    // another file takes its place, then the same file comes back: same content, date and inode
+    let swap = "let d = env!(\"CARGO_MANIFEST_DIR\"); let f = format!(\"{d}/src/other.rs\"); let aside = format!(\"{d}/../aside\"); std::fs::rename(&f, &aside).unwrap(); std::fs::write(&f, \"x\").unwrap(); std::fs::rename(&aside, &f).unwrap();";
+    let cases = [
+        ("in", "dep", append("src/other.rs")),
+        ("out", "../dep", append("../dep/src/lib.rs")),
+        ("swap", "dep", swap.to_string()),
+    ];
+    let mut got = Vec::new();
+    for (tag, at, during) in cases {
+        let manifest = format!("{at}/Cargo.toml");
+        let source = format!("{at}/src/lib.rs");
+        let p = proj(
+            &format!("moving-{tag}"),
+            &format!("dep = {{ path = \"{at}\" }}\n"),
+            &moving(&during),
+            &[
+                (&manifest, DEP),
+                (&source, &limit(50)),
+                ("src/other.rs", ""),
+            ],
+            "",
+        );
+        // the tree already has a change when the run begins
+        put(&p.at("notes.txt"), "x");
+        let f = fx(&format!("moving-{tag}"));
+        let input = obj(&[
+            ("repo", Value::Str(p.repo.display().to_string())),
+            ("target_dir", Value::Str("target".into())),
+        ]);
+        let ended = f.exec("law.verify", input);
+        let out = f.status(&p.repo);
+        got.push((
+            tag,
+            ended.err().map(|e| e.id().to_string()),
+            items(get(only_domain(&out), "verdicts")).len(),
+        ));
+    }
+    let moved = Some("revision_moved".to_string());
+    assert_eq!(
+        got,
+        [
+            ("in", moved.clone(), 0),
+            ("out", moved.clone(), 0),
+            ("swap", moved, 0)
+        ]
+    );
+}
+
+/// Run twice: by the harness, and by itself as a second process while the first Verify runs.
+#[test]
+fn a_second_verify_at_once_takes_the_next_folder() {
+    if let Ok(repo) = std::env::var("ANVIL_SECOND_VERIFY") {
+        let said = verdict_in(Path::new(&repo), Path::new("target"));
+        assert!(said.starts_with(GREEN), "{said}");
+        return;
+    }
+    // the first test run to create `running` waits while `hold` exists
+    let wait = "let d = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/..\"); if std::fs::File::create_new(format!(\"{d}/running\")).is_ok() { let mut n = 0; while std::path::Path::new(&format!(\"{d}/hold\")).exists() && n < 6000 { std::thread::sleep(std::time::Duration::from_millis(50)); n += 1; } std::fs::write(format!(\"{d}/released\"), \"\").unwrap(); }";
+    let lib = USES_DEP.replace(
+        "assert_eq!(dep::limit(), 50);",
+        &format!("{wait} assert_eq!(dep::limit(), 50);"),
+    );
+    let p = proj(
+        "at-once",
+        "dep = { path = \"dep\" }\n",
+        &lib,
+        &[("dep/Cargo.toml", DEP), ("dep/src/lib.rs", &limit(50))],
+        "",
+    );
+    put(&p.base.join("hold"), "");
+    std::thread::scope(|s| {
+        let first = s.spawn(|| p.said());
+        let started = std::time::Instant::now();
+        while !p.base.join("running").exists() {
+            assert!(!first.is_finished(), "the first run ran no test");
+            assert!(started.elapsed().as_secs() < 200, "the first run never ran");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let name = format!(
+            "{}::a_second_verify_at_once_takes_the_next_folder",
+            module_path!().split_once("::").unwrap().1
+        );
+        let second = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &name, "--nocapture"])
+            .env("ANVIL_SECOND_VERIFY", &p.repo)
+            .output()
+            .unwrap();
+        let first_still_held = !p.base.join("released").exists();
+        std::fs::remove_file(p.base.join("hold")).unwrap();
+        let out = String::from_utf8_lossy(&second.stdout);
+        assert!(second.status.success(), "{out}");
+        assert!(out.contains("1 passed"), "the second run is missing: {out}");
+        assert!(first_still_held, "the second run waited for the first");
+        assert_eq!(first.join().unwrap(), GREEN);
+    });
+    assert!(p.at("target/law-verify-2").is_dir(), "no second folder");
 }
