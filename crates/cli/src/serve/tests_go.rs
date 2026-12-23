@@ -259,7 +259,13 @@ pub(crate) fn pilot_page(path: &std::path::Path, action: &str, input: &str) -> s
     let mut f = serving(path.to_path_buf(), d);
     f.call = crate::call::call_as;
     // a store that already holds the key of an earlier call only opens the window
-    f.enrol();
+    let known = get_presence(&f);
+    if known.data()["authenticators"]
+        .as_array()
+        .is_none_or(Vec::is_empty)
+    {
+        assert_eq!(f.enrol().json["ok"], true);
+    }
     assert_eq!(f.open().json["ok"], true);
     post(
         &f,
@@ -1315,7 +1321,7 @@ fn a_malformed_body_is_input_invalid() {
 // ---- ST-53: the merge is a pilot action --------------------------------------------------------
 
 fn merge(f: &Fx) -> Resp {
-    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","base":"main","title":"t","message":"","decision_state":"pass"}"#;
+    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","base":"main","title":"t","message":""}"#;
     post(f, "pilot/prs.merge", &format!(r#"{{"input":{input}}}"#))
 }
 
@@ -1334,14 +1340,21 @@ fn a_merge_with_the_window_open_reaches_the_action_once() {
 }
 
 #[test]
-fn the_gate_drops_a_verdict_sent_by_the_client() {
+fn a_verdict_sent_by_the_client_is_refused_before_the_action() {
     let f = Fx::enrolled_open("prs-verdict");
-    assert_eq!(merge(&f).json["ok"], true);
-    let seen = LAST_INPUT.with(|l| l.borrow().clone()).expect("reached");
-    let Value::Object(o) = seen else {
-        panic!("not an object")
-    };
-    assert!(!o.contains_key("decision_state"), "{o:?}");
+    for name in [
+        "decision_state",
+        "decision_rules",
+        "decision_impact",
+        "decision_warning",
+    ] {
+        let input = format!(
+            r#"{{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","base":"main","title":"t","message":"","{name}":"pass"}}"#
+        );
+        let r = post(&f, "pilot/prs.merge", &format!(r#"{{"input":{input}}}"#));
+        assert_eq!(r.id(), "input_invalid", "{name}");
+    }
+    assert!(calls().is_empty(), "{:?}", calls());
 }
 
 #[test]

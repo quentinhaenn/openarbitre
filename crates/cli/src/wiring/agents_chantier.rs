@@ -379,7 +379,18 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             LIST,
             "Lists the work items that follow a cycle.",
             vec![],
-            vec![prop("chantiers", "Work items.", true, list(rows(listed)))],
+            vec![
+                prop("chantiers", "Work items.", true, list(rows(listed))),
+                prop(
+                    "unrouted",
+                    "Questions of the pilot no work item takes (pilot only); absent when unread.",
+                    false,
+                    list(rows(vec![
+                        word("pr", "Pull request.", true),
+                        word("request", "Request id.", true),
+                    ])),
+                ),
+            ],
         ),
         mutating(action(
             SUBMIT,
@@ -2391,6 +2402,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let g = gather(st, &seen, &reg);
         let digest = digest_of(&st.rec, &sheet.docs);
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
+        self.review_facts(ctx, st, &mut facts).await?;
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
             facts.rebind = read;
@@ -2448,7 +2460,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let within = ctx.clock.now().saturating_sub(start) < LIST_FORGE_BUDGET_MS;
                     let pr = self.pr_for(ctx, st, within).await;
                     let g = gather(st, &seen, &reg);
-                    let facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
+                    let mut facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
+                    self.review_facts(ctx, st, &mut facts).await?;
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
                 }
@@ -2466,7 +2479,13 @@ impl<R: anvil_core::Repo> Agents<R> {
             fields.extend(view_part);
             out.push(object(fields));
         }
-        Ok(object([("chantiers", Value::List(out))]))
+        let unrouted = match who {
+            None => self.unrouted(ctx).await?,
+            Some(_) => None,
+        };
+        let listed = [("chantiers", Value::List(out))];
+        let unrouted = unrouted.map(|l| ("unrouted", l));
+        Ok(object(listed.into_iter().chain(unrouted)))
     }
 
     /// RG-217-15, 29: one forge read of `review` as the view's `PrState`. `NoReview` for an
@@ -2518,12 +2537,16 @@ impl<R: anvil_core::Repo> Agents<R> {
                     rev: rev_of(ctx, input)?,
                     cites: cites_of(input)?,
                 };
+                self.check_cited(ctx, &c, &ask.project, ask.rev, &ask.cites)
+                    .await?;
                 self.decide(&c, &ask, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
                 let p = s(input, "project");
                 let cites = cites_of(input)?;
+                let rev = rev_of(ctx, input)?;
+                self.check_cited(ctx, &c, &p, rev, &cites).await?;
                 let ev = PilotEvent::Reopen {
                     phase: &phase,
                     note: "",

@@ -5,7 +5,13 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anvil_agents::delivery::{Asked, Reply};
-use anvil_core::ActionError;
+use anvil_core::{ActionError, Author, ModuleStore, Output, Value};
+use anvil_diff::request;
+use anvil_sqlite::SqliteStore;
+
+use super::diff::diff_review;
+use crate::clock::SystemClock;
+use crate::store::{block_on, open_existing};
 
 /// What Review holds of one pull request.
 #[derive(Debug, Clone)]
@@ -20,6 +26,10 @@ pub(crate) struct OfPr {
     pub rejections: Result<(Vec<String>, Option<u64>), String>,
     /// Decision id to its current review revision.
     pub revisions: BTreeMap<String, String>,
+    /// Decision id to what it says now.
+    pub summaries: BTreeMap<String, String>,
+    /// Head of the current report, empty when none.
+    pub head: String,
 }
 
 impl Default for OfPr {
@@ -30,6 +40,8 @@ impl Default for OfPr {
             known: vec![],
             rejections: Ok((vec![], None)),
             revisions: BTreeMap::new(),
+            summaries: BTreeMap::new(),
+            head: String::new(),
         }
     }
 }
@@ -61,27 +73,66 @@ pub(crate) trait Reviews {
 
 /// The records of module `diff` in the store at `path`.
 pub(crate) struct StoreReviews {
-    #[allow(dead_code)]
     path: PathBuf,
 }
 
 impl StoreReviews {
-    #[allow(dead_code)]
     pub(crate) fn at(path: PathBuf) -> Self {
         Self { path }
     }
+
+    /// `f` over the `diff` records; `None` without a store.
+    fn with<T>(
+        &self,
+        f: impl FnOnce(&ModuleStore<'_, SqliteStore>) -> Result<T, ActionError>,
+    ) -> Result<Option<T>, ActionError> {
+        let Some(store) = open_existing(&self.path)? else {
+            return Ok(None);
+        };
+        let view = ModuleStore::new(&store, "diff", Author::System, &SystemClock);
+        f(&view).map(Some)
+    }
+}
+
+fn why(e: ActionError) -> String {
+    e.message().to_string()
 }
 
 impl Reviews for StoreReviews {
     fn prs(&self) -> Result<Vec<String>, String> {
-        Ok(vec![])
+        let read = self.with(|view| block_on(diff_review::known_prs(view))?);
+        read.map(Option::unwrap_or_default).map_err(why)
     }
 
-    fn of(&self, _pr: &str) -> Result<OfPr, String> {
-        Ok(OfPr::default())
+    fn of(&self, pr: &str) -> Result<OfPr, String> {
+        let read = self.with(|view| block_on(diff_review::delivered(view, pr))?);
+        read.map(Option::unwrap_or_default).map_err(why)
     }
 
-    fn answer(&self, _a: &Answering<'_>) -> Result<Answered, ActionError> {
-        Err(ActionError::tool_error("internal_error", "not served yet"))
+    fn answer(&self, a: &Answering<'_>) -> Result<Answered, ActionError> {
+        let data = self.path.parent().unwrap_or(std::path::Path::new("."));
+        let body = match &a.body {
+            Body::Text(t) => request::Body::Text(t.clone()),
+            Body::Head(h) => request::Body::Head(h.clone()),
+        };
+        let done: Option<Output> = self.with(|view| {
+            let key = (a.pr, a.request, a.event);
+            let clock = anvil_core::Clock::now(&SystemClock);
+            block_on(diff_review::answer(
+                view,
+                data,
+                key,
+                a.responder,
+                body,
+                clock,
+            ))?
+        })?;
+        let Some(Value::Object(out)) = done else {
+            return Err(ActionError::refusal("request_not_found", "no such request"));
+        };
+        Ok(Answered {
+            already: out.get("result") == Some(&Value::Str("already".into())),
+            applicable: out.get("applicable") == Some(&Value::Bool(true)),
+        })
     }
 }

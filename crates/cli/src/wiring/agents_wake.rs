@@ -204,6 +204,7 @@ pub(super) struct Push {
     pub(super) id: String,
     pub(super) session: String,
     pub(super) origin: String,
+    pub(super) kind: String,
     pub(super) state: String,
     pub(super) text: String,
     pub(super) attempts: u32,
@@ -226,6 +227,7 @@ pub(super) async fn pushes<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Pu
             id,
             session: t("session"),
             origin: t("origin"),
+            kind: t("kind"),
             state: t("state"),
             text: t("text"),
             attempts: t("attempts").parse().unwrap_or(0),
@@ -1016,6 +1018,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Ok(false);
         }
         self.push_scan(ctx).await?;
+        self.deliver_questions(ctx).await?;
         self.push_tick(ctx).await
     }
 }

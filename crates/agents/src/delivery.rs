@@ -3,6 +3,14 @@
 
 use std::collections::BTreeSet;
 
+use crate::key::{id, strip_control};
+use crate::wake::{PushKind, push_text};
+
+/// Room a quoted text gets in a push, so the head of the message is never cut.
+const QUOTE_ROOM: usize = 900;
+/// Questions a launch message lists.
+const NOTE_QUESTIONS: usize = 20;
+
 /// An open question on a pull request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
@@ -72,23 +80,151 @@ pub enum Step {
     Skip(String),
 }
 
-/// What to push and what to withdraw.
+/// The origin of the pushes about one question.
+pub fn origin(pr: &str, request: &str) -> String {
+    format!("request:{pr}/{request}")
+}
+
+fn cut(text: &str, max: usize) -> String {
+    let text = strip_control(text);
+    if text.chars().count() <= max {
+        return text;
+    }
+    let kept: String = text.chars().take(max).collect();
+    format!("{kept} [cut]")
+}
+
+fn push(
+    (kind, pr, request, event): (&'static str, &str, &str, &str),
+    (project, name, holder): (String, String, Holder),
+    head: &str,
+    quoted: &str,
+) -> Push {
+    let key = [kind, pr, request, &holder.session, event].join("\0");
+    let key = id("push-", &key);
+    let room = QUOTE_ROOM.saturating_sub(head.chars().count() + " [cut]".len());
+    let body = format!("{head} {}", cut(quoted, room));
+    let text = push_text(&PushKind::Pilot { text: &body }, &key);
+    Push {
+        key,
+        kind,
+        pr: pr.into(),
+        request: request.into(),
+        project,
+        name,
+        session: holder.session,
+        attempt: holder.attempt,
+        text,
+    }
+}
+
+fn holding(route: Route) -> Option<(String, String, Holder)> {
+    match route {
+        Route::Item {
+            project,
+            name,
+            holder: Some(holder),
+        } => Some((project, name, holder)),
+        _ => None,
+    }
+}
+
+/// What to push and what to withdraw. `told`: `(pr, request, session)` given the question.
 pub fn plan(
-    _open: &[Asked],
-    _replies: &[Reply],
-    _route: &dyn Fn(&str) -> Route,
-    _sent: &[Sent],
-    _told: &BTreeSet<(String, String, String)>,
+    open: &[Asked],
+    replies: &[Reply],
+    route: &dyn Fn(&str) -> Route,
+    sent: &[Sent],
+    told: &BTreeSet<(String, String, String)>,
 ) -> Vec<Step> {
-    Vec::new()
+    let knows = |pr: &str, request: &str, session: &str| {
+        told.contains(&(pr.into(), request.into(), session.into()))
+    };
+    let mut out = Vec::new();
+    for q in open {
+        let Some(to) = holding(route(&q.pr)) else {
+            continue;
+        };
+        let session = &to.2.session;
+        let origin = origin(&q.pr, &q.id);
+        let had = |s: &Sent| s.kind == "request" && s.origin == origin && &s.session == session;
+        if knows(&q.pr, &q.id, session) || sent.iter().any(had) {
+            continue;
+        }
+        let head = format!(
+            "question {} of the pilot on {} ({}). Answer with agents.request.answer \
+             {{request: \"{}\", event, text or head}}. Question:",
+            q.id,
+            q.pr,
+            cut(&q.about, 200),
+            q.id
+        );
+        out.push(Step::Push(push(
+            ("request", &q.pr, &q.id, ""),
+            to,
+            &head,
+            &q.question,
+        )));
+    }
+    for r in replies {
+        let Some(to) = holding(route(&r.pr)) else {
+            continue;
+        };
+        if !knows(&r.pr, &r.request, &to.2.session) {
+            continue;
+        }
+        let head = format!("the pilot answered question {} on {}:", r.request, r.pr);
+        let next = push(("answer", &r.pr, &r.request, &r.event), to, &head, &r.text);
+        if !sent.iter().any(|s| s.key == next.key) {
+            out.push(Step::Push(next));
+        }
+    }
+    for s in sent.iter().filter(|s| s.state == "pending") {
+        let Some((pr, request)) = s
+            .origin
+            .strip_prefix("request:")
+            .and_then(|o| o.rsplit_once('/'))
+        else {
+            continue;
+        };
+        let closed = s.kind == "request" && !open.iter().any(|q| q.pr == pr && q.id == request);
+        let moved = holding(route(pr)).is_none_or(|to| to.2.session != s.session);
+        if closed || moved {
+            out.push(Step::Skip(s.key.clone()));
+        }
+    }
+    out
 }
 
 /// Whether the push of an open question failed or is uncertain.
-pub fn failed(_open: &[Asked], _sent: &[Sent]) -> bool {
-    false
+pub fn failed(open: &[Asked], sent: &[Sent]) -> bool {
+    sent.iter()
+        .filter(|s| matches!(s.state.as_str(), "failed" | "unconfirmed"))
+        .any(|s| open.iter().any(|q| s.origin == origin(&q.pr, &q.id)))
 }
 
 /// The open questions as a launch message carries them.
-pub fn launch_note(_open: &[Asked]) -> String {
-    String::new()
+pub fn launch_note(open: &[Asked]) -> String {
+    if open.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "Open questions of the pilot. Answer each with agents.request.answer \
+         {request, event, text or head}.\n",
+    );
+    for q in open.iter().take(NOTE_QUESTIONS) {
+        out += &format!(
+            "- {} on {} ({}; files: {}): {}\n",
+            q.id,
+            q.pr,
+            q.about,
+            q.files.join(", "),
+            strip_control(&q.question)
+        );
+    }
+    let more = open.len().saturating_sub(NOTE_QUESTIONS);
+    if more > 0 {
+        out += &format!("{more} more not listed.\n");
+    }
+    out
 }
