@@ -21,10 +21,10 @@ if ($ARGV[0] eq '--cargo') { # cargo's runner: a temp folder for tests only, `ca
       close $h;
       my $read = open my $du, '-|', 'du', '-sk', $debug;
       my ($kb) = $read ? (<$du> // '') =~ /^(\d+)/ : ();
-      if (!defined $kb || $kb > 8 << 20) {
+      if (!defined $kb || $kb > 10 << 20) {
         unlink $checked;
         die "the size of $debug cannot be read with du\n" if !defined $kb;
-        die sprintf "$debug holds %.1f GB, over its limit of 8 GB. Empty it with `cargo clean --profile dev`, then start again.\n", $kb / (1 << 20);
+        die sprintf "$debug holds %.1f GB, over its limit of 10 GB. Remove `$debug/incremental` (nothing is built again), or run `cargo clean --profile dev`, then start again.\n", $kb / (1 << 20);
       }
     }
   }

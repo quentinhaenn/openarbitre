@@ -49,7 +49,9 @@ pub fn fresh_dir(tag: &str) -> PathBuf {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static N: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "anvil-{tag}-{}-{}",
+        "anvil-{tag}-{}-{}-{}",
+        // Each file of a program mounts its own copy of this module, with its own `N`.
+        module_path!().replace("::", "-"),
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

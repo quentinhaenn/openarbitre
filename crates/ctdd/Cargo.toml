@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 sha2 = { workspace = true }
@@ -11,6 +12,10 @@ sha2 = { workspace = true }
 [features]
 # Runtime for tagged tests (`when`, `examples`); std only (ST-133).
 rt = []
+
+# Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
+[[test]]
+name = "all"
 
 [[test]]
 name = "rt"

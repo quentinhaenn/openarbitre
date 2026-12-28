@@ -87,7 +87,7 @@ It replaces the waiting part of these scripts, not their other uses (choosing a 
 
 - `lease.rs`: it takes a lock on an output file, looks at it, and stops the process group behind it. The executor uses all of it, the sessions only the lock. A background Verify would be the second user of the stop, and can use it as it is. **One danger to know:** a process that left the group keeps the file locked after the group is gone (tried on a small case). The group's number may then belong to someone else, so a second stop could kill the wrong process. Whoever adds a loop tries once.
 - `compute.rs`: a page's newest request replaces its older ones. That suits a screen, not a Verify. Review's preparation extends it in the same file.
-- The size of build folders: an automatic purge was dropped by ST-229 (not merged yet), because it could remove builds still in use. Its check refuses to start `nextest` above 8 GB in `target/debug` and removes nothing.
+- The size of build folders: an automatic purge was dropped by ST-229 (not merged yet), because it could remove builds still in use. Its check refuses to start `nextest` above 10 GB in `target/debug` and removes nothing.
 - Build folders: never shared between two worktrees (ST-229: tests that pass on the wrong code).
 - Progress and resume: nothing in common today. The words of the states can be aligned when a page shows a second one.
 

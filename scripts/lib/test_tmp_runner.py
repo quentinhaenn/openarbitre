@@ -324,14 +324,14 @@ class Runner(unittest.TestCase):
             log = Path(f"{du}.log")
             return log.read_text().splitlines() if log.exists() else []
 
-        over = 8 * 1024 * 1024 + 1
+        over = 10 * 1024 * 1024 + 1
         for phase in ("", "run"):
             self.assertTrue(run(phase, over)[0], "only the start of a nextest run is stopped")
         self.assertEqual(measured(), [])
         for _ in range(2):  # refused until it is emptied
             ran, said = run("list", over)
             self.assertFalse(ran)
-            self.assertIn("cargo clean --profile dev", said)
+            self.assertIn("/debug/incremental` (nothing is built again), or run `cargo clean --profile dev`", said)
         self.assertTrue(run("list", over - 1)[0])
         self.assertEqual(measured(), [f"-sk {program.parents[1]}"] * 3)
         self.assertTrue(run("list", over)[0], "measured once an hour")

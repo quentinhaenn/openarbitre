@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 anvil-agents = { version = "0.1.0", path = "../agents" }
@@ -40,90 +41,16 @@ proptest = { workspace = true }
 # Test module `test` (crates/cli/src/wiring/test.rs); never shipped (ST-03 plan P-9).
 test-actions = ["anvil-calendar/test-actions"]
 
-# Acceptance tests spawning the binary with the test module: run with --all-features.
+[package.metadata.law]
+# law.verify also runs the tests that need this feature (REF-01, REF-02 of agents).
+features = ["test-actions"]
+
+# Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
 [[test]]
-name = "usage"
-required-features = ["test-actions"]
+name = "all"
 
 [[test]]
-name = "output"
-required-features = ["test-actions"]
-
-[[test]]
-name = "codes"
-required-features = ["test-actions"]
-
-[[test]]
-name = "location"
-required-features = ["test-actions"]
-
-[[test]]
-name = "modules"
-required-features = ["test-actions"]
-
-[[test]]
-name = "signals"
-required-features = ["test-actions"]
-
-[[test]]
-name = "network"
-required-features = ["test-actions"]
-
-[[test]]
-name = "conformance"
-required-features = ["test-actions"]
-
-[[test]]
-name = "calendar"
-required-features = ["test-actions"]
-
-[[test]]
-name = "diff"
-required-features = ["test-actions"]
-
-[[test]]
-name = "items"
-required-features = ["test-actions"]
-
-[[test]]
-name = "pilot"
-required-features = ["test-actions"]
-
-[[test]]
-name = "plan"
-required-features = ["test-actions"]
-
-[[test]]
-name = "inbox"
-required-features = ["test-actions"]
-
-[[test]]
-name = "serve"
-required-features = ["test-actions"]
-
-[[test]]
-name = "serve_agent"
-required-features = ["test-actions"]
-
-[[test]]
-name = "mcp"
-required-features = ["test-actions"]
-
-[[test]]
-name = "source"
-required-features = ["test-actions"]
-
-[[test]]
-name = "agents_exec"
-required-features = ["test-actions"]
-
-[[test]]
-name = "agents_session"
-required-features = ["test-actions"]
-
-[[test]]
-name = "agents_session_live"
-required-features = ["test-actions"]
+name = "agents_card"
 
 [[test]]
 name = "agents_chantier"
@@ -134,17 +61,42 @@ name = "agents_progress"
 required-features = ["test-actions"]
 
 [[test]]
-name = "sandbox"
+name = "agents_recovery_live"
+
+[[test]]
+name = "agents_session"
 required-features = ["test-actions"]
 
 [[test]]
-name = "ai_adapter"
+name = "agents_session_live"
 required-features = ["test-actions"]
+
+[[test]]
+name = "agents_setup_live"
+
+[[test]]
+name = "agents_wake_live"
 
 [[test]]
 name = "ai_live"
 required-features = ["test-actions"]
 
-[package.metadata.law]
-# law.verify also runs the tests that need this feature (REF-01, REF-02 of agents).
-features = ["test-actions"]
+[[test]]
+name = "calendar_live"
+
+[[test]]
+name = "conformance"
+required-features = ["test-actions"]
+
+[[test]]
+name = "network"
+required-features = ["test-actions"]
+
+[[test]]
+name = "project"
+
+[[test]]
+name = "s1_verdict"
+
+[[test]]
+name = "stack_cost"

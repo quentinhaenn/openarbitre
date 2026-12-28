@@ -2,6 +2,6 @@
 [target."cfg(unix)"]
 runner = "scripts/test-tmp.pl --cargo"
 
-# Incremental folders took 2 to 10 GB per build folder: docs/decisions/build-dirs.md
+# A build after an edit is 3 to 6 times faster, a build folder up to twice as large: docs/decisions/build-dirs.md
 [build]
-incremental = false
+incremental = true

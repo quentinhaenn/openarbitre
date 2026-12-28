@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let p = std::env::temp_dir().join(format!(
-        "anvil-eval-{}-{}-{tag}",
+        "anvil-eval-{}-{}-{}-{tag}",
+        // Each file of a program mounts its own copy of this module, with its own `N`.
+        module_path!().replace("::", "-"),
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 anvil-codegraph = { version = "0.1.0", path = "../codegraph" }
@@ -16,3 +17,28 @@ toml_edit = { version = "0.25.17", default-features = false, features = ["parse"
 [dev-dependencies]
 anvil-core = { version = "0.1.0", path = "../core", features = ["sim"] }
 proptest = { workspace = true }
+
+# Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
+[[test]]
+name = "all"
+
+[[test]]
+name = "analyzers_misc"
+
+[[test]]
+name = "blobs"
+
+[[test]]
+name = "blocks"
+
+[[test]]
+name = "git_floor"
+
+[[test]]
+name = "partial_clone"
+
+[[test]]
+name = "reads"
+
+[[test]]
+name = "spawns_st119"

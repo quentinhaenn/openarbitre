@@ -41,7 +41,9 @@ pub fn write_exec(path: &Path, body: &str, logs: &[&Path]) {
 pub fn tmp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "anvil-st03-{tag}-{}-{}",
+        "anvil-st03-{tag}-{}-{}-{}",
+        // Each file of a program mounts its own copy of this module, with its own `N`.
+        module_path!().replace("::", "-"),
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
