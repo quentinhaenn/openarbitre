@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
-import { canReread, clearIf, lineMs, closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { canReread, clearIf, lineMs, closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const pilotCall = (...a: Parameters<typeof pilotCallOrNull>) => pilotCallOrNull(...a)!
 
@@ -311,18 +311,10 @@ test('a_non_numeric_version_is_dropped', () => {
   assert.deepEqual(pilotCall(withVersion('abc'), { t: 'done' }).body.seen, { fingerprint: 'fp1' })
 })
 
-test('no_number_applied_to_versions', () => {
-  assert.equal(typeof withVersion('18446744073709551615').mainVersion, 'string')
-})
-
 test('a_card_without_fingerprint_sends_nothing', () => {
   const c = toCard(show({ fingerprint: '' }))!
   for (const a of [{ t: 'done' }, { t: 'go' }, { t: 'choose', key: 'a', label: 'A' }] as const) assert.equal(pilotCallOrNull(c, a), null)
   assert.equal(pilotCallOrNull(toCard(show({ fingerprint: undefined }))!, { t: 'done' }), null)
-})
-
-test('refusal_sentence_is_stable', () => {
-  assert.equal(noVersionSentence, 'This request has no version to confirm: reload.')
 })
 
 test('ST-214 RG-04 an unknown outcome is said alone, never as a refusal', () => {

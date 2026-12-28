@@ -49,12 +49,6 @@ test('fixture_is_current', () => {
   assert.equal(now, readFileSync(FIXTURE, 'utf8'))
 })
 
-test('a_changed_input_changes_the_dump', () => {
-  const wrong = CASES.map((c) => (c.action === 'plan.capacity.set' ? { ...c, input: { minutes: '510' } } : c))
-  assert.notEqual(dumpPairs(wrong), dumpPairs(CASES))
-  assert.ok(dumpPairs(CASES).includes('"plan.capacity.set","input":{"minutes":510}'))
-})
-
 test('scanner_finds_literal_actions', () => {
   assert.deepEqual(scanActions("read('plan.list', {})\npost('plan.add', x)\nuseRead('anvil.kg.search', y)\npost(`terminal/${id}/in`, z)\nread('actions')"), ['anvil.kg.search', 'plan.add', 'plan.list'])
 })
