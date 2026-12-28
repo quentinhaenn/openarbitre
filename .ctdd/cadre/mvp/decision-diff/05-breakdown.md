@@ -1,6 +1,6 @@
 # B · Framing 5 — Epic and stories
 
-[Architecture](04-architecture.md) · Revision 2.5 (repository read, XR-17, pilot decision 2026-12-20); Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion); revision 2.2, **validated by the pilot on 2026-12-19** (see below); revision 2.3 applies the A × B cross-review, its arbitrations [validated by the pilot on 2026-12-19](#a--b-cross-review-arbitrations). Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass ([06](06-da-review.md)); AR-11 asks the pilot.
+[Architecture](04-architecture.md) · Revision 2.5 (repository read, XR-17, pilot decision 2026-12-20); Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion); revision 2.2, **validated by the pilot on 2026-12-19** (see below); revision 2.3 applies the A × B cross-review, its arbitrations [validated by the pilot on 2026-12-19](#a--b-cross-review-arbitrations). Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass (06); AR-11 asks the pilot.
 
 ## Recommended: one epic, three stories, three PRs
 
@@ -56,7 +56,7 @@ One story, tasks in the order above, and the split rule of revision 1: B.3's tas
 
 ## A × B cross-review: arbitrations
 
-Review of A at `68760df7` (3.2) and B at `f9129cfa` (2.2), 2026-12-19, detail and verification in [06](06-da-review.md#cross-workstream-review-a--b). Breakdowns unchanged; no new epic. The common document (objections, arbitrations, gate matrix, scenarios AB-01..AB-14) belongs to the general orchestrator; revision 2.3 applies its B side ahead of it.
+Review of A at `68760df7` (3.2) and B at `f9129cfa` (2.2), 2026-12-19, detail and verification in 06. Breakdowns unchanged; no new epic. The common document (objections, arbitrations, gate matrix, scenarios AB-01..AB-14) belongs to the general orchestrator; revision 2.3 applies its B side ahead of it.
 
 Validated by the pilot on 2026-12-19, Q-B1..Q-B6 and the gate extension as written below and in the common document.
 

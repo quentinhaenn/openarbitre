@@ -2,7 +2,7 @@
 
 [General orchestrator](README.md) · 19 December 2026 · Owner: general orchestrator · **Arbitrations validated by the pilot on 2026-12-19**
 
-The reference both streams correct their framing from. Review by the devil's advocate of A at revision 3.2 (`68760df7`, #488) and B at revision 2.2 (`f9129cfa`, #486), both validated individually by the pilot, same base `225e5c23`. Facts checked by the orchestrator on the code and both framings; detail in [B 06](decision-diff/06-da-review.md#cross-workstream-review-a--b).
+The reference both streams correct their framing from. Review by the devil's advocate of A at revision 3.2 (`68760df7`, #488) and B at revision 2.2 (`f9129cfa`, #486), both validated individually by the pilot, same base `225e5c23`. Facts checked by the orchestrator on the code and both framings; detail in B 06.
 
 **Verdict.** Compatible architecture; both breakdowns kept (six A stories, three B stories, no new epic); integration contract to consolidate before development; development waits for these corrections and the review with C.
 

@@ -20,9 +20,9 @@ The product goal is to delegate execution while retaining the ability to underst
 
 | Stream | Breakdown | Pilot record | Final revision on `main` | Pending |
 |---|---|---|---|---|
-| [A · Cycle](cycle.md) | approved | revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation); `law.save` commits, 2026-12-20 | 3.7 (#493) | — |
-| [B · Decision Diff](decision-diff.md) | approved | revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation); XR-17 owner B, 2026-12-20 | 2.5 (#490, `4cc5dd9f`) | — |
-| [C · Workshop](workshop.md) | approved | 2026-12-20, [pilot validation](workshop/07-breakdown.md#pilot-validation): C.1–C.6, runes, palette | #492 (DA-F01, DA-F07, `save_pending` dropped) | — |
+| [A · Cycle](cycle/05-breakdown.md) | approved | revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation); `law.save` commits, 2026-12-20 | 3.7 (#493) | — |
+| [B · Decision Diff](decision-diff/05-breakdown.md) | approved | revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation); XR-17 owner B, 2026-12-20 | 2.5 (#490, `4cc5dd9f`) | — |
+| [C · Workshop](workshop/07-breakdown.md) | approved | 2026-12-20, [pilot validation](workshop/07-breakdown.md#pilot-validation): C.1–C.6, runes, palette | #492 (DA-F01, DA-F07, `save_pending` dropped) | — |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), 2026-12-19 | `d6efa771` | — |
 | A × B × C | concluded | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md); Codex reviews §2b and DA-F01..F06 | #494 (`98774464`) | — |
 

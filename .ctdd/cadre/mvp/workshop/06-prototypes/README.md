@@ -1,6 +1,6 @@
 # C · Framing 6 — The reference prototype (G)
 
-[Framing index](../README.md) · Open [index.html](index.html) in a browser. It needs no server and makes no network request. The data is fictional: project "Atlas", a document-sharing service; the PR #476 excerpts are public code from this repository; ST-88's phase documents are paraphrased from this repository. Nothing is wired to a store. Every simulated result says so.
+Open [g-forge-folio.html](g-forge-folio.html) in a browser. It needs no server and makes no network request. The data is fictional: project "Atlas", a document-sharing service; the PR #476 excerpts are public code from this repository; ST-88's phase documents are paraphrased from this repository. Nothing is wired to a store. Every simulated result says so.
 
 **Decided by the pilot (2026-12-19).** G, "the forge holds the book", is the only reference: one interaction model, one design system. **G3 Lamp-lit desk** is the reference treatment; G1 and G2 are its dark and light variants. No new art direction is explored. The materials, grounds, textures, ornaments and motion shown here set a direction, not the final quality: they are refined during implementation and the final polish.
 
@@ -13,9 +13,8 @@
 | `kit.css`, `kit.js` | The shared visual language: roles and material tokens, type scale, runes for states and registers, seals, `.law` highlighting, the prototype bar |
 | `specimen.html` | Every element of the kit on one page |
 | `fonts/` | Cinzel 500, Alegreya, Alegreya Sans (and SC), JetBrains Mono, woff2, 232 KB, with `OFL.txt` |
-| `captures/` | 37 screenshots at 1440×900 and 390×844, named `g-forge-folio-<view>.jpg` |
 
-Directions A to F (rounds 1–4) and their screenshots were removed after the choice; they are in git history at `00c61900`, under this folder. Their lessons are in [02](../02-references.md), [04](../04-information-architecture.md) and [05](../05-design-system.md).
+Directions A to F (rounds 1–4) and their screenshots were removed after the choice; they are in git history at `00c61900`, under this folder. Their lessons are in [04](../04-information-architecture.md) and [05](../05-design-system.md).
 
 ## The identity
 
@@ -65,7 +64,7 @@ Reading and editing are one component: the same colouring, gutter, line numbers,
 | `scn=x10` | A stale decision at 390 px |
 | `scn=x11` | Common scenario 5: understanding an existing product from Knowledge |
 
-They are also in the More menu. What each one must make understood is in [09](../09-review-answers.md).
+They are also in the More menu.
 
 ## What is simulated or not available
 
