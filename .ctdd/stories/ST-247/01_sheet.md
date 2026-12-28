@@ -22,7 +22,7 @@ After an edit, a build takes 7 to 36 s and a build folder several GB. Two causes
 
 ## Tasks
 
-- **T-1** Red test: `scripts/lib/grouped_tests.rs`, mounted by each `all.rs`.
+- **T-1** Red test: `crates/core/tests/support/grouped_tests.rs`, mounted by each `all.rs`.
 - **T-2** Group `anvil-diff`, then each crate where RG-247-3 to 7 hold.
 - **T-3** `incremental` in `.cargo/config.toml`, if the combined measures support it.
 - **T-4** Record: `docs/decisions/test-programs.md`, amendment of `build-dirs.md`.

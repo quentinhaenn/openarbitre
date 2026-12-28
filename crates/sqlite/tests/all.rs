@@ -2,7 +2,7 @@
 
 #![allow(clippy::duplicate_mod)]
 
-#[path = "../../../scripts/lib/grouped_tests.rs"]
+#[path = "../../core/tests/support/grouped_tests.rs"]
 mod grouped_tests;
 
 #[path = "backup.rs"]

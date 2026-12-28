@@ -1,5 +1,5 @@
 # ST-247 zones: format in CONTRIBUTING.md.
 Gen = [
   ".cargo/config.toml",
-  "scripts/lib/grouped_tests.rs",
+  "crates/core/tests/support/grouped_tests.rs",
 ]
