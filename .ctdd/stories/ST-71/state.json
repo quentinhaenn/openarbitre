@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-71/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-71/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -17,19 +17,19 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-71/03_archi.md",
+      "file": "dec65256:.ctdd/stories/ST-71/03_archi.md",
       "note": "my agent = orchestrator of the label my:agent; read amendment in project_of; cites are references; relay is a proposal passed by a pilot_only action"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-71/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-71/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-71/zones.toml",
       "note": "3 PRs: PR 1 T-1 (crates/agents + crates/memory), PR 2 T-2..T-4 (crates/cli), PR 3 T-5..T-7 (crates/web); 405 min"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-71/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-71/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -113,7 +113,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-71/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-71/07_review.md",
       "note": "one by-hand pass"
     }
   },

@@ -23,12 +23,12 @@
     },
     "5_da": {
       "status": "passe_avec_reserves",
-      "file": ".ctdd/stories/ST-01/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-01/05_da_review.md",
       "iteration": 2
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-01/06_skeleton.md"
+      "file": "dec65256:.ctdd/stories/ST-01/06_skeleton.md"
     },
     "7_implementation": {
       "status": "done",
@@ -36,7 +36,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-01/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-01/07_review.md"
     }
   },
   "ddd_zone": "core",

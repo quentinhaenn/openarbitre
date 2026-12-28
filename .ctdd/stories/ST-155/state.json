@@ -1,18 +1,18 @@
 {
   "feature": "ST-155 — Knowledge screen: project to global links, note promotion, both sides of a contradiction",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chantier 6 (.ctdd/cadre/refonte-6-epics.md)",
+  "source": "audit 2026-12-09, chantier 6 (dec65256:.ctdd/cadre/refonte-6-epics.md)",
   "cycle": "light",
   "epic": "E6-C",
   "current_phase": 1,
   "phases": {
     "1_story": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
-      "file": ".ctdd/stories/ST-155/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-155/01_story.md"
     },
     "5_plan": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
-      "file": ".ctdd/stories/ST-155/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-155/04_plan.md"
     },
     "6_implementation": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"

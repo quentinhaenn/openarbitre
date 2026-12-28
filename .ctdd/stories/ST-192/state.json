@@ -29,7 +29,7 @@
     },
     "4_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-192/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-192/05_da_review.md",
       "note": "findings applied to the sheet, decisions D-4..D-10 (orchestrator, to confirm)"
     },
     "5_plan": {
@@ -48,7 +48,7 @@
     },
     "8_review": {
       "status": "in_progress",
-      "file": ".ctdd/stories/ST-192/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-192/07_review.md",
       "note": "PR 1 reviewed; PR 2 (Settings UI T-8, live test T-10) to come"
     }
   },

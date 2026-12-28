@@ -12,7 +12,7 @@
     },
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-205/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-205/01_story.md",
       "note": "validated by the pilot 2026-12-22 with P-1, P-2, P-3; law.check stays strictly advisory"
     },
     "2_specs": {
@@ -21,16 +21,16 @@
     },
     "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-205/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-205/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-205/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-205/04_plan.md",
       "zones": ".ctdd/stories/ST-205/zones.toml"
     },
     "5_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-205/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-205/05_da_review.md",
       "note": "one independent Opus pass, go with amendments; 2 blocking and 8 major findings folded; the folded text has not been reviewed again"
     },
     "6_skeleton": {
@@ -43,7 +43,7 @@
     },
     "8_review": {
       "status": "in_progress",
-      "file": ".ctdd/stories/ST-205/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-205/07_review.md",
       "note": "PR 1 reviewed: go with amendments, folded"
     }
   },

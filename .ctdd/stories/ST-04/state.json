@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-04/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-04/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -32,13 +32,13 @@
       "version": 2,
       "zones": ".ctdd/stories/ST-04/zones.toml (content in 04_plan.md, written by T-1)",
       "history": [
-        ".ctdd/stories/ST-04/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-04/history/04_plan_v1.md"
       ],
       "note": "v2 folds DA F-1 to F-15; Q-DA1 settled (a) by the plan; jiff no_std + tzdb-bundle-always checked green for wasm32 (2026-11-05)"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-04/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-04/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -74,12 +74,12 @@
         }
       ],
       "history": [
-        ".ctdd/stories/ST-04/history/05_da_review_v1.md"
+        "dec65256:.ctdd/stories/ST-04/history/05_da_review_v1.md"
       ]
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-04/06_skeleton.md",
+      "file": "dec65256:.ctdd/stories/ST-04/06_skeleton.md",
       "note": "38 red (37 new + 1 moved ST-03 row), 3 new green; built on st-03/story (PR #8 not merged)"
     },
     "7_implementation": {
@@ -99,7 +99,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-04/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-04/07_review.md",
       "verdict": "APPROVED WITH FIXES",
       "questions_for_quentin": [
         "Q-R1"

@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-27/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-27/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6"],
       "answers": {
         "A-1": "default (pending Quentin): diff.verdict.set is pilot_only (interface route behind presence); CLI, MCP and the route read through diff.verdict.list. Departs from the sheet's 'identical by CLI and MCP'",
@@ -18,18 +18,18 @@
         "A-6": "default (pending Quentin): reason optional, 200 characters, no control characters, dropped on to_review"
       }
     },
-    "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-27/01b_ux.md"},
+    "1b_ux": {"status": "done", "file": "dec65256:.ctdd/stories/ST-27/01b_ux.md"},
     "2_specs": {"status": "done", "file": ".ctdd/stories/ST-27/02_specs.md", "note": "includes the contract with ST-28 (coordinated 2026-12-07)"},
-    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-27/03_archi.md"},
+    "3_archi": {"status": "done", "file": "dec65256:.ctdd/stories/ST-27/03_archi.md"},
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-27/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-27/04_plan.md",
       "version": "2",
       "zones": ".ctdd/stories/ST-27/zones.toml"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-27/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-27/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,

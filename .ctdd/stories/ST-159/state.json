@@ -1,14 +1,14 @@
 {
   "feature": "ST-159 — Sandbox preview: isolated serve, simulated presence on a marked store, scripted agent journeys",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chantier 6 (.ctdd/cadre/refonte-6-epics.md)",
+  "source": "audit 2026-12-09, chantier 6 (dec65256:.ctdd/cadre/refonte-6-epics.md)",
   "cycle": "full",
   "epic": "E6-E",
   "current_phase": 1,
   "phases": {
     "1_story": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
-      "file": ".ctdd/stories/ST-159/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-159/01_story.md"
     },
     "2_specs": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"
@@ -18,7 +18,7 @@
     },
     "5_plan": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
-      "file": ".ctdd/stories/ST-159/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-159/04_plan.md"
     },
     "5b_devils_advocate": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"

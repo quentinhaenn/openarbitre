@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-42/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-42/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -26,19 +26,19 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-42/03_archi.md",
+      "file": "dec65256:.ctdd/stories/ST-42/03_archi.md",
       "note": "v2: one vocabulary record kind, mq- item ids, proven accessor, failed question write never refuses"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-42/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-42/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-42/zones.toml",
       "note": "3 PRs: T-1..T-3 pure rules; T-4..T-6 records, reconcile, identity, surfaces; T-7..T-9 launch binding, end to end, measure and docs"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-42/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-42/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -82,7 +82,7 @@
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-42/06_skeleton.md",
+      "file": "dec65256:.ctdd/stories/ST-42/06_skeleton.md",
       "note": "Quentin's answers 2026-12-06 carried into specs/archi/plan; questions are records only (A-8)"
     },
     "7_implementation": {

@@ -23,11 +23,11 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-122/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-122/04_plan.md"
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-122/06_red.md",
+      "file": "dec65256:.ctdd/stories/ST-122/06_red.md",
       "note": "owner session (Sonnet) under the dispatching session"
     },
     "7_implementation": {

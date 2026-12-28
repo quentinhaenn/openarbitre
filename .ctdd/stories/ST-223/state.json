@@ -7,7 +7,7 @@
  "phases": {
   "1_story": {
    "status": "done",
-   "file": ".ctdd/stories/ST-223/01_story.md"
+   "file": "dec65256:.ctdd/stories/ST-223/01_story.md"
   },
   "2_specs": {
    "status": "done",
@@ -24,7 +24,7 @@
   },
   "5_da": {
    "status": "done",
-   "file": ".ctdd/stories/ST-223/05_da_review.md",
+   "file": "dec65256:.ctdd/stories/ST-223/05_da_review.md",
    "note": "two reviews folded in; plan validated by the pilot 2026-12-22 with conditions (D-6 to D-10), folded into v4"
   },
   "6_skeleton": {
@@ -37,7 +37,7 @@
   },
   "8_review": {
    "status": "in_progress",
-   "file": ".ctdd/stories/ST-223/07_review.md",
+   "file": "dec65256:.ctdd/stories/ST-223/07_review.md",
    "note": "PR 1 reviewed, then counter-reviewed twice; every finding settled but N-5, a stated limit"
   }
  },

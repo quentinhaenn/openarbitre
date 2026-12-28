@@ -3,13 +3,13 @@
   "current_phase": "8_review",
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-62/01_story.md"},
-    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-62/02_specs.md"},
-    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-62/03_archi.md"},
-    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-62/04_plan.md"},
-    "5_da": {"status": "done", "file": ".ctdd/stories/ST-62/05_da_review.md"},
-    "6_skeleton": {"status": "done", "file": ".ctdd/stories/ST-62/06_skeleton.md"},
+    "2_specs": {"status": "done", "file": "dec65256:.ctdd/stories/ST-62/02_specs.md"},
+    "3_archi": {"status": "done", "file": "dec65256:.ctdd/stories/ST-62/03_archi.md"},
+    "4_plan": {"status": "done", "file": "dec65256:.ctdd/stories/ST-62/04_plan.md"},
+    "5_da": {"status": "done", "file": "dec65256:.ctdd/stories/ST-62/05_da_review.md"},
+    "6_skeleton": {"status": "done", "file": "dec65256:.ctdd/stories/ST-62/06_skeleton.md"},
     "7_implementation": {"status": "done"},
-    "8_review": {"status": "done", "file": ".ctdd/stories/ST-62/07_review.md"}
+    "8_review": {"status": "done", "file": "dec65256:.ctdd/stories/ST-62/07_review.md"}
   },
   "tasks": {
     "T-1": {"status": "done", "note": "core RecordIndex, facets, sim impl", "at": "2026-12-06"},

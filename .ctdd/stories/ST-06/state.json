@@ -6,8 +6,8 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-06/01_story.md",
-      "ux": ".ctdd/stories/ST-06/01b_ux.md"
+      "file": "dec65256:.ctdd/stories/ST-06/01_story.md",
+      "ux": "dec65256:.ctdd/stories/ST-06/01b_ux.md"
     },
     "2_specs": {
       "status": "done",
@@ -20,20 +20,20 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-06/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-06/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-06/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-06/04_plan.md",
       "version": 2,
       "history": [
-        ".ctdd/stories/ST-06/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-06/history/04_plan_v1.md"
       ],
       "note": "v2 folds DA F-1 to F-8; two PRs (US-1..3, then US-4..5); 430 min; no mutation run"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-06/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-06/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,

@@ -1,13 +1,13 @@
 {
   "feature": "ST-107 — one Dispatcher for every surface (chantier 1, story 3 of 4)",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chapter 1; epic .ctdd/cadre/refonte-ch1-epics.md",
+  "source": "audit 2026-12-09, chapter 1; epic dec65256:.ctdd/cadre/refonte-ch1-epics.md",
   "cycle": "full",
   "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-107/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-107/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -15,23 +15,23 @@
     },
     "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-107/03_architecture.md"
+      "file": "dec65256:.ctdd/stories/ST-107/03_architecture.md"
     },
     "4_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-107/05_devil.md"
+      "file": "dec65256:.ctdd/stories/ST-107/05_devil.md"
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-107/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-107/04_plan.md"
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-107/06_red.md"
+      "file": "dec65256:.ctdd/stories/ST-107/06_red.md"
     },
     "7_implementation": {
       "status": "done",
-      "file": ".ctdd/stories/ST-107/07_coder_brief.md"
+      "file": "dec65256:.ctdd/stories/ST-107/07_coder_brief.md"
     },
     "8_review": {
       "status": "done"

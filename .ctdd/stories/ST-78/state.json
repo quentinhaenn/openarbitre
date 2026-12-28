@@ -93,7 +93,7 @@
     },
     "5_da": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-78/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-78/05_da_review.md",
       "verdict": "RESERVES",
       "pass": 2,
       "note": "pass 2 RESERVES folded in v3.1; skeleton may start. Was: pass 2 (folded points): RESERVES. Majors P2-1 (submit/mark lost update), P2-2 (symlink out of the copy, live test), P2-3 (per-round count limit 70/35, Q-4 decision: semantics). Pass 1 blocking F-1, F-2, F-9, F-10 folded"
@@ -107,7 +107,7 @@
     "8_review": {
       "status": "done",
       "verdict": "APPROVED after fixes",
-      "file": ".ctdd/stories/ST-78/07_review_pr1.md",
+      "file": "dec65256:.ctdd/stories/ST-78/07_review_pr1.md",
       "note": "PR 1: R-1 (restore under lock, only if the record names no existing session), R-2, R-3, R-7 fixed with tests; R-5, R-6 left; live test strengthened, setup_unsafe dropped. PR 2 review to come"
     }
   }
