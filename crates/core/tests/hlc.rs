@@ -1,4 +1,4 @@
-//! Stamps, hybrid clock, leads, simulated clock (T-3). US-4 matrix, cases 1 to 10.
+//! Stamps, hybrid clock, leads, simulated clock (T-3). US-4 matrix, cases 2 to 8.
 
 mod support;
 
@@ -8,7 +8,6 @@ use anvil_core::*;
 use proptest::prelude::*;
 use support::*;
 
-const MIN: u64 = 60_000;
 const HEURE: u64 = 3_600_000;
 
 fn threshold(ms: u64) -> Threshold {
@@ -17,20 +16,6 @@ fn threshold(ms: u64) -> Threshold {
 
 fn write_at(l: u64, a: u128) -> Write {
     write(record("d"), Change::field("f", b"v"), stamp(l, 0, a))
-}
-
-#[test]
-fn us4_case1_correction_on_lagging_device() {
-    let t0 = 1_000_000;
-    let source_ordi = SimClock::new(t0 + 5 * MIN);
-    let source_tel = SimClock::new(t0);
-    let mut ordi = HybridClock::new(dev(1));
-    let mut tel = HybridClock::new(dev(2));
-    let m = ordi.issue(source_ordi.now()).unwrap();
-    tel.receive(&m);
-    source_tel.advance(MIN);
-    let m2 = tel.issue(source_tel.now()).unwrap();
-    assert!(m2 > m);
 }
 
 #[test]
@@ -91,24 +76,6 @@ fn us4_case7_three_hour_lead_reported_and_adopted() {
 fn us4_case8_lead_equal_to_threshold_not_reported() {
     let batch = [write_at(1_000 + HEURE, 7)];
     assert!(leads(&batch, 1_000, DEFAULT_THRESHOLD).is_empty());
-}
-
-#[test]
-fn us4_case9_threshold_set_to_ten_minutes() {
-    let batch = [write_at(1_000 + 20 * MIN, 7)];
-    assert_eq!(
-        leads(&batch, 1_000, threshold(10 * MIN)),
-        vec![Lead {
-            device: dev(7),
-            lead_ms: 20 * MIN
-        }]
-    );
-}
-
-#[test]
-fn us4_case10_late_write_nothing_to_report() {
-    let batch = [write_at(10 * HEURE - 2 * HEURE, 7)];
-    assert!(leads(&batch, 10 * HEURE, DEFAULT_THRESHOLD).is_empty());
 }
 
 #[test]

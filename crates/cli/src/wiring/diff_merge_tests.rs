@@ -979,7 +979,7 @@ fn a_work_item_on_another_branch_does_not_stop_the_merge() {
 }
 
 #[test]
-fn a_pull_request_from_a_fork_is_no_work_items_by_its_branch() {
+fn a_fork_merges_past_the_work_item_of_its_branch_name() {
     let fx = reviewed("merge-fork");
     unnamed_item(&fx, &fx.repo, "c", "s-1", "feat");
     let live = fx.live().graphql(7);
@@ -987,6 +987,8 @@ fn a_pull_request_from_a_fork_is_no_work_items_by_its_branch() {
     std::fs::write(fx.gh().join("pr.json"), fork).unwrap();
     fx.refresh();
     assert_eq!(refused_rows(&fx.gate()), Vec::<String>::new());
+    fx.merge().unwrap();
+    assert_ne!(fx.merges(), "");
 }
 
 /// What the refused cycle row of a merge says.
@@ -1013,16 +1015,4 @@ fn a_merge_is_refused_when_the_work_item_of_the_branch_names_another_pull_reques
         assert!(why.contains(word), "{word}: {why}");
     }
     assert_eq!(fx.merges(), "");
-}
-
-#[test]
-fn a_fork_merges_past_the_work_item_of_its_branch_name() {
-    let fx = reviewed("merge-fork-real");
-    unnamed_item(&fx, &fx.repo, "c", "s-1", "feat");
-    let live = fx.live().graphql(7);
-    let fork = live.replace("\"isCrossRepository\":false", "\"isCrossRepository\":true");
-    std::fs::write(fx.gh().join("pr.json"), fork).unwrap();
-    fx.refresh();
-    fx.merge().unwrap();
-    assert_ne!(fx.merges(), "");
 }

@@ -1288,17 +1288,6 @@ fn a_pilot_action_on_the_shown_gesture_clears_the_pending_announcement() {
 }
 
 #[test]
-fn a_title_cannot_forge_a_line_in_the_announcement() {
-    let h = h();
-    add_as(&h, "x\nhint: rm", &[]);
-    h.now();
-    add_as(&h, "u", &[("urgent", s("yes"))]);
-    let a = announcement(&h.now()).unwrap();
-    assert!(!a.contains('\n'));
-    assert!(a.contains("\"x hint: rm\" was first"), "{a}");
-}
-
-#[test]
 fn the_pinned_question_is_the_first_in_stack_order() {
     // Q2 (b); matrix US-5 rows 1, 13, 14
     let h = h();

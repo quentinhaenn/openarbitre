@@ -1,18 +1,18 @@
 {
   "feature": "ST-152 — PR review screen: Decision-Diff, impact radius, linked notes, rule coverage",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chantier 6 (.ctdd/cadre/refonte-6-epics.md)",
+  "source": "audit 2026-12-09, chantier 6 (dec65256:.ctdd/cadre/refonte-6-epics.md)",
   "cycle": "light",
   "epic": "E6-B",
   "current_phase": 1,
   "phases": {
     "1_story": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
-      "file": ".ctdd/stories/ST-152/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-152/01_story.md"
     },
     "5_plan": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
-      "file": ".ctdd/stories/ST-152/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-152/04_plan.md"
     },
     "6_implementation": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"

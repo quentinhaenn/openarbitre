@@ -16,7 +16,7 @@
     "8_review": {
       "status": "done",
       "verdict": "APPROVED",
-      "file": ".ctdd/stories/ST-80/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-80/07_review.md",
       "note": "R-1 fixed: dirs.list pilot-only"
     }
   },

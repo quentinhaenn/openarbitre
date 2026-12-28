@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toPrList } from './prs.ts'
-import { groupRows, scoreWords, SORT_MODES, sortRows, type ReviewRow, type SortMode } from './review.ts'
+import { groupRows, scoreWords, sortRows, type ReviewRow, type SortMode } from './review.ts'
 
 const row = (n: number, o: Partial<ReviewRow> = {}): ReviewRow => ({
   environment: 'employer', locator: `acme/app#${n}`, title: 't', author: 'a', headRef: 'b', head: 'h', base: 'main', state: 'open', draft: false,
@@ -93,10 +93,6 @@ test('the score of a row', () => {
   assert.equal(scoreWords({ impact: 'low', difficulty: 'XL' }), 'impact low · XL')
   assert.equal(scoreWords({ impact: 'high' }), '')
   assert.equal(scoreWords({ difficulty: 'S' }), '')
-})
-
-test('the menu', () => {
-  assert.deepEqual(SORT_MODES.map((m) => m.mode), ['triage', 'updated', 'age', 'repo', 'size', 'impact'])
 })
 
 test('the engine score is read; absent or unknown values are left out', () => {

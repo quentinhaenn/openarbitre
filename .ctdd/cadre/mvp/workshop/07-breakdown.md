@@ -1,6 +1,6 @@
 # C · Framing 7 — Epic, stories, feasibility and arbitrations
 
-[Prototype](06-prototypes/README.md) · [Contracts](08-contracts.md) · [Review answers](09-review-answers.md) · Consolidated after the pilot's decisions of 2026-12-19: **direction G is the only reference, treatment G3 (Lamp-lit desk) by default, G1 and G2 as its dark and light variants; four places; Knowledge back in the MVP**. Not over-split: **one epic, six MVP stories and one after the study**. Each story has an exit that can be judged on its own. Story ids are allocated at launch (check open branches first); here they are C.1–C.7.
+[Prototype](06-prototypes/README.md) · [Contracts](08-contracts.md) · Review answers · Consolidated after the pilot's decisions of 2026-12-19: **direction G is the only reference, treatment G3 (Lamp-lit desk) by default, G1 and G2 as its dark and light variants; four places; Knowledge back in the MVP**. Not over-split: **one epic, six MVP stories and one after the study**. Each story has an exit that can be judged on its own. Story ids are allocated at launch (check open branches first); here they are C.1–C.7.
 
 ## Epic C — The Workshop
 
@@ -144,7 +144,7 @@ One integrator owns `App.tsx`, `route.ts` and `pilotWrites.ts` across C stories.
 
 ## Epic exit (C7 of the brief)
 
-The orchestrator's common scenarios are the journeys of the exit ([scenarios](../scenarios/README.md), on PR #487); the C-X cases are their variants ([09](09-review-answers.md)).
+The orchestrator's common scenarios are the journeys of the exit ([scenarios](../scenarios/README.md), on PR #487); the C-X cases are their variants (09).
 
 - [ ] S1 (grace period of an expired link), S2 (#33, unexplained permission), S3 (#476, conformance trade-off), S4 (interrupted orchestration) and S5 (product understanding) pass on real engines, with C's acceptance criteria and the variants that carry C-X01 to C-X10.
 - [ ] Keyboard only, 390 px, the three treatments, reduced motion: each journey completes. Screenshots and a short note in the PR.

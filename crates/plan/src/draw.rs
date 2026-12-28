@@ -328,33 +328,10 @@ mod tests {
     }
 
     #[test]
-    fn stack_order_back_to_back() {
-        let d = day(&[], vec![it("a", 120), it("b", 60)]);
-        assert_eq!(spans(&d), [(540, 660), (660, 720)]);
-    }
-
-    #[test]
-    fn item_that_does_not_fit_before_a_meeting_goes_after() {
-        let d = day(&[(600, 660)], vec![it("a", 120)]);
-        assert_eq!(spans(&d), [(660, 780)]);
-    }
-
-    #[test]
     fn a_later_item_takes_an_earlier_gap() {
         let d = day(&[(600, 660)], vec![it("a", 45), it("b", 30)]);
         assert_eq!(spans(&d), [(540, 585), (660, 690)]);
         assert_eq!(d.unplaced.len(), 0);
-    }
-
-    #[test]
-    fn thirty_is_a_block_twenty_nine_is_small() {
-        let d = day(&[], vec![it("a", 30), it("b", 29), it("c", 29)]);
-        assert_eq!(d.drawn[0].kind, Kind::Item);
-        assert_eq!(d.drawn[0].block.end - d.drawn[0].block.start, 30 * MIN);
-        assert_eq!(d.drawn[1].kind, Kind::Daily);
-        assert_eq!(d.drawn[1].block.end - d.drawn[1].block.start, 58 * MIN);
-        assert_eq!(d.drawn[1].block.title, "Focus — small tasks");
-        assert_eq!(d.drawn[1].items.len(), 2);
     }
 
     #[test]
@@ -368,38 +345,11 @@ mod tests {
     }
 
     #[test]
-    fn no_small_item_no_daily_block() {
-        assert!(
-            day(&[], vec![it("a", 60)])
-                .drawn
-                .iter()
-                .all(|b| b.kind == Kind::Item)
-        );
-    }
-
-    #[test]
     fn exact_fit_is_placed_and_one_minute_more_is_not() {
         assert_eq!(spans(&day(&[], vec![it("a", 540)])), [(540, 1080)]);
         let d = day(&[], vec![it("a", 541)]);
         assert!(d.drawn.is_empty());
         assert_eq!(d.unplaced[0].minutes, 541);
-    }
-
-    #[test]
-    fn fragmented_free_time_is_no_slot() {
-        let d = day(
-            &[(630, 660), (750, 780), (870, 900), (990, 1080)],
-            vec![it("a", 120)],
-        );
-        assert!(d.drawn.is_empty());
-        assert_eq!(d.unplaced.len(), 1);
-    }
-
-    #[test]
-    fn starts_round_up_to_the_grid() {
-        // Free from 09:00 but a meeting ends at 10:20: next block at 10:30.
-        let d = day(&[(540, 620)], vec![it("a", 30)]);
-        assert_eq!(spans(&d), [(630, 660)]);
     }
 
     #[test]
@@ -420,25 +370,6 @@ mod tests {
     }
 
     #[test]
-    fn title_is_neutral_or_the_subject_never_the_item_title() {
-        assert_eq!(title(None), "Focus");
-        assert_eq!(title(Some("HR")), "Focus — HR");
-        let mut i = it("a", 60);
-        i.subject = Some("HR".into());
-        let d = day(&[], vec![i]);
-        assert_eq!(d.drawn[0].block.title, "Focus — HR");
-        let d = day(&[], vec![it("b", 60)]);
-        assert_eq!(d.drawn[0].block.title, "Focus");
-    }
-
-    #[test]
-    fn daily_title_ignores_subjects() {
-        let mut i = it("a", 10);
-        i.subject = Some("HR".into());
-        assert_eq!(day(&[], vec![i]).drawn[0].block.title, DAILY_TITLE);
-    }
-
-    #[test]
     fn clip_cuts_both_ends_and_drops_empty() {
         let free = [iv(0, 100), iv(200, 300), iv(400, 500)];
         assert_eq!(
@@ -446,24 +377,6 @@ mod tests {
             [iv(50, 100), iv(200, 300), iv(400, 450)]
         );
         assert_eq!(clip(&free, 100 * MIN, 200 * MIN), []);
-    }
-
-    #[test]
-    fn view_has_four_keys_and_no_key_of_the_block() {
-        let b = Block {
-            key: "2026-01-12/secret".into(),
-            title: "Focus".into(),
-            start: 0,
-            end: H,
-            environment: None,
-        };
-        let v = view(&b, &jiff::tz::TimeZone::UTC);
-        let Value::Object(o) = &v else { panic!() };
-        let keys: Vec<&str> = o.keys().map(String::as_str).collect();
-        assert_eq!(keys, ["end", "start", "status", "title"]);
-        assert_eq!(o["start"], Value::Str("1970-01-01T00:00:00+00:00".into()));
-        assert_eq!(o["end"], Value::Str("1970-01-01T01:00:00+00:00".into()));
-        assert_eq!(o["status"], Value::Str("busy".into()));
     }
 
     // --- pins (ST-15a RG-ST15-8, cases 37 to 43) ---

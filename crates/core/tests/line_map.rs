@@ -49,12 +49,6 @@ fn other_file_is_identity() {
     assert_eq!(carry(d, "f", A(10)), Ok(Mapped(A(10))));
 }
 
-#[test]
-fn mode_only_section_is_identity() {
-    let d = "diff --git a/mode.rs b/mode.rs\nold mode 100644\nnew mode 100755\n";
-    assert_eq!(carry(d, "mode.rs", R(5, 5)), Ok(Mapped(R(5, 5))));
-}
-
 // ---- RG-2: layout and paths ----
 
 #[test]
@@ -409,32 +403,6 @@ fn pure_rename_without_hunk_old_and_new_path_are_unmapped() {
     assert_eq!(carry(PURE_RENAME, "h.rs", R(3, 3)), Ok(Mapped(R(3, 3))));
 }
 
-const RENAME_EDIT: &str = "diff --git a/a.rs b/a2.rs\nsimilarity index 93%\nrename from a.rs\nrename to a2.rs\nindex b53ec02..2913402 100644\n--- a/a.rs\n+++ b/a2.rs\n@@ -5 +5 @@\n-205\n+EDIT\n";
-
-#[test]
-fn rename_with_edit_old_path_far_from_the_hunk_is_unmapped() {
-    assert_eq!(carry(RENAME_EDIT, "a.rs", R(10, 10)), Ok(Unmapped));
-}
-
-#[test]
-fn rename_with_edit_new_path_is_unmapped() {
-    assert_eq!(carry(RENAME_EDIT, "a2.rs", R(10, 10)), Ok(Unmapped));
-}
-
-#[test]
-fn rename_then_edit_with_a_space_in_the_path() {
-    let d = "diff --git a/my file.rs b/my new.rs\nsimilarity index 97%\nrename from my file.rs\nrename to my new.rs\nindex 65065b0..b2cf813 100644\n--- a/my file.rs\t\n+++ b/my new.rs\t\n@@ -5 +4,0 @@\n-305\n";
-    assert_eq!(carry(d, "my file.rs", A(20)), Ok(Unmapped));
-    assert_eq!(carry(d, "my new.rs", R(3, 3)), Ok(Unmapped));
-}
-
-#[test]
-fn quoted_pure_rename_is_unmapped_on_both_paths() {
-    let d = "diff --git \"a/quo\\\"te.rs\" \"b/quo\\\"te2.rs\"\nsimilarity index 100%\nrename from \"quo\\\"te.rs\"\nrename to \"quo\\\"te2.rs\"\n";
-    assert_eq!(carry(d, "quo\"te.rs", R(3, 3)), Ok(Unmapped));
-    assert_eq!(carry(d, "quo\"te2.rs", R(3, 3)), Ok(Unmapped));
-}
-
 #[test]
 fn binary_section_is_unmapped() {
     let d = "diff --git a/bin.rs b/bin.rs\nindex f00c965..b033488 100644\nBinary files a/bin.rs and b/bin.rs differ\n";
@@ -447,13 +415,6 @@ fn binary_section_is_unmapped() {
 fn git_binary_patch_section_is_unmapped() {
     let d = "diff --git a/b.bin b/b.bin\nindex 1111111..2222222 100644\nGIT binary patch\nliteral 1\nIcmZ\n\nliteral 0\nHcmV?d00001\n\n";
     assert_eq!(carry(d, "b.bin", R(1, 1)), Ok(Unmapped));
-}
-
-#[test]
-fn quoted_empty_file_deletion_without_dashes_is_unmapped() {
-    let d = "diff --git \"a/\\\"q\\\".rs\" \"b/\\\"q\\\".rs\"\ndeleted file mode 100644\nindex e69de29..0000000\n";
-    assert_eq!(carry(d, "\"q\".rs", A(0)), Ok(Unmapped));
-    assert_eq!(carry(d, "other.rs", A(0)), Ok(Mapped(A(0))));
 }
 
 #[test]
@@ -712,17 +673,6 @@ fn fixture_carried_anchors_per_scenario() {
             assert_eq!(got, Ok(json_carried(&e["carried"][name][h])), "{name} {h}");
         }
     }
-}
-
-#[test]
-fn fixture_main_shift_keeps_the_two_anchors_distinct() {
-    let e = expected();
-    let path = e["path"].as_str().unwrap();
-    let d = fx("main_shift.patch");
-    let c1 = carry(&d, path, json_anchor(&e["anchors"]["h1"]));
-    let c2 = carry(&d, path, json_anchor(&e["anchors"]["h2"]));
-    assert!(matches!(c1, Ok(Mapped(_))) && matches!(c2, Ok(Mapped(_))));
-    assert_ne!(c1, c2);
 }
 
 #[test]

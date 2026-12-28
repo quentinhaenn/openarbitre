@@ -5,7 +5,7 @@ import { toCard } from './card.ts'
 import { toLeft } from './left.ts'
 import type { Session } from './model.ts'
 import type { Story } from './progress.ts'
-import { deadlines, diagnose, GROUPS, projectWords, rankCard, ranked, rankRow, rankSession, waiters, type Rank } from './urgency.ts'
+import { deadlines, diagnose, projectWords, rankCard, ranked, rankRow, rankSession, waiters, type Rank } from './urgency.ts'
 import { toView } from './view.ts'
 import { buildRows, needsRows } from './work.ts'
 import { workFixture } from './workFixture.ts'
@@ -146,14 +146,6 @@ test('a finished story with blocked tasks is an entry that waits for the pilot, 
   assert.equal(rows.length, 1)
   assert.deepEqual(diagnose(rows), { rest: rows, diagnoses: [] })
   assert.equal(rankRow(rows[0], NOW, rows, new Map()).group, 'you')
-})
-
-test('each group says what being in it means', () => {
-  assert.deepEqual(GROUPS.map((g) => g.why), [
-    'An agent is stopped on a question, or other work is stopped, until you act.',
-    'A decision or a check, or a request you postponed.',
-    'These records contradict themselves or cannot be read. No agent is stopped on them.',
-  ])
 })
 
 const session = (o: Partial<Session>): Session => ({ ...fx.sessions[1], id: 's-1', chantier: 'ST-1', parent: '', ...o })

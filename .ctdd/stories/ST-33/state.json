@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-33/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-33/01_story.md"
     },
     "1b_ux": {
       "status": "done",
@@ -18,7 +18,7 @@
       "file": ".ctdd/stories/ST-33/02_specs.md",
       "version": 2,
       "history": [
-        ".ctdd/stories/ST-33/history/02_specs_v1.md"
+        "dec65256:.ctdd/stories/ST-33/history/02_specs_v1.md"
       ],
       "questions_for_quentin": [
         "Q-ST33-1",
@@ -30,15 +30,15 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-33/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-33/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-33/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-33/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-33/zones.toml",
       "history": [
-        ".ctdd/stories/ST-33/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-33/history/04_plan_v1.md"
       ],
       "questions_for_quentin": [
         "Q-ST33-4"
@@ -47,7 +47,7 @@
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-33/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-33/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -89,7 +89,7 @@
         }
       ],
       "history": [
-        ".ctdd/stories/ST-33/history/05_da_review_v1.md"
+        "dec65256:.ctdd/stories/ST-33/history/05_da_review_v1.md"
       ]
     },
     "6_skeleton": {

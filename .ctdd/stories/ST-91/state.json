@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-91/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-91/01_story.md",
       "note": "light cycle: one sheet"
     },
     "7_implementation": {

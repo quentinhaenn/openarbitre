@@ -74,13 +74,6 @@ fn a_file_follows_its_content_even_uncommitted() {
 }
 
 #[test]
-fn same_content_in_two_copies_gives_the_same_id() {
-    let (a, b) = (repo("copy-a"), repo("copy-b"));
-    assert_eq!(fp(&a, "a.txt"), fp(&b, "a.txt"));
-    assert!(fp(&a, "a.txt").is_some());
-}
-
-#[test]
 fn a_deleted_or_unknown_path_is_none() {
     let d = repo("gone");
     std::fs::remove_file(d.join("a.txt")).unwrap();

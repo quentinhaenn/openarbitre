@@ -13,7 +13,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-10/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-10/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -33,17 +33,17 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-10/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-10/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-10/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-10/04_plan.md",
       "version": 1,
       "zones": ".ctdd/stories/ST-10/zones.toml"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-10/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-10/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -108,7 +108,7 @@
     },
     "8_review": {
       "status": "approved",
-      "file": ".ctdd/stories/ST-10/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-10/07_review.md",
       "verdict": "APPROVED (PR 3 after one fix)",
       "note": "PR 3 reviewed 2026-12-07; T-8, T-9 and the open R-3/R-4 wait for the pilot gesture"
     }

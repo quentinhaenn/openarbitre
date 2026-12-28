@@ -4,13 +4,13 @@
 //! | case | test | case | test |
 //! |---|---|---|---|
 //! | 1 | `case01_violation` | 22 | `case22_pr_input_invalid` |
-//! | 2 | `case02_weakened_only` | 23 | `case23_pr_not_local` |
-//! | 3 | `case03_removed_and_violated` | 24 | `case24_entry_that_no_longer_holds` |
-//! | 4 | `case04_clean` | 25, 28 | `case25_28_summarize_pr_fetches_and_moves_no_ref` |
-//! | 5 | `case05_zone_order_and_dedup` | 26 | `case26_head_present_no_fetch` |
-//! | 6 | `case06_no_zones_file` | 27 | `case27_head_not_fetchable` |
-//! | 7 | `case07_uncovered_path` | 29 | `case29_damaged_record` |
-//! | 8 | `case08_strictest_wins` | 30 | `case30_mismatch_refused` |
+//! | 2 | `case02_04_verdicts` | 23 | `case23_pr_not_local` |
+//! | 3 | `case02_04_verdicts` | 24 | `case24_entry_that_no_longer_holds` |
+//! | 4 | `case02_04_verdicts` | 25, 28 | `case25_28_summarize_pr_fetches_and_moves_no_ref` |
+//! | 5 | `case05_08_zones` | 26 | `case26_head_present_no_fetch` |
+//! | 6 | `case05_08_zones` | 27 | `case27_head_not_fetchable` |
+//! | 7 | `case05_08_zones` | 29 | `case29_damaged_record` |
+//! | 8 | `case05_08_zones` | 30 | `case30_mismatch_refused` |
 //! | 9 | `case09_bad_zones_file` | 31 | `case31_hook_install_fresh` |
 //! | 10 | `case10_unreadable_code` | 32 | `case32_hook_foreign` |
 //! | 11 | `case11_rules_sorted_all_present` | 33 | `case33_hook_honours_hooks_path` |
@@ -199,91 +199,96 @@ fn case01_violation() {
     assert_eq!(d, want);
 }
 
+/// Cases 2 to 4. Row: label, files written, verdict, (state, violations) of the two rules, zones if asserted.
 #[test]
-fn case02_weakened_only() {
-    let (r, _) = g1("s2", true);
-    put(&r.dir, INV, ALONE_ONLY);
-    commit(&r.dir);
-    let d = summarized(&r, &[]);
-    assert_eq!(d["verdict"], "pass");
-    assert_eq!(
-        d["rules"],
-        json!([
-            rule("core-alone", "ok", 0),
-            rule("core-no-std", "weakened", 0)
-        ])
-    );
-}
-
-#[test]
-fn case03_removed_and_violated() {
-    let (r, _) = g1("s3", true);
-    put(&r.dir, INV, ALONE_ONLY);
-    put(&r.dir, MONEY, STD);
-    commit(&r.dir);
-    let d = summarized(&r, &[]);
-    assert_eq!(d["verdict"], "fail");
-    assert_eq!(
-        d["rules"],
-        json!([
-            rule("core-alone", "ok", 0),
-            rule("core-no-std", "violated", 1)
-        ])
-    );
-}
-
-#[test]
-fn case04_clean() {
-    let (r, _) = g1("s4", true);
-    put(&r.dir, "docs/a.md", "x\n");
-    commit(&r.dir);
-    let d = summarized(&r, &[]);
-    assert_eq!(d["verdict"], "pass");
-    assert_eq!(
-        d["rules"],
-        json!([rule("core-alone", "ok", 0), rule("core-no-std", "ok", 0)])
-    );
-    assert_eq!(d["zones"], json!(["Gen"]));
-}
-
-#[test]
-fn case05_zone_order_and_dedup() {
-    let (r, _) = g1("s5", true);
-    for p in ["docs/a.md", "app/x.rs", "core/y.rs", "core/z.rs"] {
-        put(&r.dir, p, "x\n");
+fn case02_04_verdicts() {
+    type Files = &'static [(&'static str, &'static str)];
+    type Rules = [(&'static str, u64); 2];
+    type Zones = Option<&'static [&'static str]>;
+    let rows: [(&str, Files, &str, Rules, Zones); 3] = [
+        (
+            "case02_weakened_only",
+            &[(INV, ALONE_ONLY)],
+            "pass",
+            [("ok", 0), ("weakened", 0)],
+            None,
+        ),
+        (
+            "case03_removed_and_violated",
+            &[(INV, ALONE_ONLY), (MONEY, STD)],
+            "fail",
+            [("ok", 0), ("violated", 1)],
+            None,
+        ),
+        (
+            "case04_clean",
+            &[("docs/a.md", "x\n")],
+            "pass",
+            [("ok", 0), ("ok", 0)],
+            Some(&["Gen"]),
+        ),
+    ];
+    for (label, files, verdict, [(s1, n1), (s2, n2)], zones) in rows {
+        let (r, _) = g1(label, true);
+        for (p, t) in files {
+            put(&r.dir, p, t);
+        }
+        commit(&r.dir);
+        let d = summarized(&r, &[]);
+        assert_eq!(d["verdict"], verdict, "{label}");
+        let rules = json!([rule("core-alone", s1, n1), rule("core-no-std", s2, n2)]);
+        assert_eq!(d["rules"], rules, "{label}");
+        if let Some(z) = zones {
+            assert_eq!(d["zones"], json!(z), "{label}");
+        }
     }
-    commit(&r.dir);
-    assert_eq!(summarized(&r, &[])["zones"], json!(["Full", "Std", "Gen"]));
 }
 
+/// Cases 5 to 8. Row: label, zones file present, files written, zones of the summary.
 #[test]
-fn case06_no_zones_file() {
-    let (r, _) = g1("s6", false);
-    put(&r.dir, "docs/a.md", "x\n");
-    commit(&r.dir);
-    assert_eq!(summarized(&r, &[])["zones"], json!([]));
-}
-
-#[test]
-fn case07_uncovered_path() {
-    let (r, _) = g1("s7", true);
-    put(&r.dir, "scripts/x.sh", "x\n");
-    commit(&r.dir);
-    assert_eq!(summarized(&r, &[])["zones"], json!(["Full"]));
-}
-
-#[test]
-fn case08_strictest_wins() {
-    let (r, _) = g1("s8", true);
-    put(&r.dir, ZONES, "Gen = [\"core/**\"]\n");
-    put(
-        &r.dir,
-        ".ctdd/stories/ST-02/zones.toml",
-        "Full = [\"core/src/money.rs\"]\n",
-    );
-    put(&r.dir, MONEY, "pub struct Money(i64, i64);\n");
-    commit(&r.dir);
-    assert_eq!(summarized(&r, &[])["zones"], json!(["Full"]));
+fn case05_08_zones() {
+    type Files = &'static [(&'static str, &'static str)];
+    let rows: [(&str, bool, Files, &[&str]); 4] = [
+        (
+            "case05_zone_order_and_dedup",
+            true,
+            &[
+                ("docs/a.md", "x\n"),
+                ("app/x.rs", "x\n"),
+                ("core/y.rs", "x\n"),
+                ("core/z.rs", "x\n"),
+            ],
+            &["Full", "Std", "Gen"],
+        ),
+        ("case06_no_zones_file", false, &[("docs/a.md", "x\n")], &[]),
+        (
+            "case07_uncovered_path",
+            true,
+            &[("scripts/x.sh", "x\n")],
+            &["Full"],
+        ),
+        (
+            "case08_strictest_wins",
+            true,
+            &[
+                (ZONES, "Gen = [\"core/**\"]\n"),
+                (
+                    ".ctdd/stories/ST-02/zones.toml",
+                    "Full = [\"core/src/money.rs\"]\n",
+                ),
+                (MONEY, "pub struct Money(i64, i64);\n"),
+            ],
+            &["Full"],
+        ),
+    ];
+    for (label, zones_file, files, want) in rows {
+        let (r, _) = g1(label, zones_file);
+        for (p, t) in files {
+            put(&r.dir, p, t);
+        }
+        commit(&r.dir);
+        assert_eq!(summarized(&r, &[])["zones"], json!(want), "{label}");
+    }
 }
 
 #[test]

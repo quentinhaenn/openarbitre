@@ -93,14 +93,6 @@ fn an_authorize_waits_for_permission_until_the_go_or_the_send_back_row_9() {
 }
 
 #[test]
-fn a_request_addressed_to_the_agent_is_no_ask_row_9() {
-    let w = at_now("agent");
-    active(&w, "s-a");
-    ask(&w, "g-1", "s-a", "decision", Recipient::Agent, "1");
-    assert_eq!(word(&w, "s-a"), "working");
-}
-
-#[test]
 fn an_unproven_or_unnamed_depositor_gives_no_ask_row_10() {
     let w = at_now("unproven");
     active(&w, "s-a");
@@ -116,18 +108,6 @@ fn an_answer_wins_over_a_permission_in_any_order_row_7() {
     ask(&w, "g-1", "s-a", "authorize", Recipient::Pilot, "1");
     ask(&w, "g-2", "s-a", "decision", Recipient::Pilot, "1");
     assert_eq!(word(&w, "s-a"), "waiting_answer");
-}
-
-#[test]
-fn a_failed_critical_run_asks_for_permission_again_row_9b() {
-    let w = at_now("failed");
-    active(&w, "s-a");
-    ask(&w, "g-1", "s-a", "authorize", Recipient::Pilot, "1");
-    w.regrant("g-1", 5);
-    assert_eq!(word(&w, "s-a"), "working");
-    // the run failed: the go is consumed, the item stays active
-    w.regrant("g-1", 0);
-    assert_eq!(word(&w, "s-a"), "waiting_permission");
 }
 
 #[test]

@@ -5,23 +5,23 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-55/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-55/01_story.md"
     },
     "2_specs": {
       "status": "done",
-      "file": ".ctdd/stories/ST-55/02_specs.md"
+      "file": "dec65256:.ctdd/stories/ST-55/02_specs.md"
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-55/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-55/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-55/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-55/04_plan.md"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-55/05_da_review.md"
+      "file": "dec65256:.ctdd/stories/ST-55/05_da_review.md"
     },
     "6_skeleton": {
       "status": "done"
@@ -31,7 +31,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-55/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-55/07_review.md"
     }
   },
   "tasks": {

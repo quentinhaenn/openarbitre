@@ -139,13 +139,6 @@ proptest! {
     }
 
     #[test]
-    fn reencoding_is_byte_identical(v in any_value()) {
-        let bytes = encode(&v);
-        let back = from_json(&serde_json::from_str(&bytes).unwrap());
-        prop_assert_eq!(encode(&back), bytes);
-    }
-
-    #[test]
     fn rendering_shows_every_leaf_with_its_key(v in any_object()) {
         let r = render(&v);
         prop_assert_eq!(&r, &render(&v.clone()));

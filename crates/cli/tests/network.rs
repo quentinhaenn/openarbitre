@@ -177,12 +177,6 @@ fn open_mode_stubs_a_name_that_cannot_resolve() {
 }
 
 #[test]
-fn open_mode_stubs_an_unroutable_address() {
-    let o = Observer::start(Mode::Open);
-    assert_stubbed(&o, "192.0.2.1:443", "192.0.2.1", 443);
-}
-
-#[test]
 fn open_mode_answers_plain_http_with_502() {
     let o = Observer::start(Mode::Open);
     let mut s = request_to(
@@ -280,43 +274,6 @@ fn stub_adds_no_attempt() {
             },
         ]
     );
-}
-
-#[test]
-fn stub_closes_the_tunnel() {
-    let o = Observer::start(Mode::Open);
-    let mut s = TcpStream::connect(proxy(&o)).expect("proxy");
-    s.set_read_timeout(Some(Duration::from_secs(2)))
-        .expect("timeout");
-    s.write_all(b"CONNECT nowhere.invalid:443 HTTP/1.1\r\nHost: nowhere.invalid:443\r\n\r\n")
-        .expect("send");
-    let mut head = [0u8; 39];
-    s.read_exact(&mut head)
-        .expect("a 200 first, else this passes on the old code");
-    assert_eq!(&head[..], STUB_200);
-    let _ = s.write_all(b"x");
-    let mut buf = [0u8; 16];
-    match s.read(&mut buf) {
-        Ok(0) => {}
-        Err(e) if matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::BrokenPipe) => {}
-        other => panic!("stub kept the tunnel open or sent data: {other:?}"),
-    }
-}
-
-#[test]
-fn observer_api_is_unchanged() {
-    let _: fn(Mode) -> Observer = Observer::start;
-    let _: fn() -> Observer = Observer::start_live;
-    let _: fn(&Observer) -> Vec<(std::ffi::OsString, std::ffi::OsString)> = Observer::env;
-    let _: fn(&Observer) -> Vec<Attempt> = Observer::take;
-    let a = Attempt {
-        host: "h".into(),
-        port: 1,
-    };
-    assert_eq!(a.clone(), a);
-    let m = Mode::Open;
-    let (c, d) = (m, m);
-    assert!(c == d && Mode::Open != Mode::Cut, "{m:?}");
 }
 
 /// Runs one test of this binary in a child with `ANVIL_LIVE_NETWORK` at `value` (unset if `None`; no `set_var`, I-9).

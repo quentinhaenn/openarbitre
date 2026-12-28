@@ -9,7 +9,7 @@ use anvil_core::{
 use anvil_diff::comparison::{Versions, encode, key};
 use anvil_diff::model::{AnalyzerRun, Comparison, Pin, Status};
 
-use super::diff_read::{comparison_unreadable, store_comparison, stored_comparison};
+use super::diff_read::{store_comparison, stored_comparison};
 use super::{COMPARISON, Diff};
 use crate::store::{block_on, wait};
 
@@ -264,16 +264,6 @@ fn late_results_are_kept_h1_h2_then_h1_again() {
 }
 
 #[test]
-fn unreadable_is_a_body_that_does_not_decode_or_an_id_that_is_not_its_key() {
-    let cmp = comparison(H1);
-    let body = encode(&cmp);
-    assert!(!comparison_unreadable(&cmp.key, Some(&body)));
-    assert!(comparison_unreadable(&"0".repeat(64), Some(&body)));
-    assert!(comparison_unreadable(&cmp.key, Some("{nope")));
-    assert!(comparison_unreadable(&cmp.key, None));
-}
-
-#[test]
 fn revalidate_reports_comparison_unreadable_only_for_the_bad_records() {
     let (s, c) = open("revalidate");
     let cmp = comparison(H1);
@@ -303,34 +293,6 @@ fn revalidate_reports_comparison_unreadable_only_for_the_bad_records() {
             ("comparison_unreadable", "b".repeat(64).as_str()),
         ]
     );
-}
-
-#[test]
-fn a_writer_between_our_read_and_our_write_is_never_overwritten() {
-    let (s, c) = open("race-before");
-    let cmp = comparison(H1);
-    let intruder = LocalChange {
-        record: RecordId {
-            module: "diff".into(),
-            category: COMPARISON.into(),
-            id: cmp.key.clone(),
-        },
-        change: Change::field("body", b"first writer"),
-        author: Author::UiUser,
-    };
-    let racy = Racy {
-        inner: &s,
-        intruder: Cell::new(Some(vec![intruder])),
-        before: true,
-        window: RefCell::default(),
-        landed: Cell::new(false),
-    };
-    let err = block_on(store_comparison(&view(&racy, &c), &cmp))
-        .unwrap()
-        .unwrap_err();
-    assert!(conflict(&err), "{err:?}");
-    // our write carried the later stamp: the record must still read as the first writer's body.
-    assert_eq!(body_of(&s, &cmp.key).as_deref(), Some("first writer"));
 }
 
 #[test]

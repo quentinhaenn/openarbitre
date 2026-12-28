@@ -74,35 +74,19 @@ mod sandbox_cut {
     }
 
     #[test]
-    fn prs_refresh_in_a_sandbox_answers_sandbox_no_write() {
-        assert_eq!(
-            run("prs.refresh", true).unwrap_err().id(),
-            "sandbox_no_write"
-        );
-    }
-
-    #[test]
-    fn calendar_refresh_in_a_sandbox_answers_sandbox_no_write() {
-        assert_eq!(
-            run("calendar.refresh", true).unwrap_err().id(),
-            "sandbox_no_write"
-        );
-    }
-
-    #[test]
-    fn the_real_calendar_refresh_in_a_sandbox_answers_sandbox_no_write() {
-        assert_eq!(
-            run("plan.calendar.refresh", true).unwrap_err().id(),
-            "sandbox_no_write"
-        );
-    }
-
-    #[test]
-    fn an_interpretation_in_a_sandbox_answers_sandbox_no_write() {
-        assert_eq!(
-            run("diff.interpret", true).unwrap_err().id(),
-            "sandbox_no_write"
-        );
+    fn a_sandbox_cuts_the_refreshes_and_the_interpretation() {
+        for name in [
+            "prs.refresh",
+            "calendar.refresh",
+            "plan.calendar.refresh",
+            "diff.interpret",
+        ] {
+            assert_eq!(
+                run(name, true).unwrap_err().id(),
+                "sandbox_no_write",
+                "{name}"
+            );
+        }
     }
 
     #[test]

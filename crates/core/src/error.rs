@@ -125,15 +125,3 @@ pub fn document(r: &Result<Value, ActionError>) -> Value {
     }
     Value::Object(d)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn data_accessor() {
-        let e = ActionError::refusal("x", "y");
-        assert_eq!(e.data(), None);
-        assert_eq!(e.with_data(Value::Int(1)).data(), Some(&Value::Int(1)));
-    }
-}

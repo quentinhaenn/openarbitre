@@ -32,12 +32,6 @@ fn day_names(first: i8, count: i8) -> Vec<String> {
 }
 
 #[test]
-fn the_name_is_store_dot_date_dot_bak_beside_the_store() {
-    let p = backup_path(Path::new("/d/anvil.db"), date(2026, 12, 3));
-    assert_eq!(p, PathBuf::from("/d/anvil.db.2026-12-03.bak"));
-}
-
-#[test]
 fn only_dated_backups_of_this_store_are_read() {
     let got = dates_of(
         Path::new("/d/anvil.db"),

@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-217/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-217/01_story.md",
       "note": "Q1-Q4 answered with recommendations; Q2 wire shape is a pilot decision"
     },
     "2_specs": {
@@ -16,11 +16,11 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-217/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-217/03_archi.md"
     },
     "4_plan": {
       "status": "admin_closed",
-      "file": ".ctdd/stories/ST-217/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-217/04_plan.md",
       "zones": ".ctdd/stories/ST-217/zones.toml",
       "note": "16 tasks, three PRs (A pure view, B wiring, C goldens and close); devil advocate folded (05_da_review.md, Folding); administrative close 2026-12-22 (pilot): no explicit plan validation found; context: plan merged in #541, PD-1..PD-14 arbitrated and PR A contract signed (mvp/README.md log row 2026-12-22, #567), PRs A, B, C merged (#567, #571, #574)",
       "by": "pilot",
@@ -30,7 +30,7 @@
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-217/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-217/05_da_review.md",
       "note": "25 findings (3 blocking, 15 major, 7 minor), all dispositioned in the Folding table; plan back to the pilot"
     },
     "6_skeleton": {

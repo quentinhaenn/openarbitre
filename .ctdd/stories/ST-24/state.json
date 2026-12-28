@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-24/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-24/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"],
       "answers": {
         "A-1": "default (pending Quentin): merge-base of the revision and HEAD",
@@ -19,18 +19,18 @@
         "A-7": "default (pending Quentin): require the check on main after a few green PRs (his gesture)"
       }
     },
-    "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-24/01b_ux.md"},
+    "1b_ux": {"status": "done", "file": "dec65256:.ctdd/stories/ST-24/01b_ux.md"},
     "2_specs": {"status": "done", "file": ".ctdd/stories/ST-24/02_specs.md"},
-    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-24/03_archi.md"},
+    "3_archi": {"status": "done", "file": "dec65256:.ctdd/stories/ST-24/03_archi.md"},
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-24/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-24/04_plan.md",
       "version": "2",
       "zones": ".ctdd/stories/ST-24/zones.toml"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-24/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-24/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -42,7 +42,7 @@
     },
     "6_skeleton": {"status": "done", "note": "PR 1: tests first per task"},
     "7_implementation": {"status": "done", "note": "PR 1 (T-1 to T-6); T-7, T-8 are PR 2"},
-    "8_review": {"status": "done", "file": ".ctdd/stories/ST-24/07_review.md", "note": "PR 1"}
+    "8_review": {"status": "done", "file": "dec65256:.ctdd/stories/ST-24/07_review.md", "note": "PR 1"}
   },
   "prs": {
     "PR 1": "T-1 to T-6: crates/diff, crates/cli, action.yml, action/annotate.jq, docs",

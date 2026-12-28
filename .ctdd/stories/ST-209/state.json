@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-209/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-209/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -19,18 +19,18 @@
     },
     "4_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-209/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-209/05_da_review.md",
       "note": "28 objections (3 blocking), go with amendments, all accepted; folded into 02_specs, 03_archi, 04_plan"
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-209/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-209/04_plan.md",
       "zones": ".ctdd/stories/ST-209/zones.toml",
       "note": "PR 1 only, plan v2 amended after DA; waiting for pilot validation; merge after ST-201 (#497); G-1 (graph, ci-change) before T-4"
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-209/06_skeleton.md",
+      "file": "dec65256:.ctdd/stories/ST-209/06_skeleton.md",
       "note": "types, stubs and red tests for T-1, T-2, T-3a, T-3b, T-10, T-11, T-14, T-15, T-18 and the Laws-screen guard; T-4, T-13, T-16, T-17 not in this phase; workspace compiles, red tests fail on purpose"
     },
     "7_implementation": {
@@ -38,7 +38,7 @@
     },
     "8_review": {
       "status": "to_validate",
-      "file": ".ctdd/stories/ST-209/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-209/07_review.md"
     }
   },
   "plan": {

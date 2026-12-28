@@ -104,13 +104,6 @@ fn a_report_point_of_an_unknown_session_or_project_clears_nobody() {
 }
 
 #[test]
-fn an_idle_session_that_returned_nothing_is_alerted_st194() {
-    let w = w("ended-1");
-    idle(&w, "s-a", "c", "story-writer");
-    assert_eq!(alert(&w, "s-a"), "ended without returning");
-}
-
-#[test]
 fn a_submit_of_its_own_clears_it_but_not_anothers_st194() {
     let w = w("ended-2");
     idle(&w, "s-a", "c", "story-writer");

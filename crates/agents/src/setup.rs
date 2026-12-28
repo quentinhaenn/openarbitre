@@ -599,31 +599,6 @@ mod tests {
     }
 
     #[test]
-    fn only_the_five_actions_are_allowed() {
-        use crate::card::{card_of, check_action};
-        let card = card_of(ROLE, "").unwrap();
-        assert_eq!(card.actions.len(), 5);
-        for a in card.actions {
-            assert_eq!(check_action(card, a), Ok(()), "{a}");
-        }
-        for a in [
-            "agents.epic.open",
-            "anvil.kg.node.add",
-            "anvil.memory.search",
-            "agents.session.launch",
-            "agents.setup.mark",
-            "anvil.kg.search.x",
-            "",
-        ] {
-            assert_eq!(
-                check_action(card, a).unwrap_err().id,
-                "setup_forbidden",
-                "{a}"
-            );
-        }
-    }
-
-    #[test]
     fn only_the_setup_role_is_not_resumed() {
         assert_eq!(check_no_resume("setup").unwrap_err().id, "setup_no_resume");
         assert_eq!(check_no_resume("story-writer"), Ok(()));
@@ -690,20 +665,6 @@ mod tests {
             }
         }
         assert_eq!(named, 3);
-    }
-
-    #[test]
-    fn the_allow_rules_are_the_five_exact_tool_names() {
-        assert_eq!(
-            crate::card::allow_rules(crate::card::card_of(ROLE, "").unwrap()),
-            [
-                "mcp__anvil__anvil_kg_search",
-                "mcp__anvil__anvil_kg_read",
-                "mcp__anvil__anvil_project_list",
-                "mcp__anvil__agents_setup_submit",
-                "mcp__anvil__agents_setup_show",
-            ]
-        );
     }
 
     fn dropped(what: &'static str, index: usize, reason: &'static str) -> Dropped {

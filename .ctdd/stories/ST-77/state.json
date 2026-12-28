@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-77/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-77/01_story.md",
       "note": "light cycle: one sheet"
     },
     "7_implementation": {
@@ -15,7 +15,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-77/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-77/07_review.md",
       "note": "verdict APPROVED; 1 minor fixed (test), 2 nits left; waiting for the pilot",
       "verdict": "APPROVED"
     }

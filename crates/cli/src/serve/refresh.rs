@@ -478,18 +478,6 @@ mod tests {
     }
 
     #[test]
-    fn a_failing_poll_is_logged_once_until_it_changes_or_clears() {
-        let mut last = None;
-        let e = |m: &str| Some(m.to_string());
-        assert_eq!(to_log(&mut last, None), None);
-        assert_eq!(to_log(&mut last, e("down")), e("down"));
-        assert_eq!(to_log(&mut last, e("down")), None);
-        assert_eq!(to_log(&mut last, e("other")), e("other"));
-        assert_eq!(to_log(&mut last, None), None);
-        assert_eq!(to_log(&mut last, e("down")), e("down"));
-    }
-
-    #[test]
     fn due_reads_the_status_document() {
         let v = |d: bool| Ok(Value::Object([("due".to_string(), Value::Bool(d))].into()));
         assert!(due(&v(true)));

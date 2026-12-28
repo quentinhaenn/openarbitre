@@ -1,7 +1,7 @@
 {
   "feature": "ST-167 \u2014 sandbox preview (marked store, simulated presence, journeys)",
   "started_at": "2026-12-12T00:00:00+00:00",
-  "source": "epic .ctdd/cadre/refonte-6-epics.md; supersedes ST-159",
+  "source": "epic dec65256:.ctdd/cadre/refonte-6-epics.md; supersedes ST-159",
   "cycle": "full",
   "current_phase": 8,
   "phases": {
@@ -21,7 +21,7 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-167/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-167/04_plan.md"
     },
     "6_skeleton": {
       "status": "done"

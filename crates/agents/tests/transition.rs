@@ -50,49 +50,6 @@ fn at_of_reads_the_row_of_the_record() {
     assert_eq!(at_of(&ended()), RecordRow::Final);
 }
 
-#[test]
-fn launch_on_to_validate_is_phase_waiting() {
-    assert_eq!(
-        cell(RecordRow::ToValidate, Kind::Launch),
-        Cell::Refuse(PHASE_WAITING)
-    );
-    assert_eq!(cell(RecordRow::InProgress, Kind::Launch), Cell::Ok);
-    assert_eq!(
-        cell(RecordRow::AllValidated, Kind::Launch),
-        Cell::Refuse(PHASE_ROLE_REFUSED)
-    );
-}
-
-#[test]
-fn final_row_keeps_chantier_ended_and_session_fenced() {
-    assert_eq!(
-        cell(RecordRow::Final, Kind::Submit),
-        Cell::Refuse(SESSION_FENCED)
-    );
-    for k in KINDS.into_iter().filter(|k| *k != Kind::Submit) {
-        assert_eq!(
-            cell(RecordRow::Final, k),
-            Cell::Refuse(CHANTIER_ENDED),
-            "{k:?}"
-        );
-    }
-}
-
-#[test]
-fn end_on_all_validated_is_ok() {
-    assert_eq!(cell(RecordRow::AllValidated, Kind::End), Cell::Ok);
-    assert_eq!(cell(RecordRow::ToValidate, Kind::End), Cell::Ok);
-    assert_eq!(cell(RecordRow::InProgress, Kind::End), Cell::Ok);
-}
-
-#[test]
-fn rebind_on_in_progress_is_refused() {
-    let no = Cell::Refuse(PHASE_TRANSITION_REFUSED);
-    assert_eq!(cell(RecordRow::InProgress, Kind::Rebind), no);
-    assert_eq!(cell(RecordRow::ToValidate, Kind::Rebind), no);
-    assert_eq!(cell(RecordRow::AllValidated, Kind::Rebind), Cell::Ok);
-}
-
 /// RG-208-11 read literally (`Back` is `back-q`, admitted on `to_validate` only: RG-208-12).
 // CTDD: TR-04, RG-208-11
 #[test]

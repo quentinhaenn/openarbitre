@@ -1,6 +1,6 @@
 # B · Framing 3 — Requirements
 
-[Gaps](02-gaps.md) · Revision 2.5 (repository read, XR-17, pilot decision 2026-12-20); Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion), after three passes of the [devil's advocate](06-da-review.md) and the A × B cross-review. Each requirement is testable; the column says how.
+Gaps · Revision 2.5 (repository read, XR-17, pilot decision 2026-12-20); Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion), after three passes of the devil's advocate and the A × B cross-review. Each requirement is testable; the column says how.
 
 Vocabulary: a **comparison** is the deterministic result for one `(base, head)` pair; a **report** is a comparison put in the context of one PR, with its interpretation and reviews. A **block** is one hunk; a **fragment** is one changed line (removed on the old side, added on the new side). **Coverage** means lines attributed to decisions, never semantic completeness.
 

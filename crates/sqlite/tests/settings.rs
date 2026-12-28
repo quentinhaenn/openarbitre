@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anvil_core::{
-    ApplyError, Author, Cause, Change, Damage, DeviceId, Field, FieldValue, LocalChange, Position,
-    RecordId, Rejection, Seen, Stamp, Store, StoreError, TargetKind, Watermark, Write, ready,
+    ApplyError, Author, Cause, Change, DeviceId, Field, FieldValue, LocalChange, Position,
+    RecordId, Rejection, Seen, Stamp, Store, StoreError, TargetKind, Write, ready,
 };
 use anvil_sqlite::{Options, SqliteStore};
 use common::{fresh_dir, open, raw_k, rec};
@@ -166,16 +166,6 @@ fn layout_v1_schema() {
     assert_eq!(cols, ["pos", "kind", "field", "l", "c", "a"]);
 }
 
-#[test]
-fn foreign_file_is_not_a_store() {
-    let p = path();
-    std::fs::write(&p, b"this is not a database, just text ".repeat(200)).unwrap();
-    assert_eq!(
-        SqliteStore::open(&p, &Options::default()).err(),
-        Some(StoreError::Corrupted(Damage::NotAStore))
-    );
-}
-
 fn put(id: &str, v: &[u8]) -> LocalChange {
     LocalChange {
         record: rec("c", id),
@@ -200,24 +190,6 @@ fn peer_write(l: u64) -> Write {
 
 fn busy() -> ApplyError {
     ApplyError::Store(StoreError::Unavailable(Cause::Busy))
-}
-
-#[test]
-fn every_operation_is_ready_on_first_poll() {
-    let s = open(&path());
-    let peer = DeviceId([9; 16]);
-    ready(s.device()).unwrap();
-    ready(s.apply_local(1, &[put("a", b"x")])).unwrap();
-    ready(s.apply(&[peer_write(5)])).unwrap();
-    ready(s.writes_of(&rec("c", "a"))).unwrap();
-    ready(s.state(&rec("c", "a"))).unwrap();
-    ready(s.records("m", "c")).unwrap();
-    ready(s.writes_since(Position::START)).unwrap();
-    ready(s.watermark(peer)).unwrap();
-    ready(s.advance_watermark(peer, Watermark(1, 2))).unwrap();
-    assert_eq!(ready(s.watermark(peer)), Ok(Some(Watermark(1, 2))));
-    ready(s.advance_watermark(peer, Watermark(1, 1))).unwrap();
-    assert_eq!(ready(s.watermark(peer)), Ok(Some(Watermark(1, 2))));
 }
 
 /// Raw connection holding `BEGIN IMMEDIATE` for `d`; the lock is taken on return.

@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-79/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-79/01_story.md",
       "questions_for_quentin": [
         "A-1",
         "A-2",
@@ -23,7 +23,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-79/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-79/07_review.md",
       "verdict": "APPROVED"
     }
   },

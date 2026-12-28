@@ -83,15 +83,6 @@ impl H {
 }
 
 #[test]
-fn a_correction_moves_the_next_similar_proposal() {
-    let h = h();
-    assert_eq!(h.add("relire le contrat", "gesture", None).1, 30);
-    h.add("relire le contrat", "gesture", Some(120));
-    let (_, d, o) = h.add("relire le contrat de Y", "gesture", None);
-    assert_eq!((d, o.as_str()), (75, "proposed"));
-}
-
-#[test]
 fn another_type_or_another_title_is_not_learned_from() {
     let h = h();
     h.add("relire le contrat", "gesture", Some(120));

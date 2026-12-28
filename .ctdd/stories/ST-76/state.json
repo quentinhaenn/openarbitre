@@ -37,7 +37,7 @@
     },
     "5_da": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-76/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-76/05_da_review.md",
       "verdict": "RESERVES",
       "iteration": 3,
       "note": "pass 3 (last) done and folded into v3.1: F-24..F-27 and minors fixed; no further pass; pilot gives the plan go",
@@ -53,7 +53,7 @@
     },
     "8_review": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-76/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-76/07_review.md",
       "verdict": "APPROVED after fixes",
       "note": "closing review after PR 3: 3 major, 4 minor, all fixed in pr3-fix (see Fixes after review); re-check by the pilot",
       "validated": "2026-12-07 (pilot)"
@@ -117,6 +117,6 @@
   },
   "ddd_zone": "full",
   "da_max_iterations": 3,
-  "arbitrations": ".ctdd/stories/ST-76/arbitrations.md",
+  "arbitrations": "dec65256:.ctdd/stories/ST-76/arbitrations.md",
   "closed_at": "2026-12-07"
 }

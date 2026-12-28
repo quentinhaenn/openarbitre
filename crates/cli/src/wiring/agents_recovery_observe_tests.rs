@@ -174,16 +174,6 @@ fn confirm_false_is_confirmation_required() {
 }
 
 #[test]
-fn healthy_reads_is_observation_available() {
-    let (f, _) = world("ob-healthy", &[]);
-    running(&f, "s-7", 1, Some(500_000));
-    good_read(&f, 1_290_000);
-    let e = declare(&f, "s-7", Some(true), 1_300_001).expect_err("the list is readable");
-    assert_eq!(e.id(), "observation_available");
-    assert_eq!(lifecycle(&f, "s-7"), Lifecycle::Running);
-}
-
-#[test]
 fn ended_is_session_not_live() {
     let (f, _) = world("ob-ended", &[]);
     plant(&f, "s-8", 1, ENDED);

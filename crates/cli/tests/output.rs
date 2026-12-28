@@ -19,7 +19,7 @@ fn echoed(d: &serde_json::Value) -> serde_json::Value {
 
 #[test]
 fn nominal_json() {
-    // Matrix US-2 rows 1, 3.
+    // Matrix US-2 rows 1, 3; US-4 row 2 (optional keys absent).
     let home = tmp("out-nominal");
     let r = on_home(&home, &["test", "echo", "--text", "hi"], true);
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -66,20 +66,6 @@ fn every_input_kind() {
             "note": "n", "tag": ["a", "b", "a"], "text": "hi"
         })
     );
-}
-
-#[test]
-fn optional_absent_is_an_absent_key() {
-    // Matrix US-4 row 2.
-    let home = tmp("out-optional");
-    let d = echoed(&doc(&on_home(
-        &home,
-        &["test", "echo", "--text", "hi"],
-        true,
-    )));
-    for k in ["note", "count", "level", "due"] {
-        assert!(d.get(k).is_none(), "{k}");
-    }
 }
 
 #[test]

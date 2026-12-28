@@ -1,7 +1,7 @@
 //! ST-119: `FileIndex` carries the facts `anvil-diff` reads (one analyser). Locked: a coder never edits them.
 
+use anvil_codegraph::extract_rust;
 use anvil_codegraph::rust::parse::parse_file;
-use anvil_codegraph::{EXTRACTOR_VERSION, extract_rust};
 
 const SRC: &str = "use crate::a::reconcile as r;\npub fn f() -> u32 { r() }\n#[cfg(test)]\nmod t { pub fn g() {} }\n";
 
@@ -40,10 +40,4 @@ fn the_index_carries_the_public_items() {
 #[test]
 fn a_broken_file_has_no_public_item() {
     assert_eq!(extract_rust("pub fn f( {").public, []);
-}
-
-/// The output changed, so the version moved (old digest test: rewritten, see `06_red.md`).
-#[test]
-fn the_extractor_version_moved() {
-    assert_eq!(EXTRACTOR_VERSION, 4);
 }

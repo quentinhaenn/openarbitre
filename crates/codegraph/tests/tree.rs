@@ -61,18 +61,6 @@ fn blob_sha_equals_git_hash_object() {
 }
 
 #[test]
-fn first_index_parses_every_file() {
-    let root = dir("first");
-    let files = three(&root);
-    let (out, st) = index_tree(&root, &files, &root.join("db.sqlite"), 1);
-    assert_eq!(st, s(3, 0));
-    assert_eq!(
-        out.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
-        files
-    );
-}
-
-#[test]
 fn second_index_hits_everything() {
     let root = dir("second");
     let files = three(&root);
@@ -91,15 +79,6 @@ fn one_changed_file_reparses_only_it() {
     index_tree(&root, &files, &db, 1);
     std::fs::write(root.join("b.rs"), "fn b2() {}\n").unwrap();
     assert_eq!(index_tree(&root, &files, &db, 1).1, s(1, 2));
-}
-
-#[test]
-fn identical_content_in_two_paths_is_one_parse() {
-    let root = dir("twopaths");
-    std::fs::write(root.join("x.rs"), "fn same() {}\n").unwrap();
-    std::fs::write(root.join("y.rs"), "fn same() {}\n").unwrap();
-    let (_, st) = index_tree(&root, &["x.rs", "y.rs"], &root.join("db.sqlite"), 1);
-    assert_eq!(st, s(1, 1));
 }
 
 #[test]

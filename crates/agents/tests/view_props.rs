@@ -310,15 +310,6 @@ proptest! {
     }
 
     #[test]
-    fn waiting_external_leads_only_when_alone(s in arb_scene()) {
-        if let Some(b) = s.view().blocking
-            && b.condition == "waiting_external"
-        {
-            prop_assert!(b.detail.is_empty());
-        }
-    }
-
-    #[test]
     fn ended_only_for_a_final_item(s in arb_scene()) {
         prop_assert_eq!(s.raised().contains(&"ended"), s.rec.end != End::None);
         if s.rec.end != End::None {

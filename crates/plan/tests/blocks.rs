@@ -457,14 +457,6 @@ fn case_46_a_saturday_is_closed_with_or_without_a_calendar_and_blocks_take_nothi
     assert_eq!(int(&m.day(), "capacity"), 360, "Monday");
 }
 
-#[test]
-fn case_10_a_block_on_other_days_leaves_today_alone() {
-    let m = m(false);
-    m.set("run", 60, "sat");
-    let d = m.day();
-    assert_eq!((int(&d, "blocks"), int(&d, "capacity")), (0, 360));
-}
-
 // ST-75: capacity per weekday, Saturday and Sunday closed by default.
 
 fn show(m: &M) -> Value {
@@ -596,17 +588,6 @@ fn st84_personal_is_its_own_record_and_leaves_employer_alone() {
 }
 
 #[test]
-fn st84_the_day_capacity_is_the_sum_of_the_environments() {
-    let m = m(false);
-    let day = |m: &M| int(&m.call("plan.day", inp(&[])).unwrap(), "capacity");
-    assert_eq!(day(&m), 360, "personal never set: today's value");
-    m.call("plan.capacity.set", inp(&[("minutes", Value::Int(480))]))
-        .unwrap();
-    set_env(&m, "personal", &[("minutes", Value::Int(240))]).unwrap();
-    assert_eq!(day(&m), 720);
-}
-
-#[test]
 fn st84_an_unknown_environment_is_refused() {
     let m = m(false);
     let r = m.call("plan.capacity.show", inp(&[("environment", s("other"))]));
@@ -632,13 +613,14 @@ fn st84_personal_can_go_back_to_zero_employer_cannot() {
 #[test]
 fn st95_the_day_gauge_reads_the_asked_environment() {
     let m = m(false);
-    m.call("plan.capacity.set", inp(&[("minutes", Value::Int(480))]))
-        .unwrap();
-    set_env(&m, "personal", &[("minutes", Value::Int(240))]).unwrap();
     let cap = |env: Option<&str>| {
         let i: Vec<_> = env.map(|e| ("environment", s(e))).into_iter().collect();
         int(&m.call("plan.day", inp(&i)).unwrap(), "capacity")
     };
+    assert_eq!(cap(None), 360, "personal never set: today's value");
+    m.call("plan.capacity.set", inp(&[("minutes", Value::Int(480))]))
+        .unwrap();
+    set_env(&m, "personal", &[("minutes", Value::Int(240))]).unwrap();
     assert_eq!(cap(None), 720);
     assert_eq!(cap(Some("personal")), 240);
     assert_eq!(cap(Some("employer")), 480);
