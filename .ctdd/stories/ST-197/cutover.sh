@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ST-197 cutover, one step per call: docs/decisions/ST-197-cutover-runbook.md
+# ST-197 cutover, one step per call: docs/decisions/ST-197-work-state-in-store.md (runbook of the 2026-12-22 window: git history, dec65256)
 # usage: bash cutover.sh <values file> <step>. The last line is "STEP <n> OK" or "STEP <n> STOPPED".
 set -euo pipefail
 # shellcheck source=/dev/null

@@ -1,6 +1,6 @@
 # ST-203 — Specs (phase 2): C.1 Foundations and the G shell
 
-Input: [`01_story.md`](01_story.md) (not changed here). Sources: `03-requirements.md` (RC-F1 to F7, RC-V1 to V5), `05-design-system.md`, `04-information-architecture.md`, `07-breakdown.md` C.1, `08-contracts.md`, scenarios S1 to S5, the prototype kit (`06-prototypes/kit.css`, `g-forge-folio.html`) and the UI as it stands (`crates/web/ui/src`). This file states **what must be true**; it decides no scope, navigation or contract change (see "Flags for the pilot").
+Input: `01_story.md` (not changed here). Sources: `03-requirements.md` (RC-F1 to F7, RC-V1 to V5), `05-design-system.md`, `04-information-architecture.md`, `07-breakdown.md` C.1, `08-contracts.md`, scenarios S1 to S5, the prototype kit (`06-prototypes/kit.css`, `g-forge-folio.html`) and the UI as it stands (`crates/web/ui/src`). This file states **what must be true**; it decides no scope, navigation or contract change (see "Flags for the pilot").
 
 ## Amendments (before PR 2 tests)
 
