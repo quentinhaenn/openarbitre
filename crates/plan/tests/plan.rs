@@ -1533,6 +1533,16 @@ fn overflow_is_the_tail_after_the_fitting_prefix_and_writes_nothing() {
 }
 
 #[test]
+fn a_first_task_longer_than_the_day_stays() {
+    let h = h();
+    capacity(&h, 60);
+    task(&h, "big", 90);
+    let small = task(&h, "small", 5);
+    assert_eq!(moves(&h), [small]);
+    assert_eq!(int(&h.call("plan.day", inp(&[])).unwrap(), "fits"), 1);
+}
+
+#[test]
 fn push_moves_exactly_the_shown_tasks_and_bring_back_undoes_it() {
     let h = h();
     capacity(&h, 60);

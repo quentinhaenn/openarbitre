@@ -63,6 +63,14 @@ fn a_decision_waits_for_an_answer_until_it_is_answered_rows_8_9() {
 }
 
 #[test]
+fn a_by_hand_step_waits_for_an_answer_row_8() {
+    let w = at_now("by-hand");
+    active(&w, "s-a");
+    ask(&w, "g-1", "s-a", "by_hand", Recipient::Pilot, "1");
+    assert_eq!(word(&w, "s-a"), "waiting_answer");
+}
+
+#[test]
 fn an_authorize_waits_for_permission_until_the_go_or_the_send_back_row_9() {
     let w = at_now("authorize");
     active(&w, "s-a");
@@ -91,6 +99,15 @@ fn an_unproven_or_unnamed_depositor_gives_no_ask_row_10() {
     ask(&w, "g-1", "s-a", "decision", Recipient::Pilot, "0");
     ask(&w, "g-2", "", "decision", Recipient::Pilot, "1");
     assert_eq!(word(&w, "s-a"), "working");
+}
+
+#[test]
+fn an_answer_wins_over_a_permission_in_any_order_row_7() {
+    let w = at_now("two");
+    active(&w, "s-a");
+    ask(&w, "g-1", "s-a", "authorize", Recipient::Pilot, "1");
+    ask(&w, "g-2", "s-a", "decision", Recipient::Pilot, "1");
+    assert_eq!(word(&w, "s-a"), "waiting_answer");
 }
 
 #[test]
