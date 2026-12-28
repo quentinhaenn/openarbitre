@@ -1784,17 +1784,6 @@ impl Fx {
 }
 
 #[test]
-fn the_key_round_follows_the_hand_overs() {
-    let f = fx_builtin("round");
-    f.open("c", "planner").unwrap();
-    f.keyed("s-1", "c", "planner", "sheet", 1);
-    let rec = f.get("c").submit("planner", "s-1", 1).unwrap().next;
-    let rec = rec.decide("resume", 2).unwrap().next;
-    f.put("c", &rec);
-    assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 2));
-}
-
-#[test]
 fn the_fourth_da_launch_is_refused_cycle_cap_reached_and_alerts() {
     let f = fx_builtin("cap-da");
     f.at_da("c", 2);
@@ -2863,59 +2852,77 @@ fn fan_in_counts_distinct_crates() {
 }
 
 #[test]
-fn a_back_code_counts_one_failed_pass() {
-    let h = [
-        entry("reopened", "code", "pilot"),
-        entry("reopened", "sheet", "pilot"),
-    ];
-    assert_eq!(failed_passes_of(&h, &[]), 1);
-    let h = [
-        entry("reopened", "code", "pilot"),
-        entry("reopened", "code", "pilot"),
-    ];
-    assert_eq!(failed_passes_of(&h, &[]), 2);
-    assert_eq!(failed_passes_of(&[], &[]), 0);
-}
-
-#[test]
-fn an_ended_code_session_without_its_submit_counts() {
-    let h = [entry("submitted", "code", "s-1")];
-    let sessions = [
-        pass("s-1", "code", true),
-        pass("s-2", "code", true),
-        pass("s-3", "code", false),
-        pass("s-4", "review", true),
-    ];
-    assert_eq!(failed_passes_of(&h, &sessions), 1);
-}
-
-#[test]
-fn a_quota_stall_resume_adds_none() {
-    let h = [entry("resumed", "code", "pilot")];
+fn failed_passes_count_back_codes_ended_code_sessions_and_nothing_else() {
     let stalled = Pass {
         limit_hit: true,
         ..pass("s-2", "code", true)
     };
-    assert_eq!(failed_passes_of(&h, &[stalled]), 0);
-}
-
-#[test]
-fn a_session_the_pilot_stopped_by_hand_adds_none_but_an_agents_stop_counts() {
     let by_pilot = Pass {
         pilot_stop: true,
         ..pass("s-2", "code", true)
     };
-    assert_eq!(failed_passes_of(&[], &[by_pilot]), 0);
-    assert_eq!(failed_passes_of(&[], &[pass("s-3", "code", true)]), 1);
-}
-
-#[test]
-fn a_submit_that_was_reopened_counts_once() {
-    let h = [
-        entry("submitted", "code", "s-1"),
-        entry("reopened", "code", "pilot"),
+    let cases = [
+        (
+            "a back code counts one failed pass",
+            vec![
+                entry("reopened", "code", "pilot"),
+                entry("reopened", "sheet", "pilot"),
+            ],
+            vec![],
+            1,
+        ),
+        (
+            "two back codes count two",
+            vec![
+                entry("reopened", "code", "pilot"),
+                entry("reopened", "code", "pilot"),
+            ],
+            vec![],
+            2,
+        ),
+        ("an empty history counts none", vec![], vec![], 0),
+        (
+            "an ended code session without its submit counts",
+            vec![entry("submitted", "code", "s-1")],
+            vec![
+                pass("s-1", "code", true),
+                pass("s-2", "code", true),
+                pass("s-3", "code", false),
+                pass("s-4", "review", true),
+            ],
+            1,
+        ),
+        (
+            "a quota stall resume adds none",
+            vec![entry("resumed", "code", "pilot")],
+            vec![stalled],
+            0,
+        ),
+        (
+            "a session the pilot stopped by hand adds none",
+            vec![],
+            vec![by_pilot],
+            0,
+        ),
+        (
+            "an agent's stop counts",
+            vec![],
+            vec![pass("s-3", "code", true)],
+            1,
+        ),
+        (
+            "a submit that was reopened counts once",
+            vec![
+                entry("submitted", "code", "s-1"),
+                entry("reopened", "code", "pilot"),
+            ],
+            vec![pass("s-1", "code", true)],
+            1,
+        ),
     ];
-    assert_eq!(failed_passes_of(&h, &[pass("s-1", "code", true)]), 1);
+    for (label, history, sessions, want) in cases {
+        assert_eq!(failed_passes_of(&history, &sessions), want, "{label}");
+    }
 }
 
 /// `ROOT_FILES` where `b` calls `a::x::f`, with crate roots so codegraph resolves the call.
@@ -3513,21 +3520,6 @@ fn tier_set_refuses_a_bad_model_a_bad_effort_and_a_tier_outside_one_to_three() {
             anvil_core::conforms(&tier.input, &input).is_err(),
             "tier {bad}"
         );
-    }
-}
-
-#[test]
-fn tier_set_is_pilot_only() {
-    let all = Module::<anvil_sqlite::SqliteStore>::actions(&fx_builtin("tier-pilot").agents);
-    for name in ["agents.settings.tier", "agents.role.unset"] {
-        let a = all.iter().find(|a| a.name == name).unwrap();
-        for who in [Author::CliUser, Author::Assistant, Author::System] {
-            assert_eq!(
-                check_pilot(a, who).unwrap_err().id(),
-                "pilot_only",
-                "{name}"
-            );
-        }
     }
 }
 

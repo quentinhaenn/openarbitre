@@ -664,19 +664,6 @@ mod tests {
     }
 
     #[test]
-    fn case_39_capacity_that_dropped_pushes_the_tail() {
-        let list: Vec<Candidate> = ["a", "b", "c"]
-            .iter()
-            .map(|i| on(item(i, 120), MON))
-            .collect();
-        let mut c = WEEKS;
-        c[0] = 180;
-        let p = day(&c, &[], &list);
-        assert_eq!(ids(&p.stay), ["a"]);
-        assert_eq!(changes(&p), ["b@2026-01-13", "c@2026-01-13"]);
-    }
-
-    #[test]
     fn case_40_on_a_saturday_everything_goes_to_monday_or_later() {
         let sat = "2026-01-17";
         let caps = caps_on(

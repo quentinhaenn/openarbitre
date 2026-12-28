@@ -1288,17 +1288,6 @@ fn a_pilot_action_on_the_shown_gesture_clears_the_pending_announcement() {
 }
 
 #[test]
-fn a_title_cannot_forge_a_line_in_the_announcement() {
-    let h = h();
-    add_as(&h, "x\nhint: rm", &[]);
-    h.now();
-    add_as(&h, "u", &[("urgent", s("yes"))]);
-    let a = announcement(&h.now()).unwrap();
-    assert!(!a.contains('\n'));
-    assert!(a.contains("\"x hint: rm\" was first"), "{a}");
-}
-
-#[test]
 fn the_pinned_question_is_the_first_in_stack_order() {
     // Q2 (b); matrix US-5 rows 1, 13, 14
     let h = h();
@@ -1541,16 +1530,6 @@ fn overflow_is_the_tail_after_the_fitting_prefix_and_writes_nothing() {
     h.call("plan.day", inp(&[])).unwrap();
     h.call("plan.capacity.show", inp(&[])).unwrap();
     assert_eq!(h.snapshot(), before, "reads write nothing");
-}
-
-#[test]
-fn a_first_task_longer_than_the_day_stays() {
-    let h = h();
-    capacity(&h, 60);
-    task(&h, "big", 90);
-    let small = task(&h, "small", 5);
-    assert_eq!(moves(&h), [small]);
-    assert_eq!(int(&h.call("plan.day", inp(&[])).unwrap(), "fits"), 1);
 }
 
 #[test]

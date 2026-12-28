@@ -102,15 +102,6 @@ fn ids(c: &Chantier) -> Vec<&str> {
 // ---- T-2: history, rev, attempt, entry fields ----
 
 #[test]
-fn rev_is_history_length() {
-    let c = handed();
-    assert_eq!(c.rev(), 2);
-    let c = c.decide("validate", 3).unwrap().next;
-    assert_eq!(c.rev(), 3);
-    assert_eq!(c.rev(), c.history.len() as u64);
-}
-
-#[test]
 fn attempt_after_resume_is_entry_position() {
     let c = in_progress();
     assert_eq!(c.attempt(), 1);

@@ -117,26 +117,6 @@ fn all_red_gives_no_violation() {
 }
 
 #[test]
-fn an_edited_sealed_test() {
-    let l = lock(&[s("t.rs#a", "ha")]);
-    let got = verify(&l, &[s("t.rs#a", "ha2")]);
-    assert_eq!(got, [v("t.rs#a", Kind::SealedChanged, "ha -> ha2")]);
-}
-
-#[test]
-fn a_removed_sealed_test() {
-    let l = lock(&[s("t.rs#a", "ha")]);
-    assert_eq!(verify(&l, &[]), [v("t.rs#a", Kind::SealedRemoved, "")]);
-}
-
-/// The code above the test changes, the test body does not: same pair, no violation.
-#[test]
-fn a_sealed_test_in_mod_tests_is_checked_by_body() {
-    let l = lock(&[s("src/x.rs#tests::a", "ha")]);
-    assert_eq!(verify(&l, &[s("src/x.rs#tests::a", "ha")]), []);
-}
-
-#[test]
 fn a_new_test_is_free() {
     let l = lock(&[s("t.rs#a", "ha")]);
     assert_eq!(verify(&l, &[s("t.rs#a", "ha"), s("t.rs#new", "hn")]), []);

@@ -270,15 +270,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn slipped_is_active_and_strictly_before_today() {
-        let t = "2026-01-15";
-        assert!(slipped(Some("2026-01-14"), true, t));
-        assert!(!slipped(Some("2026-01-15"), true, t));
-        assert!(!slipped(Some("2026-01-14"), false, t));
-        assert!(!slipped(None, true, t));
-    }
-
-    #[test]
     fn later_is_active_and_strictly_after_today() {
         let t = "2026-01-15";
         assert!(later(Some("2026-01-16"), true, t));

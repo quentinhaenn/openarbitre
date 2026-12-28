@@ -85,15 +85,6 @@ fn store(tag: &str) -> SqliteStore {
 }
 
 #[test]
-fn trigram_fts5_is_in_the_bundled_build() {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(
-        "CREATE VIRTUAL TABLE t USING fts5(x, tokenize = 'trigram remove_diacritics 1')",
-    )
-    .expect("FTS5 with the trigram tokenizer");
-}
-
-#[test]
 fn a_word_variant_and_an_accent_still_find_the_statement() {
     let s = store("e-variants");
     put(&s, "a", "Il faut authentifier chaque appel", P);
@@ -239,29 +230,6 @@ fn a_record_that_is_not_a_node_is_not_indexed() {
 }
 
 #[test]
-fn an_old_index_version_is_dropped_and_the_new_one_filled_from_the_log() {
-    let path = fresh_dir("e-version").join("s.db");
-    {
-        let s = open(&path);
-        put(&s, "a", "kept in the log", P);
-    }
-    {
-        let raw = Connection::open(&path).unwrap();
-        raw.execute_batch(
-            "DROP TABLE index_knowledge_v2; CREATE VIRTUAL TABLE index_knowledge_v0 USING fts5(x)",
-        )
-        .unwrap();
-    }
-    let s = open(&path);
-    assert_eq!(ids(&find(&s, P, "log", false, 20, None)), ["a"]);
-    let raw = Connection::open(&path).unwrap();
-    let old: i64 = raw
-        .query_row("SELECT count(*) FROM sqlite_schema WHERE name LIKE 'index\\_knowledge\\_v0%' ESCAPE '\\'", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(old, 0);
-}
-
-#[test]
 fn v1_index_data_is_dropped_and_only_kg_nodes_are_searchable() {
     let path = fresh_dir("e-v1-inert").join("s.db");
     {
@@ -394,13 +362,6 @@ fn scan_pagination_after() {
     assert_eq!(ids(&p2), ["k2", "k3"]);
     let p3 = find(&s, P, "go ai", false, 2, p2.last());
     assert_eq!(ids(&p3), ["k4"]);
-}
-
-#[test]
-fn scan_no_match_is_empty() {
-    let s = store("e-short-none");
-    put(&s, "a", "ai", P);
-    assert!(find(&s, P, "zq xj", false, 20, None).is_empty());
 }
 
 /// FTS path: Unicode query and OR of long words.

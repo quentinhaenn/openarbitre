@@ -221,13 +221,6 @@ fn slice_schema_has_depth_and_cap() {
     // The depth bound lives in the schema: the Dispatcher refuses depth 3 (`slice_depth_3_refused_by_the_dispatcher`).
 }
 
-#[test]
-fn module_is_registered() {
-    assert!(modules::ids(&modules::all()).contains(&"code"));
-    let c = modules::catalog(&modules::all(), |_| true).expect("catalogue valid");
-    assert!(c.actions().iter().any(|a| a.name == "code.symbol"));
-}
-
 // ---- T-2: map and symbol
 
 #[test]

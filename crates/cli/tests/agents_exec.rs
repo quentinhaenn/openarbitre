@@ -1937,30 +1937,29 @@ fn a_merge_call_that_fails_is_judged_by_the_pull_request() {
 
 /// The window GitHub leaves open: it binds the head of a merge, not its target.
 #[test]
-fn a_merge_into_another_branch_than_the_go_s_alerts_the_pilot() {
-    let m = Merge::new("merge-elsewhere");
-    m.file("after.json", &pull("merged", HEAD, "release"));
-    m.grant();
-    assert_eq!(m.run().0, 0);
-    assert_eq!(m.c.settled(&m.id)["result"], "success");
-    until("the alert", || {
-        let all = m.c.signals().join("|");
-        all.contains("Merge PR 36 of app: merged into release, the go was for main")
-    });
-}
-
-#[test]
-fn a_merge_whose_branch_cannot_be_read_back_alerts_the_pilot() {
-    let m = Merge::new("merge-unread-back");
-    m.grant();
-    assert_eq!(m.run().0, 0);
-    assert_eq!(m.c.settled(&m.id)["result"], "success");
-    until("the alert", || {
-        let all = m.c.signals().join("|");
-        all.contains(
+fn a_merge_not_known_to_be_into_the_go_s_branch_alerts_the_pilot() {
+    let cases = [
+        (
+            "elsewhere",
+            Some(pull("merged", HEAD, "release")),
+            "Merge PR 36 of app: merged into release, the go was for main",
+        ),
+        (
+            "unread-back",
+            None,
             "Merge PR 36 of app: merged, but its branch could not be checked; the go was for main",
-        )
-    });
+        ),
+    ];
+    for (tag, after, alert) in cases {
+        let m = Merge::new(&format!("merge-{tag}"));
+        if let Some(a) = &after {
+            m.file("after.json", a);
+        }
+        m.grant();
+        assert_eq!(m.run().0, 0, "{tag}");
+        assert_eq!(m.c.settled(&m.id)["result"], "success", "{tag}");
+        until(tag, || m.c.signals().join("|").contains(alert));
+    }
 }
 
 #[test]

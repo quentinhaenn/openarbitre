@@ -1045,7 +1045,7 @@ fn show_lists_the_declared_repositories_in_repo_order_with_their_trust() {
 }
 
 #[test]
-fn the_dispatch_joins_the_registry_names_in_declared_order() {
+fn the_dispatch_joins_the_registry_names_and_the_declared_repositories_of_the_project() {
     let f = fixture("join-names");
     let ctx = anvil_memory::ops::Ctx::new(&f.clock, Author::UiUser, "");
     block_on(anvil_memory::ops::set_project(
@@ -1064,6 +1064,9 @@ fn the_dispatch_joins_the_registry_names_in_declared_order() {
         .to_str()
         .unwrap();
     assert_eq!(strings(&out, "names"), vec![base.to_string()]);
+    assert_eq!(strings(&out, "declared"), vec![f.repo.clone()]);
+    let other = with_declared(SHOW, val(&[("project", "zzz")]), &f.store);
+    assert_eq!(strings(&other, "declared"), Vec::<String>::new());
 }
 
 #[test]
@@ -1084,22 +1087,6 @@ fn show_rows_carry_the_registry_name_of_their_repository() {
     let out = block_on(f.agents.setup_show(None, &input, &ctx));
     let rows = list(&out.expect("ready").unwrap(), "repos").to_vec();
     assert_eq!(field(&rows[0], "name"), "openarbitre");
-}
-
-#[test]
-fn the_dispatch_joins_the_declared_repositories_of_the_project() {
-    let f = fixture("join");
-    let ctx = anvil_memory::ops::Ctx::new(&f.clock, Author::UiUser, "");
-    let repos = vec![f.repo.clone()];
-    block_on(anvil_memory::ops::set_project(
-        &f.store, &ctx, "acme", "employer", &repos,
-    ))
-    .expect("ready")
-    .unwrap();
-    let out = with_declared(SHOW, val(&[("project", "acme")]), &f.store);
-    assert_eq!(strings(&out, "declared"), repos);
-    let other = with_declared(SHOW, val(&[("project", "zzz")]), &f.store);
-    assert_eq!(strings(&other, "declared"), Vec::<String>::new());
 }
 
 #[test]

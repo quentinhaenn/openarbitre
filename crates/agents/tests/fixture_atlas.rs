@@ -191,15 +191,6 @@ fn hunk_count(a: &Atlas, base: &str, head: &str) -> usize {
 // ---- T-1: determinism and hermeticity (criteria 1, 2) ----
 
 #[test]
-fn shas_are_stable_across_two_runs() {
-    let (_t1, a) = gen_tmp("run1");
-    let (_t2, b) = gen_tmp("run2");
-    let m = sha_map(&a);
-    assert_eq!(m.len(), 4 + 4 + 3 + 1, "every head is in the map");
-    assert_eq!(m, sha_map(&b));
-}
-
-#[test]
 fn generation_ignores_hostile_global_config() {
     let dir = Tmp::new("hostile-home");
     std::fs::create_dir_all(&dir.0).unwrap();

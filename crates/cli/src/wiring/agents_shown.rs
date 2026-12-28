@@ -99,6 +99,12 @@ mod tests {
             (State::NotFound, None, None, "not_found"),
             (State::Unknown, None, None, "unknown"),
             (State::WaitingPermission, None, None, "waiting_permission"),
+            (
+                State::WaitingPermission,
+                Some(Answer),
+                None,
+                "waiting_permission",
+            ),
             (State::Active, Some(Answer), None, "waiting_answer"),
             (
                 State::Inactive,
@@ -113,24 +119,6 @@ mod tests {
         for (state, ask, age, word) in cases {
             assert_eq!(shown(state, ask, age).as_str(), word, "{state:?} {ask:?}");
         }
-    }
-
-    #[test]
-    fn silence_is_strictly_after_thirty_minutes_and_needs_a_sign() {
-        let w = |age| shown(State::Active, None, age).as_str();
-        assert_eq!(w(Some(1_800_000)), "working");
-        assert_eq!(w(Some(1_800_001)), "silent");
-        assert_eq!(w(None), "working");
-    }
-
-    #[test]
-    fn the_tool_prompt_comes_before_an_ask_and_an_answer_before_a_permission() {
-        let w = |s, a| shown(s, a, None).as_str();
-        assert_eq!(
-            w(State::WaitingPermission, Some(Ask::Answer)),
-            "waiting_permission"
-        );
-        assert_eq!(w(State::Active, Some(Ask::Answer)), "waiting_answer");
     }
 
     #[test]

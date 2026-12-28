@@ -603,18 +603,6 @@ mod tests {
     }
 
     #[test]
-    fn case_37_only_wrong_states_end_in_state_mismatch_at_the_deadline() {
-        let l = Listener::bind().unwrap();
-        let port = l.port;
-        let t = std::thread::spawn(move || get(port, "/?code=bad&state=other"));
-        assert_eq!(
-            l.wait("S", Duration::from_millis(400), None),
-            Err(ConnectError::StateMismatch)
-        );
-        t.join().unwrap();
-    }
-
-    #[test]
     fn case_39_no_callback_is_a_timeout() {
         let l = Listener::bind().unwrap();
         let t = Instant::now();

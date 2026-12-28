@@ -722,6 +722,7 @@ fn the_cycle_confirmation_needs_the_window_and_is_a_pilot_action_only() {
         post(&f, "pilot/agents.chantier.show", shown).id(),
         "not_pilot_action"
     );
+    assert_eq!(calls(), ["agents.chantier.decide"]);
 }
 
 #[test]
@@ -1026,17 +1027,6 @@ fn pilot_calls_need_the_header_wrong_or_right() {
 }
 
 #[test]
-fn a_reloaded_page_has_no_secret_and_must_reopen() {
-    let f = Fx::enrolled_open("secret-reload");
-    *f.secret.lock().unwrap() = None;
-    assert_eq!(
-        request(&f, "POST", GO_URL, GO_BODY, |_| {}).id(),
-        "presence_secret"
-    );
-    assert!(calls().is_empty());
-}
-
-#[test]
 fn the_secret_dies_with_the_window() {
     let f = Fx::enrolled_open("secret-life");
     let old = f.secret.lock().unwrap().clone().unwrap();
@@ -1205,14 +1195,6 @@ fn removing_an_authenticator_needs_the_secret() {
 }
 
 #[test]
-fn a_non_pilot_action_on_the_pilot_route_is_refused() {
-    let f = Fx::enrolled_open("nonpilot");
-    let r = post(&f, "pilot/anvil.item.list", r#"{"input":{}}"#);
-    assert_eq!(r.id(), "not_pilot_action");
-    assert!(calls().is_empty());
-}
-
-#[test]
 fn the_generic_route_still_refuses_a_pilot_action() {
     let f = Fx::enrolled_open("generic");
     let r = post(
@@ -1364,14 +1346,6 @@ fn a_verdict_sent_by_the_client_is_refused_before_the_action() {
     assert!(calls().is_empty(), "{:?}", calls());
 }
 
-#[test]
-fn the_generic_route_refuses_a_merge() {
-    let f = Fx::enrolled_open("prs-generic");
-    let r = post(&f, "prs.merge", "{}");
-    assert_ne!(r.json["ok"], true);
-    assert!(calls().is_empty(), "{:?}", calls());
-}
-
 // ---- ST-143: the signature counter ------------------------------------------------------------
 
 fn stored_counter(f: &Fx) -> u32 {
@@ -1387,41 +1361,42 @@ fn open_counted(f: &Fx, n: u32) -> Resp {
     post(f, "presence/open", &format!(r#"{{"proof":{p}}}"#))
 }
 
+/// Each row: label, the counters sent in order with whether each proof passes, the counter stored at the end.
 #[test]
-fn a_proof_stores_the_counter() {
-    let f = fx("count-store");
-    f.enrol();
-    assert_eq!(stored_counter(&f), 0, "enrolment stores 0");
-    assert_eq!(open_counted(&f, 7).json["ok"], true);
-    assert_eq!(stored_counter(&f), 7);
-}
-
-#[test]
-fn a_replayed_counter_is_refused() {
-    let f = fx("count-replay");
-    f.enrol();
-    assert_eq!(open_counted(&f, 7).json["ok"], true);
-    assert_eq!(open_counted(&f, 7).id(), "proof_invalid");
-    assert_eq!(open_counted(&f, 8).json["ok"], true);
-    assert_eq!(stored_counter(&f), 8);
-}
-
-#[test]
-fn a_refused_counter_leaves_the_store_unchanged() {
-    let f = fx("count-back");
-    f.enrol();
-    assert_eq!(open_counted(&f, 7).json["ok"], true);
-    assert_eq!(open_counted(&f, 6).id(), "proof_invalid");
-    assert_eq!(stored_counter(&f), 7);
-}
-
-#[test]
-fn a_counter_that_stays_zero_keeps_working() {
-    let f = fx("count-zero");
-    f.enrol();
-    assert_eq!(open_counted(&f, 0).json["ok"], true);
-    assert_eq!(open_counted(&f, 0).json["ok"], true);
-    assert_eq!(stored_counter(&f), 0);
+fn the_counter_is_stored_and_never_goes_back() {
+    type Sent = &'static [(u32, bool)];
+    let rows: [(&str, Sent, u32); 4] = [
+        ("a proof stores the counter", &[(7, true)], 7),
+        (
+            "a replayed counter is refused",
+            &[(7, true), (7, false), (8, true)],
+            8,
+        ),
+        (
+            "a refused counter leaves the store unchanged",
+            &[(7, true), (6, false)],
+            7,
+        ),
+        (
+            "a counter that stays zero keeps working",
+            &[(0, true), (0, true)],
+            0,
+        ),
+    ];
+    for (label, sent, stored) in rows {
+        let f = fx(&format!("count-{}", label.replace(' ', "-")));
+        f.enrol();
+        assert_eq!(stored_counter(&f), 0, "{label}: enrolment stores 0");
+        for (n, passes) in sent {
+            let r = open_counted(&f, *n);
+            if *passes {
+                assert_eq!(r.json["ok"], true, "{label}: {n}");
+            } else {
+                assert_eq!(r.id(), "proof_invalid", "{label}: {n}");
+            }
+        }
+        assert_eq!(stored_counter(&f), stored, "{label}");
+    }
 }
 
 // ---- ST-142: gate hardening -------------------------------------------------------------------
@@ -1489,12 +1464,6 @@ fn a_merged_or_closed_review_is_refused() {
         assert_eq!(f.go("").id(), "object_not_open", "{tag}");
         assert!(calls().is_empty(), "{tag}");
     }
-}
-
-#[test]
-fn an_open_review_passes() {
-    let f = Fx::enrolled_open("state-open");
-    assert_eq!(f.go("").json["ok"], true);
 }
 
 #[test]

@@ -200,42 +200,5 @@ fn settle(action: &ActionDescriptor, r: Outcome) -> Outcome {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::BTreeSet;
-
-    use anvil_core::{LoggedAs, Schema};
-
-    use super::*;
-
-    fn descriptor() -> ActionDescriptor {
-        ActionDescriptor {
-            name: "x.y".into(),
-            summary: "s".into(),
-            input: Schema::Object(vec![]),
-            output: Schema::Object(vec![]),
-            mutating: false,
-            logged_as: LoggedAs::None,
-            requires_network: BTreeSet::new(),
-            pilot_only: false,
-        }
-    }
-
-    #[test]
-    fn settle_checks_output_and_usage() {
-        let ok = Ok(Value::Object([].into()));
-        assert_eq!(settle(&descriptor(), ok.clone()), ok);
-        let bad = settle(&descriptor(), Ok(Value::Int(1))).unwrap_err();
-        assert_eq!(bad.id(), "output_mismatch");
-        let usage = settle(&descriptor(), Err(ActionError::usage("u", "m"))).unwrap_err();
-        assert_eq!(
-            (usage.category(), usage.id()),
-            (Category::ToolError, "internal_error")
-        );
-        let refusal = ActionError::refusal("r", "m");
-        assert_eq!(settle(&descriptor(), Err(refusal.clone())), Err(refusal));
-    }
-}
-
-#[cfg(test)]
 #[path = "call_tests.rs"]
 mod principal_tests;

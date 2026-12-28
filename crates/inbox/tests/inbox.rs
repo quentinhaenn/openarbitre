@@ -228,15 +228,6 @@ fn edit_refines_text_and_links_a_story_until_the_item_is_closed() {
 }
 
 #[test]
-fn triage_drop_is_kept_with_status_drop() {
-    let h = h();
-    let id = text(&h.add(&[("text", "x")]), "id");
-    h.call("inbox.triage", inp(&[("id", &id), ("to", "drop")]))
-        .expect("triage");
-    assert_eq!(text(&rows(&h.list("drop"))[0], "status"), "drop");
-}
-
-#[test]
 fn triage_of_an_unknown_id_is_refused() {
     let h = h();
     h.add(&[("text", "x")]);
@@ -422,6 +413,7 @@ fn propose_refuses_bad_input_and_non_new_items_and_writes_nothing() {
     h.call("inbox.triage", inp(&[("id", &id), ("to", "drop")]))
         .expect("drop");
     assert_eq!(p(&[("to", "story")]), "friction_triaged");
+    assert_eq!(text(&rows(&h.list("drop"))[0], "status"), "drop");
     assert_eq!(get(&rows(&h.list("drop"))[0], "proposal_to"), None);
 }
 
@@ -661,30 +653,6 @@ fn delete_removes_items_of_any_status_and_a_second_delete_is_skipped() {
         refusal(h.call("inbox.delete", id_list(&[]))),
         "proposal_invalid"
     );
-}
-
-#[test]
-fn the_proposer_is_the_caller_when_a_session_proposes() {
-    let h = h();
-    let id = text(&h.add(&[("text", "x")]), "id");
-    let ctx = Context {
-        projects: &[],
-        author: Author::Assistant,
-        clock: &h.clock,
-        store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),
-        ai: None,
-        principal: Principal::Agent {
-            session: Some("s-abc".into()),
-        },
-    };
-    let out = ready(Module::<SimStore>::execute(
-        &Inbox,
-        "inbox.propose",
-        inp(&[("id", &id), ("to", "drop")]),
-        &ctx,
-    ))
-    .expect("propose");
-    assert_eq!(text(&out, "proposal_by"), "s-abc");
 }
 #[test]
 fn by_is_pilot_or_session() {

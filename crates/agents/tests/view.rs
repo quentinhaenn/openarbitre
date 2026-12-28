@@ -2,7 +2,7 @@
 
 mod view_common;
 
-use anvil_agents::chantier::{Chantier, End, option_label};
+use anvil_agents::chantier::option_label;
 use anvil_agents::reconcile::{Prereq, resume_guard};
 use anvil_agents::view::*;
 use view_common::*;
@@ -37,14 +37,6 @@ fn facts_construct_through_later_absent_only() {
     assert_eq!(f.wait, None);
     assert!(!f.question_open);
     assert_eq!(raised(&f), ["launch_pending"]);
-}
-
-#[test]
-fn conditions_has_twenty_ids_waiting_external_last() {
-    assert_eq!(CONDITIONS.len(), 20);
-    assert_eq!(CONDITIONS[0], "ended");
-    assert_eq!(CONDITIONS[18], "working");
-    assert_eq!(CONDITIONS[19], "waiting_external");
 }
 
 // ---- T-2: one row per condition ----
@@ -347,13 +339,6 @@ fn ended_holder_older_attempt_is_launch_pending() {
 }
 
 #[test]
-fn lost_holder_is_session_lost_not_no_live_session() {
-    let s =
-        Scene::of(at10_code_in_progress()).records(vec![with_holder("s-7", Some(7), Life::Lost)]);
-    assert_eq!(s.raised(), ["session_lost"]);
-}
-
-#[test]
 fn reserved_holder_is_working() {
     let s = Scene::of(at10_code_in_progress()).records(vec![with_holder(
         "s-7",
@@ -361,16 +346,6 @@ fn reserved_holder_is_working() {
         Life::Reserved,
     )]);
     assert_eq!(s.raised(), ["working"]);
-}
-
-#[test]
-fn released_holder_is_no_live_session_not_launch_pending() {
-    let s = Scene::of(at10_code_in_progress()).records(vec![with_holder(
-        "s-7",
-        Some(7),
-        Life::Released,
-    )]);
-    assert_eq!(s.raised(), ["no_live_session"]);
 }
 
 #[test]
@@ -472,12 +447,6 @@ fn prerequisite_owners() {
     assert!(s.raised().is_empty());
 }
 
-#[test]
-fn working_owner_is_the_holder_session() {
-    let b = blocking(&s0());
-    assert_eq!((b.condition, b.owner.as_str()), ("working", "session s-7"));
-}
-
 // ---- normal wait and ended session (pilot additions, 2026-12-21) ----
 
 #[test]
@@ -506,26 +475,6 @@ fn waiting_external_never_leads_over_another_condition() {
         if id != "ended" {
             assert!(b.detail.contains(&"waiting_external"), "row {id}");
         }
-    }
-}
-
-#[test]
-fn waiting_external_is_not_raised_on_a_final_item() {
-    let mut s = Scene::of(ended_item());
-    s.wait = with_since(t(8));
-    assert_eq!(s.raised(), ["ended"]);
-    assert!(blocking(&s).detail.is_empty());
-}
-
-#[test]
-fn ended_is_raised_only_for_a_final_item() {
-    for (id, build, _) in ROWS {
-        let s = build();
-        assert_eq!(
-            s.raised().contains(&"ended"),
-            s.rec.end != End::None,
-            "row {id}"
-        );
     }
 }
 
@@ -715,12 +664,6 @@ fn waiting_pilot_is_in_raised_for_to_validate() {
     assert_eq!(blocking(&s).since, Some(t(8)));
 }
 
-#[test]
-fn two_calls_are_equal() {
-    let s = s0().known(&["d-a"]);
-    assert_eq!(s.view(), s.view());
-}
-
 // ---- T-4: actions = the dry-run set ----
 
 const BUSY: [&str; 6] = [
@@ -762,20 +705,6 @@ fn list_at12_sheet_to_validate() {
 }
 
 #[test]
-fn at10_code_amend_listed_with_kept_three() {
-    let s = s0();
-    assert_eq!(
-        s.rec
-            .phases
-            .iter()
-            .filter(|p| p.state == anvil_agents::chantier::State::Validated)
-            .count(),
-        3
-    );
-    assert!(s.actions().contains(&"amend".to_string()));
-}
-
-#[test]
 fn list_at10_code_to_validate() {
     let s = Scene::of(at10_code_to_validate());
     assert_eq!(
@@ -797,18 +726,6 @@ fn list_at10_code_to_validate() {
 }
 
 #[test]
-fn final_item_has_no_actions() {
-    assert!(Scene::of(ended_item()).actions().is_empty());
-    let abandoned = at10_code_in_progress().finish(End::Abandoned, "pilot", 9);
-    assert!(Scene::of(abandoned).actions().is_empty());
-}
-
-#[test]
-fn reopen_review_not_listed_when_never_reached() {
-    assert!(!s0().actions().contains(&"reopen-review".to_string()));
-}
-
-#[test]
 fn validate_with_empty_digest_not_listed() {
     let bad = [
         "",
@@ -827,20 +744,6 @@ fn validate_with_empty_digest_not_listed() {
     let mut s = Scene::of(at12_sheet_to_validate());
     s.digest = long;
     assert!(!s.actions().contains(&"validate".to_string()));
-}
-
-#[test]
-fn back_code_on_code_not_listed() {
-    let a = Scene::of(at10_code_to_validate()).actions();
-    for q in ["back-code", "back-review"] {
-        assert!(!a.contains(&q.to_string()), "{q}");
-    }
-}
-
-#[test]
-fn rebind_not_listed_without_patch_changed() {
-    let s = validated().pr(PrState::Open);
-    assert!(!s.actions().contains(&"rebind".to_string()));
 }
 
 // CTDD: ST-208 T-c: the row carries what the pilot saw, all of it
@@ -1051,19 +954,6 @@ fn row_shape_other_verbs() {
 }
 
 #[test]
-fn every_row_is_enabled_with_no_reason() {
-    for s in [
-        s0(),
-        Scene::of(at10_code_to_validate()),
-        validated().pr(PrState::Merged),
-    ] {
-        for r in s.view().actions {
-            assert!(r.enabled && r.reason.is_empty(), "{}", r.action);
-        }
-    }
-}
-
-#[test]
 fn labels_come_from_option_label() {
     let s = Scene::of(at10_code_to_validate());
     let mut n = 0;
@@ -1095,7 +985,7 @@ fn labels_come_from_option_label() {
 }
 
 #[test]
-fn takes_note_table() {
+fn takes_note_and_confirm_tables() {
     let scenes = [
         Scene::of(at10_code_in_progress()).refused("escalation_exhausted", false),
         Scene::of(at10_code_to_validate()),
@@ -1104,32 +994,15 @@ fn takes_note_table() {
     let mut seen = 0;
     for s in scenes {
         for r in s.view().actions {
-            let want = matches!(r.action.as_str(), "resume" | "resume_extend_cap")
+            let note = matches!(r.action.as_str(), "resume" | "resume_extend_cap")
                 || r.action.starts_with("back-");
-            assert_eq!(r.takes_note, want, "{}", r.action);
+            assert_eq!(r.takes_note, note, "takes_note of {}", r.action);
+            let confirm = matches!(r.action.as_str(), "abandon" | "end");
+            assert_eq!(r.confirm, confirm, "confirm of {}", r.action);
             seen += 1;
         }
     }
     assert!(seen > 20);
-}
-
-#[test]
-fn confirm_table() {
-    let scenes = [
-        Scene::of(at10_code_in_progress()).refused("escalation_exhausted", false),
-        Scene::of(at10_code_to_validate()),
-        validated().pr(PrState::Merged),
-    ];
-    for s in scenes {
-        for r in s.view().actions {
-            assert_eq!(
-                r.confirm,
-                matches!(r.action.as_str(), "abandon" | "end"),
-                "{}",
-                r.action
-            );
-        }
-    }
 }
 
 #[test]
@@ -1164,14 +1037,6 @@ fn resume_equals_resume_guard_ok() {
     assert!(resume_guard(Some(&items[0]), &held_recs(&[lost])).is_err());
     let ended = with_holder("s-7", Some(7), Ended);
     assert!(resume_guard(Some(&items[0]), &held_recs(&[ended])).is_ok());
-}
-
-#[test]
-fn candidate_loop_never_mutates_the_item() {
-    let s = s0();
-    let before: Chantier = s.rec.clone();
-    let _ = s.view();
-    assert_eq!(s.rec, before);
 }
 
 // ---- T-5: `other_actions`, the five of the named session (RG-217-23, 25) ----

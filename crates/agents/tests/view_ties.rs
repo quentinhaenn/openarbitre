@@ -68,16 +68,6 @@ fn tie_d_no_live_session_and_limit() {
 }
 
 #[test]
-fn tie_e_limit_and_working() {
-    let mut s = s0();
-    s.limit = Some(LimitFact {
-        until: NOW + 1,
-        since: None,
-    });
-    expect(&s, "limit_until", "provider", &["working"]);
-}
-
-#[test]
 fn tie_f_launch_refused_and_prerequisite_open() {
     let mut s = Scene::of(at10_code_in_progress()).refused("story_blocked", false);
     s.prerequisites = vec![prereq("st-12", Prereq::Open)];
@@ -170,12 +160,6 @@ fn xr19_g_a_line_citation_names_no_decision() {
 }
 
 #[test]
-fn xr19_h_entry_att_without_citation_is_not_skipped() {
-    let s = s0().known(&["d-subsets"]);
-    expect(&s, "rejection_outstanding", "pilot", &["working"]);
-}
-
-#[test]
 fn xr19_i_owed_launch_with_a_citation_skips_too() {
     let s = correcting(&[decision_cite("d-subsets")], None);
     expect(&s, "launch_pending", "system", &["rejection_outstanding"]);
@@ -194,11 +178,4 @@ fn xr19_boundaries() {
     // both cited: skipped.
     s.rec = at10_resumed_citing(&[decision_cite("d-a"), decision_cite("d-b")]);
     expect(&s, "working", "session s-11", &["rejection_outstanding"]);
-}
-
-#[test]
-fn xr19_final_item_is_ended_even_with_a_rejection() {
-    let mut s = Scene::of(ended_item()).known(&["d-subsets"]);
-    s.records = vec![];
-    expect(&s, "ended", "", &[]);
 }

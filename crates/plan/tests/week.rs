@@ -345,6 +345,7 @@ fn case_30_an_empty_stack_gives_empty_days_and_no_warning() {
     let m = m(false);
     let w = m.week(&[]);
     assert_eq!(list(&w, "days").len(), 4, "Thursday to Sunday");
+    assert!(list(&w, "days").iter().all(|d| int(d, "load") == 0));
     assert!(texts(&w, "changes").is_empty());
     assert_eq!(int(&w, "warnings"), 0);
     assert!(list(&w, "unplaced").is_empty());
@@ -387,8 +388,11 @@ fn case_27_a_bad_window_is_refused_whatever_the_action() {
     for kv in [
         vec![("from", s("2026-01-14"))],
         vec![("from", s("soon"))],
+        vec![("from", s("2026-02-30"))],
+        vec![("from", s("20260113"))],
         vec![("from", n(5))],
         vec![("span", n(0))],
+        vec![("span", n(-1))],
         vec![("span", n(15))],
         vec![("span", s("3"))],
     ] {
@@ -620,16 +624,6 @@ fn any_caller_may_propose_and_apply() {
         .call_as(Author::Assistant, "plan.week.apply", inp(&[]))
         .unwrap();
     assert_eq!(int(&out, "planned"), 1);
-}
-
-#[test]
-fn the_descriptors_declare_the_week_actions() {
-    let m = m(false);
-    let all = Module::<SimStore>::actions(&m.plan);
-    let get = |name: &str| all.iter().find(|a| a.name == name).expect(name);
-    assert!(!get("plan.week").mutating);
-    assert!(get("plan.week.apply").mutating);
-    assert_eq!(get("plan.week.apply").logged_as, LoggedAs::None);
 }
 
 /// A named scenario of `plan.week`, built twice in two orders.

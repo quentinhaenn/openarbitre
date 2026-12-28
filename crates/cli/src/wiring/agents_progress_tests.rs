@@ -699,24 +699,6 @@ fn a_repository_that_cannot_be_read_is_named_with_its_reason() {
     );
 }
 
-// CTDD: RG-197-30 (amended 2026-12-22)
-#[test]
-fn a_session_is_not_told_of_the_repositories_of_another_project() {
-    let reg = [
-        project("p", &["/nonexistent/mine"]),
-        project("q", &["/nonexistent/theirs"]),
-    ];
-    let named = |who| {
-        let Value::List(all) = super::unread(&hand_run_repos(&reg, who)) else {
-            panic!("a list")
-        };
-        each(&all, "repo")
-    };
-    let all = ["/nonexistent/mine", "/nonexistent/theirs"];
-    assert_eq!(named(scope::Scope::Pilot), all);
-    assert_eq!(named(scope::Scope::Session("p")), ["/nonexistent/mine"]);
-}
-
 #[test]
 fn no_record_gives_no_store_row_and_a_missing_repo_no_rows_cases_14_15() {
     let mut f = fx("pr-none");

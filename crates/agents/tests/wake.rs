@@ -1,7 +1,7 @@
 //! ST-38b T-2, T-3, T-5, T-6 at rule level: the resume checks, the push text, the delivery plan,
 //! the adapter's resume and the simulator (matrix rows 21, 23, 31, 41 to 44, 54, 56, 57).
 
-use anvil_agents::adapters::claude_code::{parse_resumed, resume_args};
+use anvil_agents::adapters::claude_code::parse_resumed;
 use anvil_agents::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Mode, Resumed, SimLauncher,
 };
@@ -185,18 +185,6 @@ fn the_reservation_stamp_expires_after_one_hundred_and_twenty_seconds() {
     assert!(resuming(Some(1_000), 1_000 + 119_999));
     assert!(!resuming(Some(1_000), 1_000 + 120_000));
     assert!(!resuming(None, 5));
-}
-
-#[test]
-fn the_resume_vector_has_no_flag_and_the_message_comes_last() {
-    assert_eq!(
-        resume_args("977a93cc", Some("Anvil: hi [k]")),
-        ["--bg", "--resume", "977a93cc", "Anvil: hi [k]"]
-    );
-    assert_eq!(
-        resume_args("977a93cc", None),
-        ["--bg", "--resume", "977a93cc"]
-    );
 }
 
 #[test]

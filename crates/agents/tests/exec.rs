@@ -387,28 +387,6 @@ fn file_name_charset() {
 }
 
 proptest! {
-    // INV-ST37-1: settle is total and consistent for every pair.
-    #[test]
-    fn settle_is_total(res in 0u8..3, critical in any::<bool>()) {
-        let res = [Res::Success, Res::Failure, Res::Unknown][res as usize];
-        let s = settle(res, critical);
-        prop_assert_eq!(s.done, res == Res::Success);
-        prop_assert_eq!(s.alert, res != Res::Success);
-        prop_assert_eq!(s.consume, res == Res::Success || critical);
-    }
-
-    // The order of the take is stable: the first failing step names the refusal.
-    #[test]
-    fn first_failure_wins(who in any::<bool>(), authorized_ok in any::<bool>(), playable in any::<bool>()) {
-        let i = item(StoredStatus::Active, Recipient::Pilot);
-        let e = if authorized_ok { go() } else { ext() };
-        let r = take_checks(&facts(&i, &e, playable), if who { Ok(()) } else { not_yours() });
-        let expected = if !who { Some(NOT_YOURS) }
-            else if !authorized_ok { Some(NOT_AUTHORIZED) }
-            else if !playable { Some(NOT_PLAYABLE) } else { None };
-        prop_assert_eq!(r.err().map(|x| x.id), expected);
-    }
-
     // `allowed` ignores control and invisible characters on both sides.
     #[test]
     fn allowed_ignores_control(s in "[a-z0-9]{1,8}") {

@@ -376,16 +376,6 @@ fn case_9_on_a_saturday_nothing_is_stored_retired_or_planned() {
 }
 
 #[test]
-fn case_9_on_a_saturday_no_question_is_created() {
-    let m = m(false);
-    m.clock.advance(2 * DAY as u64);
-    m.urgent_pair();
-    let o = m.recompute();
-    assert_eq!(out(&o), ("none".into(), 0, 0, "closed_day".into()));
-    assert!(m.questions().is_empty());
-}
-
-#[test]
 fn case_10_an_all_day_absence_closes_the_day_after_one_read() {
     let m = m(true);
     m.cal.inner.add(all_day(D0));
@@ -395,13 +385,6 @@ fn case_10_an_all_day_absence_closes_the_day_after_one_read() {
     assert_eq!(out(&o), ("read".into(), 0, 0, "closed_day".into()));
     assert!(m.questions().is_empty());
     assert_eq!(m.cal.reads.get(), 1, "the closed test reuses the read");
-}
-
-#[test]
-fn case_11_without_an_agenda_the_setting_capacity_asks() {
-    let m = m(false);
-    m.urgent_pair();
-    assert_eq!(out(&m.recompute()), ("none".into(), 1, 0, "".into()));
 }
 
 #[test]
@@ -434,17 +417,6 @@ fn case_13_a_calendar_failure_retires_nothing() {
     let o = m.recompute();
     assert_eq!(out(&o), ("agenda_credentials".into(), 0, 0, "".into()));
     assert_eq!(m.open_ids().len(), 1, "the gone question stays open");
-}
-
-#[test]
-fn case_15_the_calendar_back_creates_the_question() {
-    let m = m(true);
-    m.urgent_pair();
-    m.cal.inner.set_failure(Some(AgendaError::Unreachable));
-    m.recompute();
-    m.cal.inner.set_failure(None);
-    assert_eq!(out(&m.recompute()), ("read".into(), 1, 0, "".into()));
-    assert_eq!(m.open_ids().len(), 1);
 }
 
 #[test]

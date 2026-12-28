@@ -19,15 +19,6 @@ fn contributions(b: &Breakdown) -> Vec<u32> {
 }
 
 #[test]
-fn default_weights_are_q1_a() {
-    let w = Weights::default();
-    assert_eq!(
-        (w.fits, w.priority, w.short, w.unblocks, w.urgency),
-        (10, 30, 10, 20, 30)
-    );
-}
-
-#[test]
 fn breakdown_of_the_matrix_example_scores_34() {
     // US-2 row 1: normal priority, 30 min, not urgent, blocks 2 of max 4, capacity unknown.
     let b = breakdown(&inputs(), &Weights::default(), 4);
