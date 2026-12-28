@@ -9,12 +9,6 @@ mod grouped_tests;
 mod adapter_launch;
 #[path = "adapter_resume.rs"]
 mod adapter_resume;
-#[path = "bound.rs"]
-mod bound;
-#[path = "change.rs"]
-mod change;
-#[path = "chantier.rs"]
-mod chantier;
 #[path = "claude_last_sign.rs"]
 mod claude_last_sign;
 #[path = "claude_model.rs"]
@@ -25,14 +19,10 @@ mod delivery;
 mod docker;
 #[path = "exec.rs"]
 mod exec;
-#[path = "gesture.rs"]
-mod gesture;
 #[path = "key.rs"]
 mod key;
 #[path = "launcher.rs"]
 mod launcher;
-#[path = "lease.rs"]
-mod lease;
 #[path = "limit.rs"]
 mod limit;
 #[path = "limit_event.rs"]
@@ -41,8 +31,6 @@ mod limit_event;
 mod mvp_fault_launcher;
 #[path = "orchestrator.rs"]
 mod orchestrator;
-#[path = "pilot.rs"]
-mod pilot;
 #[path = "reconcile_owed.rs"]
 mod reconcile_owed;
 #[path = "reconcile_plan.rs"]
@@ -63,8 +51,6 @@ mod router;
 mod session;
 #[path = "session_verbs.rs"]
 mod session_verbs;
-#[path = "view.rs"]
-mod view;
 #[path = "view_props.rs"]
 mod view_props;
 #[path = "view_ties.rs"]

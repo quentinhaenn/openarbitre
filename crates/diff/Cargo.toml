@@ -23,6 +23,9 @@ proptest = { workspace = true }
 name = "all"
 
 [[test]]
+name = "analyzers_misc"
+
+[[test]]
 name = "blobs"
 
 [[test]]

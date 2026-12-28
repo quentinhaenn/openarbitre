@@ -41,8 +41,6 @@ proptest = { workspace = true }
 # Test module `test` (crates/cli/src/wiring/test.rs); never shipped (ST-03 plan P-9).
 test-actions = ["anvil-calendar/test-actions"]
 
-# Acceptance tests spawning the binary with the test module: run with --all-features.
-
 [package.metadata.law]
 # law.verify also runs the tests that need this feature (REF-01, REF-02 of agents).
 features = ["test-actions"]
@@ -53,6 +51,14 @@ name = "all"
 
 [[test]]
 name = "agents_card"
+
+[[test]]
+name = "agents_chantier"
+required-features = ["test-actions"]
+
+[[test]]
+name = "agents_progress"
+required-features = ["test-actions"]
 
 [[test]]
 name = "agents_recovery_live"
@@ -85,6 +91,9 @@ required-features = ["test-actions"]
 [[test]]
 name = "network"
 required-features = ["test-actions"]
+
+[[test]]
+name = "project"
 
 [[test]]
 name = "s1_verdict"

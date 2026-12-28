@@ -13,8 +13,6 @@ mod account;
 mod analyzers_files;
 #[path = "analyzers_fixtures.rs"]
 mod analyzers_fixtures;
-#[path = "analyzers_misc.rs"]
-mod analyzers_misc;
 #[path = "analyzers_rules.rs"]
 mod analyzers_rules;
 #[path = "analyzers_tests.rs"]

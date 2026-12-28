@@ -1,6 +1,6 @@
 # ST-247: fast and small daily builds
 
-Light sheet, hand-run. Mandate of the pilot, 2026-12-28: turn incremental compilation back on, group the integration tests, measure both together. No business logic, no project rule changes. No merge, no deployment.
+Hand-run. Light for every crate but `cli`: its helpers (`crates/cli/tests/support/**`) are always Full, so that commit stands alone and waits for the pilot's validation. Mandate of the pilot, 2026-12-28: turn incremental compilation back on, group the integration tests, measure both together. No business logic, no project rule changes. No merge, no deployment.
 
 ## Need
 
@@ -13,6 +13,7 @@ After an edit, a build takes 7 to 36 s and a build folder several GB. Two causes
 - **RG-247-3** A file keeps its own program when it needs one:
   - it starts its own program again by test name (`current_exe`), or changes the environment or the folder of the process;
   - it installs something for the whole process (the SQLite test VFS);
+  - it carries a `// CTDD:` tag: the machine seals a red test with `cargo test --test <file>`;
   - a law names one of its tests, or a rule or a documented command names its program (`conformance`, `s1_verdict`, `*_live`, the cost probes).
 - **RG-247-4** `required-features` of a grouped file becomes `#[cfg(feature = "...")]` on its line, with the same feature.
 - **RG-247-5** The set of tests is the same before and after, file by file and name by name, `#[ignore]` included. Only additions: the test of RG-247-2, once per grouped crate.
@@ -29,4 +30,4 @@ After an edit, a build takes 7 to 36 s and a build folder several GB. Two causes
 
 ## Out of scope
 
-`law.rs`, `scripts/full-paths.toml` files, `crates/cli/tests/support/**`, `AGENTS.md`. Shared build folders. Cleaning `target-a`, `target-b`, `target-c`.
+`law.rs`, `AGENTS.md`. In `crates/cli/tests/support/**`, only the name of the temporary folder of `tmp()` changes. Not grouped, too few programs to gain: `calendar`, `inbox`, `memory`, `prs`, `sources`. Shared build folders. Cleaning `target-a`, `target-b`, `target-c`.

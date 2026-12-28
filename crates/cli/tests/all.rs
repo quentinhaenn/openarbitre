@@ -7,9 +7,6 @@ mod grouped_tests;
 
 mod support;
 
-#[cfg(feature = "test-actions")]
-#[path = "agents_chantier.rs"]
-mod agents_chantier;
 #[path = "agents_deposit.rs"]
 mod agents_deposit;
 #[path = "agents_epic.rs"]
@@ -19,9 +16,6 @@ mod agents_epic;
 mod agents_exec;
 #[path = "agents_orchestrator.rs"]
 mod agents_orchestrator;
-#[cfg(feature = "test-actions")]
-#[path = "agents_progress.rs"]
-mod agents_progress;
 #[path = "agents_reply.rs"]
 mod agents_reply;
 #[path = "agents_report.rs"]
@@ -90,8 +84,6 @@ mod pilot_only;
 #[cfg(feature = "test-actions")]
 #[path = "plan.rs"]
 mod plan;
-#[path = "project.rs"]
-mod project;
 #[path = "repo_reads.rs"]
 mod repo_reads;
 #[cfg(feature = "test-actions")]

@@ -19,8 +19,6 @@ serde_json = { workspace = true }
 # SimClock (clock.rs), for tests and simulated devices.
 sim = []
 
-# Tests using SimClock: run with --all-features (CI: 10-st01-tests.sh).
-
 # Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
 [[test]]
 name = "all"

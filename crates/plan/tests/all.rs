@@ -27,10 +27,8 @@ mod current;
 mod draw;
 #[path = "durations.rs"]
 mod durations;
-#[cfg(feature = "sim")]
 #[path = "plan.rs"]
 mod plan;
-#[cfg(feature = "sim")]
 #[path = "props.rs"]
 mod props;
 #[cfg(feature = "sim")]
