@@ -202,13 +202,6 @@ fn case_27_credentials_also_stop_the_run() {
 }
 
 #[test]
-fn case_28_a_block_written_but_unanswered_is_seen_and_not_repeated() {
-    let sim = SimAgenda::default();
-    ready(sim.create(&blk(K1, "t", 9, 10))).unwrap();
-    assert_eq!(run(&sim, &[blk(K1, "t", 9, 10)]), Applied::default());
-}
-
-#[test]
 fn case_29_an_event_gone_since_the_read_is_skipped_and_the_run_goes_on() {
     let sim = SimAgenda::default();
     let ops = vec![

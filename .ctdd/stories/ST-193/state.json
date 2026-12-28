@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-193/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-193/01_story.md"
     },
     "2_specs": {
       "status": "skipped"
@@ -29,7 +29,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-193/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-193/07_review.md"
     }
   },
   "tasks": {

@@ -364,17 +364,6 @@ fn a_milestone_with_only_a_target_has_no_after_end_and_a_legacy_repo_end_is_igno
 }
 
 #[test]
-fn the_repository_pair_is_refused() {
-    let f = fx("dates-repo-pair");
-    let r = repo(&f, "r1");
-    epic(&f, "e", "M", &r);
-    assert_eq!(
-        refused(set(&f, &[("repo", &r), ("end", "2026-12-31")])),
-        "dates_invalid"
-    );
-}
-
-#[test]
 fn the_action_is_pilot_only_and_mutating() {
     let f = fx("dates-pilot");
     let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);

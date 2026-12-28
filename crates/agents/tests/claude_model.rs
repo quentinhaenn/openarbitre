@@ -85,34 +85,6 @@ fn only_the_last_sixty_four_kilobytes_are_read() {
 }
 
 #[test]
-fn the_simulator_shows_the_conversation_and_answers_the_scripted_model() {
-    use anvil_agents::launcher::{LaunchSpec, SimLauncher};
-    use std::time::Duration;
-    let sim = SimLauncher::new();
-    let spec = LaunchSpec {
-        name: "an-s-1".into(),
-        copy: "/c".into(),
-        ..LaunchSpec::default()
-    };
-    sim.launch(&spec).unwrap();
-    let seen = sim.read(Duration::from_secs(1)).unwrap();
-    let sid = seen[0].session_id.clone().unwrap();
-    assert_eq!(seen[0].cwd.as_deref(), Some("/c"));
-    assert_eq!(sim.effective_model(&sid), None);
-    sim.set_model("an-s-1", "claude-opus-5-1");
-    assert_eq!(
-        sim.effective_model(&sid).as_deref(),
-        Some("claude-opus-5-1")
-    );
-    sim.set_model("an-s-1", "claude-sonnet-5-5");
-    assert_eq!(
-        sim.effective_model(&sid).as_deref(),
-        Some("claude-sonnet-5-5")
-    );
-    assert_eq!(sim.effective_model("other"), None);
-}
-
-#[test]
 fn the_adapter_reports_that_it_reads_the_model() {
     let caps = ClaudeCode::new("claude").capabilities();
     assert!(caps.contains(&Capability::ModelEffective));

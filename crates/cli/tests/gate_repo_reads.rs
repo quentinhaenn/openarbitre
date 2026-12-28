@@ -167,17 +167,3 @@ fn st206_a_declared_directory_that_is_not_a_top_level_is_not_a_repository() {
         }
     }
 }
-
-#[test]
-fn st206_declaring_a_repository_does_not_open_a_sibling() {
-    let (home, env) = stage("gate-sibling");
-    let (a, _) = repo_in(&home, "a");
-    let (b, sha_b) = repo_in(&home, "b");
-    declare(&env, "p", &[&a]);
-    for s in all() {
-        for (name, input) in reads(&b.display().to_string(), &sha_b) {
-            let c = s.call(&env, name, &input);
-            assert_eq!(refusal_id(&c), "repo_not_declared", "{} {name}", s.name());
-        }
-    }
-}

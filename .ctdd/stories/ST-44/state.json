@@ -6,14 +6,14 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-44/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-44/01_story.md",
       "history": [
-        ".ctdd/stories/ST-44/history/01_story_v1.md"
+        "dec65256:.ctdd/stories/ST-44/history/01_story_v1.md"
       ]
     },
     "1b_ux": {
       "status": "done",
-      "file": ".ctdd/stories/ST-44/01b_ux.md",
+      "file": "dec65256:.ctdd/stories/ST-44/01b_ux.md",
       "note": "CLI surface the session reads; pilot actions named for ST-36"
     },
     "2_specs": {
@@ -21,7 +21,7 @@
       "file": ".ctdd/stories/ST-44/02_specs.md",
       "version": 2,
       "history": [
-        ".ctdd/stories/ST-44/history/02_specs_v1.md"
+        "dec65256:.ctdd/stories/ST-44/history/02_specs_v1.md"
       ],
       "questions_for_quentin": [
         "Q1",
@@ -33,21 +33,21 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-44/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-44/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-44/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-44/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-44/zones.toml",
       "history": [
-        ".ctdd/stories/ST-44/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-44/history/04_plan_v1.md"
       ],
       "note": "3 PRs, 7 tasks, 350 min; no mutation task (suspended)"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-44/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-44/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -86,7 +86,7 @@
         }
       ],
       "history": [
-        ".ctdd/stories/ST-44/history/05_da_review_v1.md"
+        "dec65256:.ctdd/stories/ST-44/history/05_da_review_v1.md"
       ]
     },
     "6_skeleton": {
@@ -108,7 +108,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-44/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-44/07_review.md",
       "reviewer": "APPROVED, 5 minor notes accepted",
       "ponytail_review": "no cut worth making",
       "added_scope": "agents.gesture.show (read action)"

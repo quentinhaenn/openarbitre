@@ -4,7 +4,7 @@
   "cycle": "light",
   "current_phase": 7,
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-93/01_story.md", "note": "light cycle: one sheet"},
+    "1_story": {"status": "done", "file": "dec65256:.ctdd/stories/ST-93/01_story.md", "note": "light cycle: one sheet"},
     "7_implementation": {"status": "done", "note": "T-1, T-2 in one PR"},
     "8_review": {"status": "done", "verdict": "SKIPPED", "note": "pilot decision 2026-12-08: no review agent, CI green = merge"}
   },

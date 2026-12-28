@@ -23,6 +23,10 @@ You remain responsible for the code you submit, whoever or whatever wrote it.
 
 Each file has a zone that says how strictly it is checked: `Full` (strictest), `Std` or `Gen`. Zones are declared in `.ctdd/stories/ST-xx/zones.toml`; the strictest declaration wins and an undeclared file is `Full`. Format: [docs/ci.md](docs/ci.md).
 
+## Archived documents
+
+The documents of closed stories that nothing reads any more were removed from the tree; git keeps them at commit `dec65256`, which is on `main`. In a `state.json`, `dec65256:<path>` names such a document: read it with `git show dec65256:<path>`. A bare file name in an old note resolves the same way, under its story's folder; `git ls-tree -r --name-only dec65256 .ctdd/stories/ST-xx` lists that folder. The proof named by a phase's `ref` stays in the tree when it is a file of its own ([contract](docs/contract/ST-233.md)).
+
 ## Language
 
 Everything public in this repository is written in English: code, comments, messages, docs. The ST-01 cycle documents in `.ctdd/` are kept in French as history; they are not translated. `docs/glossary.md` maps their terms to the names used in the code and defines the project's terms.

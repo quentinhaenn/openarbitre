@@ -7,23 +7,23 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-104/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-104/01_story.md"
     },
     "2_specs": {
       "status": "done",
-      "file": ".ctdd/stories/ST-104/02_specs.md"
+      "file": "dec65256:.ctdd/stories/ST-104/02_specs.md"
     },
     "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-104/03_architecture.md"
+      "file": "dec65256:.ctdd/stories/ST-104/03_architecture.md"
     },
     "4_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-104/05_devil.md"
+      "file": "dec65256:.ctdd/stories/ST-104/05_devil.md"
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-104/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-104/04_plan.md"
     },
     "6_implementation": {
       "status": "done"

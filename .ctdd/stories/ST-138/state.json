@@ -1,7 +1,7 @@
 {
   "feature": "ST-138 \u2014 agents: escalation, quota mode and launch wiring",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
+  "source": "audit 2026-12-09, chantier 4 (dec65256:.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
   "current_phase": 8,
   "phases": {
@@ -11,7 +11,7 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-138/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-138/04_plan.md"
     },
     "4_devil_advocate": {
       "status": "done",

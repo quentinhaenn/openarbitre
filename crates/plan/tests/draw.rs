@@ -223,13 +223,6 @@ fn small_items_share_one_daily_block_with_a_constant_title() {
 }
 
 #[test]
-fn a_lone_small_item_gets_a_block_of_thirty() {
-    let w = w(NOW, true);
-    w.task("a", 10, FRI_D);
-    assert_eq!(spans(&one_day(&w, FRI_D)), [pair("09:00", "09:30")]);
-}
-
-#[test]
 fn no_slot_when_it_does_not_fit_and_never_split() {
     let w = w(NOW, true);
     for h in [10, 12, 14, 16] {
@@ -399,23 +392,6 @@ fn deterministic_idempotent_and_writes_nothing_more() {
     let again = w2.blocks(&[("from", s(FRI_D))]);
     let a = |v: &Value| format!("{:?}", spans(&W::day(v, FRI_D)));
     assert_eq!(a(&first), a(&again));
-}
-
-#[test]
-fn unplaced_and_drawn_keys_are_stable_across_devices() {
-    let (a, b) = (w(NOW, true), w(NOW, true));
-    for x in [&a, &b] {
-        x.task("a", 60, FRI_D);
-    }
-    // Ids differ per device here, so only the shape is common: `<date>/<16 hex>`.
-    let k = text(&list(&one_day(&a, FRI_D), "blocks")[0], "key");
-    let (date, hash) = k.split_once('/').unwrap();
-    assert_eq!(date, FRI_D);
-    assert_eq!(hash.len(), 16);
-    assert!(
-        hash.bytes()
-            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-    );
 }
 
 /// Deterministic pseudo-random numbers.

@@ -7,24 +7,24 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-201/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-201/01_story.md"
     },
     "2_specs": {
       "status": "done",
-      "file": ".ctdd/stories/ST-201/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-201/01_story.md"
     },
     "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-201/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-201/01_story.md"
     },
     "4_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-201/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-201/05_da_review.md",
       "note": "15 objections, all accepted, folded in 01_story.md"
     },
     "5_plan": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-201/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-201/01_story.md",
       "zones": ".ctdd/stories/ST-201/zones.toml",
       "note": "validated by the pilot 2026-12-20 (wave 0 plans, mvp/README.md log row 2026-12-20; execution.md section 2), #497",
       "by": "pilot",
@@ -33,14 +33,14 @@
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-201/06_skeleton.md"
+      "file": "dec65256:.ctdd/stories/ST-201/06_skeleton.md"
     },
     "7_implementation": {
       "status": "done"
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-201/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-201/07_review.md"
     }
   },
   "plan": {

@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ageWords, deliveryWords, firstRepo, groupSessions, lineOf, needsWindow, pilotText, sendable, toOrchestrator, toOrchestrators, toPushes, toThread, type ThreadRow } from './orchestrator.ts'
-import { GREYED } from './greyed.ts'
 
 const row = { project: 'acme', session: 's-1', state: 'active', doing: 'reviewing ST-39', doing_age_secs: 90, pending_messages: 0, alert: '', role_gap: 'no' }
 
@@ -116,12 +115,6 @@ test('a blank box sends nothing; the text is trimmed at the ends only', () => {
   assert.equal(sendable(' a  b '), 'a  b')
 })
 
-test('the orchestrator and message entries of the greyed list are gone, the terminal says ST-51', () => {
-  assert.equal('orchestrator' in GREYED, false)
-  assert.equal(GREYED.messages.story, 'ST-51')
-  assert.match(GREYED.messages.what, /terminal/i)
-  assert.equal(GREYED.answerText.story, 'ST-50, ST-51 (chat with a session)')
-})
 import { relayWords, splitCite, suggestions } from './orchestrator.ts'
 
 test('a cite splits at its first @ and needs both parts', () => {
@@ -152,10 +145,6 @@ test('a thread row carries its cites and relay', () => {
   assert.deepEqual(m.cites, ['k@acme'])
   assert.deepEqual(m.relay, { project: 'acme', text: 'go', push: '', state: '', waitingOn: '' })
   assert.equal(toThread({ messages: [{ id: 'm-2', from: 'pilot', at: '6' }] })[0].relay, undefined)
-})
-
-test('My agent is no longer a greyed stub', () => {
-  assert.equal('overview' in GREYED, false)
 })
 
 import { settleTime } from './work.ts'

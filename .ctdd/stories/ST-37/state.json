@@ -6,14 +6,14 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-37/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-37/01_story.md"
     },
     "2_specs": {
       "status": "done",
       "file": ".ctdd/stories/ST-37/02_specs.md",
       "version": 2,
       "history": [
-        ".ctdd/stories/ST-37/history/02_specs_v1.md"
+        "dec65256:.ctdd/stories/ST-37/history/02_specs_v1.md"
       ],
       "questions_for_quentin": [
         "Q-ST37-1",
@@ -24,22 +24,22 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-37/03_archi.md",
+      "file": "dec65256:.ctdd/stories/ST-37/03_archi.md",
       "note": "typestate chosen for the in-process lease lifecycle (three plain structs, no markers); recorded in the file"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-37/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-37/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-37/zones.toml",
       "history": [
-        ".ctdd/stories/ST-37/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-37/history/04_plan_v1.md"
       ],
       "note": "3 PRs: T-1 pure rules; T-2 to T-5 lease, run, recovery, interrupt; T-6, T-7 source read and docs"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-37/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-37/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -96,9 +96,9 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-37/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-37/07_review.md",
       "verdict": "APPROVED",
-      "pr_body": ".ctdd/stories/ST-37/pr_body.md"
+      "pr_body": "dec65256:.ctdd/stories/ST-37/pr_body.md"
     }
   },
   "ddd_zone": "core",

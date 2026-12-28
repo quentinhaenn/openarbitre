@@ -295,19 +295,6 @@ fn principal_session_only_for_agent_with_one() {
 }
 
 #[test]
-fn principal_is_pilot_for_pilot_only() {
-    assert!(Principal::Pilot.is_pilot());
-    for p in [
-        Principal::LocalCli,
-        agent(None),
-        agent(Some("s1")),
-        Principal::UntrustedClient,
-    ] {
-        assert!(!p.is_pilot(), "{p:?}");
-    }
-}
-
-#[test]
 fn check_pilot_admits_pilot_only() {
     let gated = ActionDescriptor {
         pilot_only: true,

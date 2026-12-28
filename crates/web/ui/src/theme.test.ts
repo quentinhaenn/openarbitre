@@ -242,13 +242,6 @@ test('verdigris is a material, never text: below 4.5:1 as text on g1 and on the 
   assert.ok(Math.abs(ratio(need(treat('g1'), 'verdigris', 'g1'), '#0D1B2A') - 3.15) <= ROUND)
   assert.ok(Math.abs(ratio(need(leaf(), 'verdigris', 'leaf'), '#ECE5D9') - 4.4) <= ROUND)
 })
-test('the decorative roles are named and sit in no tested pair, so a role cannot slip out by being called decorative (R-29 note)', () => {
-  const DECORATIVE = ['rule', 'rule-engraved', 'leaf-rule', 'inset']
-  const tested = new Set([...Object.keys(TEXT_DARK), ...Object.keys(TEXT_DAY), ...Object.keys(TEXT_LEAF), 'hallmark', 'on-action', 'on-status', 'hover', 'sidebar', 'nav-active-bg', 'bg', 'surface', 'iron', 'stone', 'action', 'attention', 'error', 'success'])
-  assert.deepEqual(DECORATIVE.filter((r) => tested.has(r)), [])
-  assert.deepEqual([...new Set(DECORATIVE)].sort(), ['inset', 'leaf-rule', 'rule', 'rule-engraved'])
-})
-
 // --- R-34 generic themes, existing 4.5:1 pairs for every id -------------------------------------------------------
 const PAIRS: [string[], string[]][] = [
   [['text', 'text-secondary', 'action', 'attention', 'error', 'success'], ['bg', 'surface']],

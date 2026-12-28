@@ -199,13 +199,20 @@ mod tests {
     }
 
     #[test]
-    fn the_action_is_offered_to_the_interface_only() {
+    fn the_actions_are_offered_to_the_interface_only() {
         use anvil_core::{Author, check_pilot};
-        let a = &descriptors()[0];
-        assert!(a.pilot_only);
-        assert!(check_pilot(a, Author::UiUser).is_ok());
-        for who in [Author::CliUser, Author::Assistant, Author::System] {
-            assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
+        let d = descriptors();
+        assert_eq!(
+            d.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+            [NAME, SUGGEST]
+        );
+        for a in &d {
+            assert!(a.pilot_only, "{}", a.name);
+            assert!(check_pilot(a, Author::UiUser).is_ok(), "{}", a.name);
+            for who in [Author::CliUser, Author::Assistant, Author::System] {
+                let e = check_pilot(a, who).unwrap_err();
+                assert_eq!(e.id(), "pilot_only", "{} {who:?}", a.name);
+            }
         }
     }
 
@@ -242,19 +249,6 @@ mod tests {
     fn the_scan_stops_at_its_budget() {
         let h = tree("budget");
         assert!(repos(&[(h.clone(), 1), (h.join("w"), 3)], Duration::ZERO).is_empty());
-    }
-
-    #[test]
-    fn suggest_is_offered_to_the_interface_only() {
-        use anvil_core::{Author, check_pilot};
-        let a = &descriptors()[1];
-        assert_eq!(a.name, SUGGEST);
-        assert!(a.pilot_only);
-        assert!(check_pilot(a, Author::UiUser).is_ok());
-        assert_eq!(
-            check_pilot(a, Author::Assistant).unwrap_err().id(),
-            "pilot_only"
-        );
     }
 
     #[test]

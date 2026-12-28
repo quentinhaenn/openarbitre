@@ -94,7 +94,7 @@ Also taken: #476 replayed as an open synthetic PR in `F-476` (S3); S-A5 PR 2 on 
 
 ## C-X cases
 
-Defined in C's [answers to the review](workshop/09-review-answers.md#scenarios-of-the-first-pass) (`f2fb768f`), prototype URLs included. All kept as variants:
+Defined in C's answers to the review (`f2fb768f`), prototype URLs included. All kept as variants:
 
 | Case | What the pilot must understand | Scenario |
 |---|---|---|

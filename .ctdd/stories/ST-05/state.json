@@ -6,8 +6,8 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-05/01_story.md",
-      "ux": ".ctdd/stories/ST-05/01b_ux.md"
+      "file": "dec65256:.ctdd/stories/ST-05/01_story.md",
+      "ux": "dec65256:.ctdd/stories/ST-05/01b_ux.md"
     },
     "2_specs": {
       "status": "done",
@@ -19,20 +19,20 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-05/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-05/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-05/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-05/04_plan.md",
       "version": 2,
       "history": [
-        ".ctdd/stories/ST-05/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-05/history/04_plan_v1.md"
       ],
       "note": "v2 folds DA F-1 to F-9; gates: human go + ST-A1 PR 1 merged (requests A1-R1 to R6)"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-05/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-05/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -77,7 +77,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-05/pr_body.md",
+      "file": "dec65256:.ctdd/stories/ST-05/pr_body.md",
       "open": [
         "foundation has no done->deleted (worked around: reopen+delete in one apply)",
         "foundation Update does not refuse a done item (checked in plan only, P-6)",

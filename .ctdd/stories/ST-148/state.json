@@ -1,7 +1,7 @@
 {
   "feature": "ST-148 \u2014 forge reads use the account of the environment (chantier 5)",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic dec65256:.ctdd/cadre/refonte-5-epics.md",
   "cycle": "full",
   "current_phase": 5,
   "phases": {
@@ -15,7 +15,7 @@
     },
     "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-148/03_architecture.md"
+      "file": "dec65256:.ctdd/stories/ST-148/03_architecture.md"
     },
     "4_devil_advocate": {
       "status": "done",

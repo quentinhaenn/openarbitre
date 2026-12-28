@@ -4,18 +4,18 @@
   "source": ".ctdd/cadre/history/04_plan_v3.md § ST-08",
   "current_phase": "8_review",
   "phases": {
-    "1_story": { "status": "done", "file": ".ctdd/stories/ST-08/01_story.md" },
+    "1_story": { "status": "done", "file": "dec65256:.ctdd/stories/ST-08/01_story.md" },
     "2_specs": {
       "status": "done",
       "file": ".ctdd/stories/ST-08/02_specs.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3"],
       "note": "defaults taken, see arbitrations.md"
     },
-    "3_archi": { "status": "done", "file": ".ctdd/stories/ST-08/03_archi.md" },
-    "4_plan": { "status": "done", "file": ".ctdd/stories/ST-08/04_plan.md", "zones": ".ctdd/stories/ST-08/zones.toml" },
+    "3_archi": { "status": "done", "file": "dec65256:.ctdd/stories/ST-08/03_archi.md" },
+    "4_plan": { "status": "done", "file": "dec65256:.ctdd/stories/ST-08/04_plan.md", "zones": ".ctdd/stories/ST-08/zones.toml" },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-08/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-08/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -30,7 +30,7 @@
       "status": "done",
       "mutation": "suspended; catch-up targets: crates/plan/src/duration.rs, crates/plan/src/lib.rs"
     },
-    "8_review": { "status": "done", "file": ".ctdd/stories/ST-08/07_review.md" }
+    "8_review": { "status": "done", "file": "dec65256:.ctdd/stories/ST-08/07_review.md" }
   },
   "tasks": {
     "T-1": { "status": "done", "note": "duration.rs tokens, similar, propose with unit tests", "at": "2026-12-07T00:00:00+00:00" },

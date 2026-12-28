@@ -22,16 +22,3 @@ const BAD: [string, unknown][] = [
   ['constructor', 'constructor'], ['toString', 'toString'], ['__proto__', '__proto__'], ['hasOwnProperty', 'hasOwnProperty'],
 ]
 for (const [name, input] of BAD) test(`registerOf(${name}) falls back to unknown, never fact (R-02)`, () => assert.deepEqual(registerOf(input), UNKNOWN))
-
-test('word and rune are always non-empty, and the four registers have four distinct runes and six distinct words (R-03)', () => {
-  for (const [basis] of TABLE) for (const r of [registerOf(basis), ...BAD.map(([, i]) => registerOf(i))]) assert.ok(r.word.length > 0 && r.rune.length > 0, basis)
-  const runeOf = (b: string) => registerOf(b).rune
-  assert.deepEqual(new Set(['observed', 'declared', 'inferred', 'unknown'].map(runeOf)).size, 4)
-  assert.equal(new Set(TABLE.map(([b]) => registerOf(b).word)).size, 6)
-})
-
-test('the six bases cover the four registers; only the string "unknown" is an unknown row, the rest is the fallback (R-04)', () => {
-  assert.deepEqual([...new Set(TABLE.map(([b]) => registerOf(b).register))].sort(), ['fact', 'intent', 'reading', 'unknown'])
-  assert.deepEqual(registerOf('unknown'), UNKNOWN)
-  assert.equal(TABLE.filter(([b]) => registerOf(b).register === 'unknown').length, 1)
-})

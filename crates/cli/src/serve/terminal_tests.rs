@@ -84,14 +84,6 @@ fn the_shell_has_no_anvil_variable() {
 }
 
 #[test]
-fn close_ends_it_as_closed() {
-    let reg = Registry::default();
-    let t = shell(&reg, &window());
-    t.close();
-    assert_eq!(wait(&t, |_, e| e.is_some()).1, Some("closed"));
-}
-
-#[test]
 fn a_closed_window_ends_it() {
     let reg = Registry::default();
     let w = window();

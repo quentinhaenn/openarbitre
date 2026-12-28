@@ -16,15 +16,15 @@
     },
     "3_architecture": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-102/03_architecture.md"
+      "file": "dec65256:.ctdd/stories/ST-102/03_architecture.md"
     },
     "4_devil_advocate": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-102/05_devil.md"
+      "file": "dec65256:.ctdd/stories/ST-102/05_devil.md"
     },
     "5_plan": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-102/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-102/04_plan.md"
     },
     "6_skeleton": {
       "status": "skipped",

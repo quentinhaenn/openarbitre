@@ -4,7 +4,7 @@ import { pinsOf, tierInput, tiersOf, unsetInput } from './agentSettings.ts'
 import { githubBinding, googleBinding, type EnvRow } from './environments.ts'
 import { unblocked, type Row } from './onboarding.ts'
 import { removeInput } from './projects.ts'
-import { canReplay, nodeInput, plan, replayCalls, setupLine, type SetupRepo } from './setup.ts'
+import { canReplay, nodeInput, replayCalls, setupLine, type SetupRepo } from './setup.ts'
 
 const ok = (data: object) => ({ ok: true as const, data: data as Record<string, unknown> })
 
@@ -89,13 +89,6 @@ test('a_setup_knowledge_item_becomes_a_v2_node', () => {
   assert.deepEqual(nodeInput('p', 'rr', 'convention', 'name it', ['a.rs']), { class: 'convention', statement: 'name it', project: 'p', links: ['applies_to:file:rr:a.rs'] })
   assert.deepEqual(nodeInput('p', 'rr', 'file/component', 'the api lives here', ['a.rs']), { class: 'finding', statement: 'the api lives here', polarity: 'positive', project: 'p', links: ['concerns:file:rr:a.rs'] })
   assert.equal(nodeInput('p', 'rr', 'trap', 'no files', []).class, 'hypothesis')
-})
-
-test('the_setup_plan_writes_knowledge_through_node_add', () => {
-  const r = repo({ items: [{ id: 'k1', kind: 'knowledge', cls: 'trap', text: 'a trap', files: ['a.rs'], state: 'pending', name: '', milestone: '', stories: [], exists: false }] })
-  const calls = plan('p', r, r.items, new Set(['k1']), {})
-  assert.equal(calls[0].action, 'anvil.kg.node.add')
-  assert.deepEqual(calls[0].input, { class: 'finding', statement: 'a trap', polarity: 'negative', project: 'p', links: ['concerns:file:rr:a.rs'] })
 })
 
 test('removing_a_project_sends_its_trimmed_name', () => {

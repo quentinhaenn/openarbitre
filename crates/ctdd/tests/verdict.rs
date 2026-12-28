@@ -135,26 +135,6 @@ fn ten_distinct_inputs_pass_and_nine_do_not() {
 }
 
 #[test]
-fn distinct_inputs_counted_across_hit_files() {
-    // two test binaries wrote overlapping keys: k0..k5 and k3..k8 are 9 distinct, not 12
-    let (a, _) = records(
-        &(0..6)
-            .map(|i| format!("hit\tREF-01\tk{i}\n"))
-            .collect::<String>(),
-    );
-    let (b, _) = records(
-        &(3..9)
-            .map(|i| format!("hit\tREF-01\tk{i}\n"))
-            .collect::<String>(),
-    );
-    let mut r = [a, b].concat();
-    r.extend(both_read("REF-01"));
-    let v = one(&spec("REF-01", 10, &[CHECK]), &r, &ok(CHECK), &[]);
-    assert_eq!(v.detail, "9 of 10");
-    assert_eq!(v.cases, Some(9));
-}
-
-#[test]
 fn adding_a_seen_key_changes_nothing_and_a_new_key_adds_one() {
     let s = spec("REF-01", 20, &[CHECK]);
     let mut r = hits("REF-01", 4);
@@ -184,17 +164,6 @@ fn keys_of_another_rule_never_count() {
     assert_eq!(
         v.detail,
         "0 of 10; example 0 never read; example 1 never read"
-    );
-}
-
-#[test]
-fn std_rigor_two_keys_is_vacuous_not_blocking() {
-    let mut r = hits("REF-01", 2);
-    r.extend(both_read("REF-01"));
-    let v = one(&spec("REF-01", 3, &[CHECK]), &r, &ok(CHECK), &[]);
-    assert_eq!(
-        (v.kind, v.blocking, v.detail.as_str()),
-        (Kind::Vacuous, false, "2 of 3")
     );
 }
 

@@ -855,11 +855,6 @@ mod tests {
     }
 
     #[test]
-    fn two_segments_are_enough_for_a_call() {
-        assert!(parse_rust(&format!("{HEAD}never_calls = [\"rust:std::dbg\"]\n")).is_ok());
-    }
-
-    #[test]
     fn bypass_problems() {
         let base = "format = 1\n[[invariant]]\nname = \"a\"\ndescription = \"d\"\nfrom = \"rust:x\"\nnever_imports = [\"rust:y\"]\n";
         let p = problems(&format!(

@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-81/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-81/01_story.md",
       "note": "light cycle: one sheet"
     },
     "7_implementation": {
@@ -15,7 +15,7 @@
     },
     "8_review": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-81/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-81/07_review.md",
       "verdict": "APPROVED",
       "note": "server shapes, roles, efforts checked; dist clean"
     }

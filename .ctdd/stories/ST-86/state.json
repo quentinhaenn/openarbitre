@@ -16,17 +16,17 @@
     },
     "3_architecture": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-86/03_architecture.md",
+      "file": "dec65256:.ctdd/stories/ST-86/03_architecture.md",
       "note": "PR 2 only"
     },
     "4_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-86/05_devil_pr2.md",
+      "file": "dec65256:.ctdd/stories/ST-86/05_devil_pr2.md",
       "note": "PR 2: 12 findings, all addressed; PR 3: 05_devil_pr3.md, 11 findings, all accepted; PR 4: 05_devil_pr4.md"
     },
     "5_plan": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-86/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-86/04_plan.md",
       "note": "PR 2 detailed, PRs 3 and 4 one line each"
     },
     "6_skeleton": {

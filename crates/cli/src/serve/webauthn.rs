@@ -364,38 +364,20 @@ mod tests {
     }
 
     #[test]
-    fn counter_zero_zero_ok() {
-        assert_eq!(counter(0, 0), Ok(0));
-    }
-
-    #[test]
-    fn counter_zero_then_seven_ok() {
-        assert_eq!(counter(0, 7), Ok(7));
-    }
-
-    #[test]
-    fn counter_seven_eight_ok() {
-        assert_eq!(counter(7, 8), Ok(8));
-    }
-
-    #[test]
-    fn counter_big_endian() {
-        assert_eq!(counter(0, 0x0102_0304), Ok(0x0102_0304));
-    }
-
-    #[test]
-    fn counter_seven_seven_refused() {
-        assert_eq!(counter(7, 7), Err("counter did not increase"));
-    }
-
-    #[test]
-    fn counter_seven_six_refused() {
-        assert_eq!(counter(7, 6), Err("counter did not increase"));
-    }
-
-    #[test]
-    fn counter_seven_zero_refused() {
-        assert_eq!(counter(7, 0), Err("counter did not increase"));
+    fn the_counter_must_increase_and_is_read_big_endian() {
+        const REFUSED: Result<u32, &str> = Err("counter did not increase");
+        let rows: [(&str, u32, u32, Result<u32, &str>); 7] = [
+            ("zero zero", 0, 0, Ok(0)),
+            ("zero then seven", 0, 7, Ok(7)),
+            ("seven eight", 7, 8, Ok(8)),
+            ("big endian", 0, 0x0102_0304, Ok(0x0102_0304)),
+            ("seven seven", 7, 7, REFUSED),
+            ("seven six", 7, 6, REFUSED),
+            ("seven zero", 7, 0, REFUSED),
+        ];
+        for (label, stored, new, want) in rows {
+            assert_eq!(counter(stored, new), want, "{label}");
+        }
     }
 
     #[test]

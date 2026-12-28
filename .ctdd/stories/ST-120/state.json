@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-120/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-120/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -23,11 +23,11 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-120/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-120/04_plan.md"
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-120/06_red.md"
+      "file": "dec65256:.ctdd/stories/ST-120/06_red.md"
     },
     "7_implementation": {
       "status": "done",

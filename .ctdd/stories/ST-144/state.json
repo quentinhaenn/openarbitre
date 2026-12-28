@@ -1,13 +1,13 @@
 {
   "feature": "ST-144 \u2014 terminals: long-poll, whole writes, no zombie (chantier 5)",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic dec65256:.ctdd/cadre/refonte-5-epics.md",
   "cycle": "full",
   "current_phase": 5,
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-144/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-144/01_story.md"
     },
     "2_specs": {
       "status": "skipped"
@@ -21,7 +21,7 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-144/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-144/04_plan.md"
     },
     "6_skeleton": {
       "status": "done"

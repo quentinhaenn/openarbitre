@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-38b/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-38b/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -16,19 +16,19 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-38b/03_archi.md",
+      "file": "dec65256:.ctdd/stories/ST-38b/03_archi.md",
       "note": "session id is the identity, tool reference mutable; push is a notice, read route stays the truth; scan not hook; Claude Code facts cited (S7 + local replay 2026-12-06)"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-38b/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-38b/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-38b/zones.toml",
       "note": "3 PRs: T-1..T-4 roles, port, adapter, launch; T-5..T-6 resume, attach, push (merge after the live run A-6); T-7..T-8 where, restart, live cases, docs"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-38b/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-38b/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,

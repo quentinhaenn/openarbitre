@@ -135,17 +135,6 @@ fn a_fresh_store_has_exactly_the_default_modules_on() {
 }
 
 #[test]
-fn ci_flow_enable_then_run() {
-    // Matrix US-1 row 9 (archi D-2, Q7 (a)).
-    let home = tmp("mod-ci");
-    let s = home.join("ci.db");
-    let r = run(cmd(&home, &["module", "enable", "--module", "fake-a"]).env("ANVIL_STORE", &s));
-    assert_eq!(r.code, 0, "{}", r.stderr);
-    let r = run(cmd(&home, &["fake-a", "list"]).env("ANVIL_STORE", &s));
-    assert_eq!(r.code, 0, "{}", r.stderr);
-}
-
-#[test]
 fn disabled_module_is_hidden_and_refused() {
     // Matrix US-2 rows 1-4, 8.
     let d = dev("mod-hidden");

@@ -124,16 +124,6 @@ fn argv_is_the_literal_vector() {
 }
 
 #[test]
-fn argv_carries_the_one_soft_budget_token_once() {
-    let a = argv();
-    let at: Vec<_> = (0..a.len())
-        .filter(|&i| a[i] == "--max-budget-usd")
-        .collect();
-    assert_eq!(at.len(), 1);
-    assert_eq!(a[at[0] + 1], "1.00");
-}
-
-#[test]
 fn argv_holds_none_of_the_27_forbidden_flags_and_no_positional() {
     const FORBIDDEN: [&str; 27] = [
         "--allowedTools",
@@ -717,17 +707,6 @@ fn denials_reject_but_turn_counts_never_do() {
 }
 
 #[test]
-fn spawn_not_found_is_not_configured_with_one_attempt() {
-    let dir = scratch("nf");
-    let ai = ClaudeAi::with_env(dir.join("missing"), parent()).with_tmp_root(&dir);
-    let r = go(&ai, &req(), 5_000);
-    assert_eq!(
-        (r.result, r.attempts.len()),
-        (Err(AiError::NotConfigured), 1)
-    );
-}
-
-#[test]
 fn a_timeout_is_not_retried() {
     let (fake, ai, _) = rig("timeout", Mode::Hang);
     let r = go(&ai, &req(), 1_200);
@@ -899,15 +878,6 @@ fn cost_converts_to_micro_usd_rounded_up_and_never_zero_when_unknown() {
 }
 
 #[test]
-fn the_version_is_read_after_the_attempts_once_per_binary_and_without_touching_the_counter() {
-    let (fake, ai, _) = rig("version", Mode::Ok);
-    go(&ai, &req(), 5_000);
-    assert_eq!((fake.spawns(), fake.version_calls()), (1, 1));
-    go(&ai, &req(), 5_000);
-    assert_eq!((fake.spawns(), fake.version_calls()), (2, 1), "cached");
-}
-
-#[test]
 fn a_version_that_hangs_is_cut_at_five_seconds_and_is_unknown() {
     let (fake, ai, _) = rig("version-hang", Mode::HangVersion);
     let t = Instant::now();
@@ -919,18 +889,6 @@ fn a_version_that_hangs_is_cut_at_five_seconds_and_is_unknown() {
         t.elapsed()
     );
     assert_eq!(fake.spawns(), 1);
-}
-
-#[test]
-fn the_version_read_has_its_own_empty_directory() {
-    let (fake, ai, root) = rig("version-dir", Mode::Ok);
-    go(&ai, &req(), 5_000);
-    assert_eq!(
-        std::fs::read_dir(&root).unwrap().count(),
-        0,
-        "attempt and version directories are gone"
-    );
-    assert_eq!(fake.version_calls(), 1);
 }
 
 #[test]

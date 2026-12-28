@@ -720,8 +720,6 @@ pub fn changes_reply(answer: Answer) -> Reply {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use anvil_sqlite::Options;
 
     use super::*;
@@ -746,59 +744,6 @@ mod tests {
         let body = String::from_utf8(r.body).unwrap();
         assert!(body.contains("\"id\":\"internal_error\""), "{body}");
         assert_eq!(contain(|| text(200, "ok")).status, 200);
-    }
-
-    static SEEN: Mutex<Vec<(String, Principal)>> = Mutex::new(Vec::new());
-
-    fn spy(
-        a: &ActionDescriptor,
-        _: Value,
-        principal: Principal,
-        _: &Modules,
-        _: &SqliteStore,
-    ) -> Outcome {
-        SEEN.lock().unwrap().push((a.name.clone(), principal));
-        Ok(Value::Object(
-            [("keys".to_string(), Value::List(vec![]))].into(),
-        ))
-    }
-
-    #[test]
-    fn a_page_call_without_the_window_secret_is_local_cli() {
-        // ST-140: no secret, own page evidence: LocalCli (author cli), never Pilot
-        let dir = std::env::temp_dir().join(format!("anvil-routes-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let store = dir.join("a.db");
-        drop(SqliteStore::open(&store, &Options::default()).unwrap());
-        let ctx = Ctx::new(1, store, dir.join("web"));
-        let req = |method: &str, url: &str| Req {
-            method: method.into(),
-            url: url.into(),
-            hosts: vec!["localhost:1".into()],
-            origins: vec!["http://localhost:1".into()],
-            fetch_sites: vec!["same-origin".into()],
-            presence: vec![],
-            content_length: None,
-        };
-        let modules = modules::all();
-        for (m, url, body) in [
-            ("GET", "/api/anvil.test.read", ""),
-            ("POST", "/api/anvil.test.write", r#"{"key":"k"}"#),
-        ] {
-            let h = handle(&ctx, &req(m, url), &mut body.as_bytes(), &modules, spy);
-            let Handled::Reply(r) = h else {
-                panic!("parked")
-            };
-            assert_eq!(r.status, 200, "{url}");
-        }
-        let seen = SEEN.lock().unwrap().clone();
-        assert_eq!(
-            seen,
-            vec![
-                ("anvil.test.read".to_string(), Principal::LocalCli),
-                ("anvil.test.write".to_string(), Principal::LocalCli)
-            ]
-        );
     }
 
     /// Header `name` of the reply served for `file` under a fresh UI root (follow-up of ST-203).

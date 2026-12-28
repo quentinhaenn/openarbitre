@@ -6,8 +6,8 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-35/01_story.md",
-      "ux": ".ctdd/stories/ST-35/01b_ux.md"
+      "file": "dec65256:.ctdd/stories/ST-35/01_story.md",
+      "ux": "dec65256:.ctdd/stories/ST-35/01b_ux.md"
     },
     "2_specs": {
       "status": "done",
@@ -21,7 +21,7 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-35/03_archi.md",
+      "file": "dec65256:.ctdd/stories/ST-35/03_archi.md",
       "note": "tiny_http 0.12 has no header cap, connection cap or read timeout (source read): limits of specs v1 dropped"
     },
     "4_plan": {
@@ -30,13 +30,13 @@
       "version": 2,
       "zones": ".ctdd/stories/ST-35/zones.toml (content decided in 04_plan.md T-1, written by T-1)",
       "history": [
-        ".ctdd/stories/ST-35/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-35/history/04_plan_v1.md"
       ],
       "note": "v2 folds DA F-1 to F-14; PRs: PR 1 call.rs, PR 2 server, PR 3 PWA and agent, PR 4 CI-35 (ci-change); mutation not planned (suspended)"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-35/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-35/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,

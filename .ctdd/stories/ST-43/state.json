@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-43/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-43/01_story.md",
       "version": 2,
       "note": "v1 (a3f58ba) wrongly found no consumption exposed; v2 rewritten around the status line source owned by OpenArbitre"
     },
@@ -18,20 +18,20 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-43/03_archi.md",
+      "file": "dec65256:.ctdd/stories/ST-43/03_archi.md",
       "version": 3,
       "note": "status line documented fields cited (rate_limits.five_hour/seven_day used_percentage, resets_at; present only for Pro/Max/Ultra or gateway, account here is team); --bg behaviour unknown, live run A-1"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-43/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-43/04_plan.md",
       "version": 4,
       "zones": ".ctdd/stories/ST-43/zones.toml",
       "note": "3 PRs: T-1..T-3 source, store, alert, show, entry point, settings; T-4..T-5 interface; T-6..T-8 limit-hit events (needs ST-38b), live cases, docs"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-43/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-43/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -66,13 +66,13 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-43/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-43/07_review.md",
       "note": "one section per PR"
     }
   },
   "ddd_zone": "core",
   "da_max_iterations": 3,
-  "arbitrations": ".ctdd/stories/ST-43/arbitrations.md",
+  "arbitrations": "dec65256:.ctdd/stories/ST-43/arbitrations.md",
   "tasks": {
     "T-1": {"status": "done", "note": "limit.rs pure usage rules, UsageReport capability, watched row, usage_invalid", "at": "2026-12-07T01:01:55Z"},
     "T-2": {"status": "done", "note": "agents.usage.ingest, agents.limits.show, alert record (PR 1)", "at": "2026-12-07T01:16:41Z"},

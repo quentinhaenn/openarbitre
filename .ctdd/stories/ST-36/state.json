@@ -6,8 +6,8 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-36/01_story.md",
-      "ux": ".ctdd/stories/ST-36/01b_ux.md",
+      "file": "dec65256:.ctdd/stories/ST-36/01_story.md",
+      "ux": "dec65256:.ctdd/stories/ST-36/01b_ux.md",
       "questions_for_quentin": [
         "Q1",
         "Q2",
@@ -20,21 +20,21 @@
       "file": ".ctdd/stories/ST-36/02_specs.md",
       "version": 2,
       "history": [
-        ".ctdd/stories/ST-36/history/02_specs_v1.md"
+        "dec65256:.ctdd/stories/ST-36/history/02_specs_v1.md"
       ],
       "note": "v2 folds DA F-1 to F-7"
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-36/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-36/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-36/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-36/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-36/zones.toml",
       "history": [
-        ".ctdd/stories/ST-36/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-36/history/04_plan_v1.md"
       ],
       "prs": {
         "PR 1": "T-1, T-2, T-3",
@@ -44,7 +44,7 @@
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-36/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-36/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -81,7 +81,7 @@
         }
       ],
       "history": [
-        ".ctdd/stories/ST-36/history/05_da_review_v1.md"
+        "dec65256:.ctdd/stories/ST-36/history/05_da_review_v1.md"
       ]
     },
     "6_skeleton": {
@@ -105,9 +105,9 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-36/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-36/07_review.md",
       "verdict": "APPROVED",
-      "pr_body": ".ctdd/stories/ST-36/pr_body.md"
+      "pr_body": "dec65256:.ctdd/stories/ST-36/pr_body.md"
     }
   },
   "ddd_zone": "core (security)",

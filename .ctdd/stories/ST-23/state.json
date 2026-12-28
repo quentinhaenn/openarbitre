@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-23/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-23/01_story.md",
       "questions_for_quentin": [
         "A-1",
         "A-2",
@@ -26,7 +26,7 @@
     },
     "1b_ux": {
       "status": "done",
-      "file": ".ctdd/stories/ST-23/01b_ux.md"
+      "file": "dec65256:.ctdd/stories/ST-23/01b_ux.md"
     },
     "2_specs": {
       "status": "done",
@@ -34,17 +34,17 @@
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-23/03_archi.md"
+      "file": "dec65256:.ctdd/stories/ST-23/03_archi.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-23/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-23/04_plan.md",
       "version": "2",
       "zones": ".ctdd/stories/ST-23/zones.toml"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-23/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-23/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -78,7 +78,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-23/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-23/07_review.md"
     }
   },
   "tasks": {

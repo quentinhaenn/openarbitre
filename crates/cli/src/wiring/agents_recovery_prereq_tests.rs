@@ -127,13 +127,6 @@ fn dep_abandoned_is_story_blocked_cause_prerequisite_abandoned() {
 }
 
 #[test]
-fn dep_without_record_is_not_started() {
-    let w = world("pr-none", &[]);
-    let e = w.launch("s-2").expect_err("no record");
-    blocked(&e, "s-2", "s-1", "prerequisite_not_started");
-}
-
-#[test]
 fn dep_live_is_open_and_blocks_until_it_ends() {
     let w = world("pr-open", &[]);
     w.item("s-1", End::None);

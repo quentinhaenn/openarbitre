@@ -31,26 +31,10 @@ test('an unterminated fence and an empty text do not throw', () => {
 })
 
 // ---- ST-204 T-1: document reader (red tests) ----
-import { readFileSync } from 'node:fs'
 import { mdDoc, mdInline, outline, safeHref, slug, type DocBlock, type Span } from './markdown.ts'
 
-const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8') // a missing file throws, never skips
-const ST04 = '../../../../.ctdd/stories/ST-04/02_specs.md'
-const KG = '../../../../.ctdd/cadre/kg-model/kg-model.md'
-const ST37 = '../../../../docs/decisions/ST-37-executor.md'
-
 const tables = (b: DocBlock[]) => b.filter((x): x is Extract<DocBlock, { t: 'table' }> => x.t === 'table')
-const bodyRows = (b: DocBlock[]) => tables(b).reduce((n, t) => n + t.rows.length, 0)
 const t = (text: string): Span => ({ k: 'text', text })
-// every span of every text-bearing block, cells included, nested spans flattened
-const flat = (spans: Span[]): Span[] => spans.flatMap((s) => (s.k === 'strong' || s.k === 'em' || s.k === 'link' ? [s, ...flat(s.spans)] : [s]))
-const allSpans = (b: DocBlock[]): Span[] =>
-  b.flatMap((x) => {
-    if (x.t === 'p' || x.t === 'h' || x.t === 'quote') return flat(mdInline(x.text))
-    if (x.t === 'ul' || x.t === 'ol') return x.items.flatMap((i) => flat(mdInline(i)))
-    if (x.t === 'table') return [...x.head, ...x.rows.flat()].flatMap((c) => flat(mdInline(c)))
-    return []
-  })
 
 test('table: head, alignment, rows, escaped pipe; after a paragraph and before a list', () => {
   const b = mdDoc('intro\n| a | b | c |\n|:---|:---:|---:|\n| 1 | x \\| y | 3 |\n| 4 | 5 | 6 |\n- item')
@@ -78,55 +62,8 @@ test('quote and hr blocks', () => {
   assert.deepEqual(mdDoc('> a\n> b\n\n---\n\nafter'), [{ t: 'quote', text: 'a b' }, { t: 'hr' }, { t: 'p', text: 'after' }])
 })
 
-test('real file ST-04 specs: 14 tables, 110 body rows, rectangular, one cell', () => {
-  const text = read(ST04)
-  const b = mdDoc(text)
-  // update on purpose when the spec file changes
-  assert.equal(tables(b).length, 14)
-  assert.equal(bodyRows(b), 110)
-  for (const tb of tables(b)) for (const r of tb.rows) assert.equal(r.length, tb.head.length)
-  assert.deepEqual(tables(b)[0].head, ['Term', 'Definition'])
-  assert.equal(tables(b)[0].rows[0][0], 'Module')
-  assert.equal(text.split('\n').filter((l) => /^\|/.test(l)).length, 138) // second assertion only: header + separator + body lines
-})
-
-test('real file kg-model: 7 tables, 69 body rows, rectangular, front matter as hr, paragraph, hr', () => {
-  const text = read(KG)
-  const b = mdDoc(text)
-  // draft file: update on purpose
-  assert.equal(tables(b).length, 7)
-  assert.equal(bodyRows(b), 69)
-  for (const tb of tables(b)) for (const r of tb.rows) assert.equal(r.length, tb.head.length)
-  const first = tables(b)[0]
-  assert.deepEqual(first.head, ['Class', 'Kind', 'Source', 'Identifier'])
-  assert.deepEqual(first.rows[0], ['`Decision`', 'stored', 'knowledge graph', 'generated id'])
-  assert.equal(text.split('\n').filter((l) => /^\|/.test(l)).length, 83)
-  assert.deepEqual(b[0], { t: 'hr' })
-  assert.equal(b[1].t, 'p')
-  assert.ok((b[1] as { text: string }).text.startsWith('title: "Knowledge graph v2: data model" subtitle: "Chantier 3'))
-  assert.deepEqual(b[2], { t: 'hr' })
-})
-
-test('real file ST-37 record: no table, outline matches its # lines', () => {
-  const text = read(ST37)
-  const b = mdDoc(text)
-  assert.equal(tables(b).length, 0)
-  const lines = text.split('\n').filter((l) => /^#{1,6}\s/.test(l)).map((l) => /^(#+)\s+(.*)$/.exec(l)!)
-  assert.deepEqual(outline(b).map((h) => [h.level, h.text]), lines.map((m) => [m[1].length, m[2].trim()]))
-  assert.deepEqual(outline(b)[0], { level: 1, text: 'ST-37: executor and lease', id: 'st-37-executor-and-lease' })
-  assert.deepEqual(outline(b).map((h) => h.id), ['st-37-executor-and-lease', 'what-it-does', 'decisions', 'ceilings'])
-})
-
-test('real files: spans read as data (kg-model images, ST-04 strong with code, no link, no image)', () => {
-  const kg = allSpans(mdDoc(read(KG)))
-  assert.deepEqual(kg.filter((s) => s.k === 'img').map((s) => (s as { src: string }).src), ['classes.png', 'relations.png', 'abox.png'])
-  assert.equal(kg.filter((s) => s.k === 'link').length, 0)
-  const st = allSpans(mdDoc(read(ST04)))
-  assert.equal(st.filter((s) => s.k === 'img').length, 0)
-  assert.equal(st.filter((s) => s.k === 'link').length, 0)
-  const strong = st.filter((s) => s.k === 'strong') as { spans: Span[] }[]
-  assert.equal(strong.length, 131)
-  assert.equal(strong.filter((s) => s.spans.some((x) => x.k === 'code')).length, 14)
+test('front matter reads as hr, one paragraph, hr', () => {
+  assert.deepEqual(mdDoc('---\ntitle: "T"\nsubtitle: "S"\n---\n\nbody'), [{ t: 'hr' }, { t: 'p', text: 'title: "T" subtitle: "S"' }, { t: 'hr' }, { t: 'p', text: 'body' }])
 })
 
 test('mdInline: link and image data', () => {

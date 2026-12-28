@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-03/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-03/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -22,13 +22,13 @@
       "version": 2,
       "zones": ".ctdd/stories/ST-03/zones.toml",
       "history": [
-        ".ctdd/stories/ST-03/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-03/history/04_plan_v1.md"
       ],
       "note": "v2 folds DA F-1 to F-8; Q-B, Q-P1 to Q-P4, Q-DA1, Q-DA2 answered (a) on 2026-11-04"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-03/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-03/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -58,12 +58,12 @@
         }
       ],
       "history": [
-        ".ctdd/stories/ST-03/history/05_da_review_v1.md"
+        "dec65256:.ctdd/stories/ST-03/history/05_da_review_v1.md"
       ]
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-03/06_skeleton.md",
+      "file": "dec65256:.ctdd/stories/ST-03/06_skeleton.md",
       "note": "built on origin/st-02/store (PR #6 not merged); merge main again once it lands"
     },
     "7_implementation": {

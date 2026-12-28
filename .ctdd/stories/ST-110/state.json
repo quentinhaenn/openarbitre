@@ -7,19 +7,19 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-110/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-110/01_story.md"
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-110/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-110/04_plan.md"
     },
     "6_skeleton_red": {
       "status": "done",
-      "file": ".ctdd/stories/ST-110/06_red.md"
+      "file": "dec65256:.ctdd/stories/ST-110/06_red.md"
     },
     "7_implementation": {
       "status": "done",
-      "file": ".ctdd/stories/ST-110/07_coder_brief_A1.md"
+      "file": "dec65256:.ctdd/stories/ST-110/07_coder_brief_A1.md"
     }
   },
   "ddd_zone": "full",

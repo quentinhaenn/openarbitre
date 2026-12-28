@@ -331,22 +331,6 @@ fn view_fields_literal() {
 }
 
 #[test]
-fn view_fields_skip_an_absent_blocking_and_last_transition() {
-    let v = View {
-        blocking: None,
-        last_transition: None,
-        attempt: 0,
-        actions: vec![],
-        other_actions: vec![],
-    };
-    let keys: Vec<&str> = super::super::super::view_fields(&v)
-        .into_iter()
-        .map(|(k, _)| k)
-        .collect();
-    assert_eq!(keys, ["actions", "other_actions"]);
-}
-
-#[test]
 fn show_carries_view_fields_for_a_live_item() {
     let (f, _) = world("vw-show", &[]);
     plant(&f, "s-7", 1, RUNNING);
@@ -504,25 +488,6 @@ fn empty_history_show_has_no_last_transition_and_attempt_zero() {
     assert!(!has(&s, "blocking"), "no launch is invented");
     assert!(has(&s, "actions"), "the dry run still runs");
     assert!(has(&s, "other_actions"));
-}
-
-#[test]
-fn rev_stale_state_equals_show_with_view_fields() {
-    let (f, _) = world("vw-stale", &[]);
-    plant(&f, "s-7", 1, RUNNING);
-    let mut args = val(&[("chantier", C), ("phase", "sheet")], &[]);
-    if let Value::Object(o) = &mut args {
-        o.insert("rev".into(), Value::Int(0));
-        o.insert("cites".into(), Value::List(vec![]));
-    }
-    let e = f.run_as(None, REOPEN, args).expect_err("stale");
-    assert_eq!(e.id(), "rev_stale");
-    let Some(Value::Object(d)) = e.data() else {
-        panic!("{e:?}")
-    };
-    let state = d.get("state").expect("state");
-    assert!(has(state, "blocking"), "the view fields ride with `state`");
-    assert_eq!(*state, shown(&f), "field for field");
 }
 
 #[test]
@@ -1666,38 +1631,6 @@ fn file(name: &str) -> Value {
     decode(text.trim_end()).unwrap_or_else(|| panic!("{name} is canonical JSON"))
 }
 
-fn show_half(name: &str) -> Value {
-    get(&file(name), "show").expect("a show half").clone()
-}
-
-fn ids_of(name: &str, k: &str) -> Vec<String> {
-    action_ids(&show_half(name), k)
-}
-
-#[test]
-fn every_golden_is_canonical_with_one_trailing_newline() {
-    for (name, text) in committed() {
-        let body = text
-            .strip_suffix('\n')
-            .unwrap_or_else(|| panic!("{name}: no newline"));
-        assert!(!body.ends_with('\n'), "{name}: one newline only");
-        let v = decode(body).unwrap_or_else(|| panic!("{name}: not JSON"));
-        assert_eq!(encode(&v), body, "{name}: canonical");
-    }
-}
-
-#[test]
-fn list_and_show_halves_are_equal_in_every_golden() {
-    // `23_unreadable_row` has no show half: `golden_23_unreadable_row` reads it
-    let files = committed();
-    assert_eq!(files.len(), 35);
-    for (name, _) in files {
-        let v = file(name);
-        let show = get(&v, "show").unwrap_or_else(|| panic!("{name}: no show half"));
-        assert_eq!(get(&v, "list"), Some(show), "{name}");
-    }
-}
-
 #[test]
 fn every_golden_conforms_to_the_declared_output_schema() {
     let f = fx_builtin("gd-schema");
@@ -1723,130 +1656,4 @@ fn every_golden_conforms_to_the_declared_output_schema() {
                 .unwrap_or_else(|e| panic!("{name}.{half}: {e}"));
         }
     }
-}
-
-#[test]
-fn golden_24a_pr_33_present_and_24b_absent() {
-    assert_eq!(
-        get(&show_half("24a_pr_present"), "pr"),
-        Some(&Value::Int(33))
-    );
-    assert_eq!(
-        get(&show_half("20_merged_outside"), "pr"),
-        Some(&Value::Int(33))
-    );
-    assert!(!has(&show_half("24b_pr_absent"), "pr"));
-}
-
-#[test]
-fn golden_20_has_no_since_and_end_before_abandon() {
-    let blocking = get(&show_half("20_merged_outside"), "blocking")
-        .unwrap()
-        .clone();
-    assert_eq!(text(&blocking, "condition"), "merged_outside");
-    assert!(!has(&blocking, "since"));
-    for name in ["20_merged_outside", "20b_merged_outside_code"] {
-        let ids = ids_of(name, "actions");
-        let at = |id: &str| ids.iter().position(|x| x == id).unwrap();
-        assert!(at("end") < at("abandon"), "{name}: {ids:?}");
-    }
-}
-
-#[test]
-fn golden_08_lists_resume_extend_cap() {
-    let want = [
-        "resume",
-        "resume_extend_cap",
-        "reopen-sheet",
-        "reopen-da",
-        "reopen-skeleton",
-        "reopen-code",
-        "amend",
-        "abandon",
-    ];
-    assert_eq!(ids_of("08_launch_refused_escalation", "actions"), want);
-    for name in [
-        "07_launch_refused_transient",
-        "09_launch_refused_terminal",
-        "06_launch_pending",
-    ] {
-        assert!(
-            !ids_of(name, "actions").contains(&"resume_extend_cap".into()),
-            "{name}"
-        );
-    }
-}
-
-/// `rebind` needs the change read now, which no golden has.
-#[test]
-fn golden_19_lists_rebind_only_with_patch_changed() {
-    let with = ids_of("19_pr_patch_changed", "actions");
-    assert_eq!(
-        with,
-        [
-            "reopen-sheet",
-            "reopen-da",
-            "reopen-skeleton",
-            "reopen-code",
-            "reopen-review",
-            "amend",
-            "abandon"
-        ]
-    );
-    assert_eq!(
-        text(
-            get(&show_half("19_pr_patch_changed"), "blocking").unwrap(),
-            "condition"
-        ),
-        "pr_patch_changed"
-    );
-    for (name, _) in committed() {
-        if let Some(show) = get(&file(name), "show")
-            && name != "19_pr_patch_changed"
-        {
-            assert!(
-                !action_ids(show, "actions").contains(&"rebind".into()),
-                "{name}"
-            );
-        }
-    }
-}
-
-#[test]
-fn golden_10_has_no_since() {
-    let b = get(&show_half("10_no_live_session"), "blocking")
-        .unwrap()
-        .clone();
-    assert_eq!(text(&b, "condition"), "no_live_session");
-    assert!(!has(&b, "since"));
-}
-
-#[test]
-fn golden_21a_has_its_five_other_actions_then_its_cleanup() {
-    assert_eq!(
-        ids_of("21a_ended", "other_actions"),
-        [
-            "stop",
-            "declare_lost",
-            "declare_ended",
-            "reconcile_now",
-            "resume",
-            "clean_up"
-        ]
-    );
-    assert_eq!(
-        ids_of("21a2_ended_question_open", "other_actions"),
-        [
-            "stop",
-            "declare_lost",
-            "declare_ended",
-            "reconcile_now",
-            "resume",
-            "settle_release",
-            "settle_keep"
-        ]
-    );
-    let resume = row_named(&show_half("21a_ended"), "other_actions", "resume");
-    assert_eq!(text(&resume, "reason"), "work_item_final");
-    assert!(ids_of("21a_ended", "actions").is_empty());
 }

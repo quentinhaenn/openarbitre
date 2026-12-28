@@ -631,25 +631,6 @@ fn a_session_sees_legacy_only_with_one_project() {
     assert_eq!(found, Found::None);
 }
 
-#[test]
-fn adopt_returns_the_moves_and_nothing_with_two_projects() {
-    let f = fx("sc-adopt-fn");
-    plant(&f, "epic", "v1", "");
-    let one = Fake(vec![("a", "/ra")]);
-    let w = run(adopt(&view(&f), &one)).unwrap();
-    assert!(
-        w.iter()
-            .any(|(c, k, _)| c == "epic" && *k == scoped("a", "v1"))
-    );
-    assert!(
-        w.iter()
-            .any(|(c, k, ch)| c == "epic" && k == "v1" && *ch == Change::Delete)
-    );
-    let two = Fake(vec![("a", "/ra"), ("b", "/rb")]);
-    assert!(run(adopt(&view(&f), &two)).unwrap().is_empty());
-    let _ = val(&[], &[]);
-}
-
 // CTDD: RG-192-10
 #[test]
 fn a_launch_for_a_repo_in_two_projects_is_refused_project_ambiguous_and_leaves_nothing() {

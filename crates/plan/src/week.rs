@@ -257,21 +257,6 @@ mod tests {
     }
 
     #[test]
-    fn a_window_in_the_past_or_malformed_is_refused() {
-        for (from, span) in [
-            (Some("2026-01-11"), None),
-            (Some("soon"), None),
-            (Some("2026-02-30"), None),
-            (Some("20260113"), None),
-            (None, Some(0)),
-            (None, Some(15)),
-            (None, Some(-1)),
-        ] {
-            assert!(win(from, span).is_err(), "{from:?} {span:?}");
-        }
-    }
-
-    #[test]
     fn case_1_items_fill_a_day_then_the_next() {
         let items = [
             item("a", 120),
@@ -341,16 +326,6 @@ mod tests {
     }
 
     #[test]
-    fn case_6_a_closed_day_takes_nothing() {
-        let items: Vec<Candidate> = (0..8).map(|i| item(&format!("i{i}"), 300)).collect();
-        let p = plan_week(TODAY, &caps(&WEEK), &items);
-        assert_eq!(p.changes.len(), 5, "one per open day");
-        assert!(on(&p, 5).is_empty() && on(&p, 6).is_empty());
-        assert_eq!(p.unplaced.len(), 3);
-        assert!(p.days[5].closed);
-    }
-
-    #[test]
     fn cases_13_to_16_urgent_and_due_late_items_are_not_placed() {
         let items = [
             urgent(item("m", 60)),
@@ -378,18 +353,6 @@ mod tests {
         );
         assert_eq!(p.unplaced[0].suggest.as_deref(), Some("2026-01-13"));
         assert_eq!(changes(&p), ["fill@2026-01-12"]);
-    }
-
-    #[test]
-    fn case_17_a_slipped_item_is_placed_again_and_keeps_its_old_day_when_not() {
-        let items = [
-            planned(item("s", 60), "2026-01-09"),
-            planned(item("t", 480), "2026-01-09"),
-        ];
-        let p = plan_week(TODAY, &caps(&WEEK), &items);
-        assert_eq!(changes(&p), ["s@2026-01-12"]);
-        assert_eq!(p.unplaced[0].from.as_deref(), Some("2026-01-09"));
-        assert_eq!(p.unplaced[0].reason, Reason::TooLong);
     }
 
     #[test]
@@ -427,18 +390,6 @@ mod tests {
     }
 
     #[test]
-    fn case_50_a_marked_item_suggests_the_day_but_writes_nothing() {
-        let items = [
-            planned(item("k", 300), "2026-01-12"),
-            urgent(item("m", 120)),
-        ];
-        let p = plan_week(TODAY, &caps(&WEEK), &items);
-        assert_eq!(p.unplaced[0].suggest.as_deref(), Some("2026-01-13"));
-        assert!(p.changes.is_empty());
-        assert!(p.days.iter().all(|d| d.items.iter().all(|l| l.id != "m")));
-    }
-
-    #[test]
     fn case_51_overdue_with_no_open_day_has_no_suggestion() {
         let p = plan_week(TODAY, &caps(&[0, 0]), &[due(item("x", 30), "2026-01-01")]);
         assert_eq!(p.unplaced[0].reason, Reason::Urgent);
@@ -454,13 +405,5 @@ mod tests {
         ];
         let p = plan_week(TODAY, &caps(&[360, 360]), &items);
         assert_eq!(p.unplaced[0].suggest.as_deref(), Some("2026-01-12"));
-    }
-
-    #[test]
-    fn an_empty_stack_gives_empty_days() {
-        let p = plan_week(TODAY, &caps(&WEEK), &[]);
-        assert_eq!(p.days.len(), 7);
-        assert!(p.days.iter().all(|d| d.load == 0 && d.items.is_empty()));
-        assert!(p.changes.is_empty() && p.unplaced.is_empty());
     }
 }

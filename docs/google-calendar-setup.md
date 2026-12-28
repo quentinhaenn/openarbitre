@@ -68,4 +68,4 @@ The keychain item names the binary that created it by its code identity. A binar
 
 ## Reconnecting
 
-Run `connect` again when `anvil` reports `agenda_credentials`: the token was revoked, expired (7 days for an External app in Testing, 6 months unused, 100 tokens per account and client), or an admin restricted the app. When write blocks arrive (ST-15b), the scope widens to `calendar.events` and you consent once more: Google does not support incremental authorization for desktop apps ([same page](https://developers.google.com/identity/protocols/oauth2/native-app)).
+Run `connect` again when `anvil` reports `agenda_credentials`: the token was revoked, expired (7 days for an External app in Testing, 6 months unused, 100 tokens per account and client), or an admin restricted the app. An account connected with the earlier read-only scope consents once more: Google does not support incremental authorization for desktop apps ([same page](https://developers.google.com/identity/protocols/oauth2/native-app)).

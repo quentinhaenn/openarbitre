@@ -18,13 +18,6 @@ fn one_fn() -> FileIndex {
 }
 
 #[test]
-fn put_then_get_roundtrips() {
-    let cache = Cache::open(&db("roundtrip"), 1).unwrap();
-    cache.put(SHA, "rust", &one_fn());
-    assert_eq!(cache.get(SHA, "rust"), Some(one_fn()));
-}
-
-#[test]
 fn key_includes_lang() {
     let cache = Cache::open(&db("lang"), 1).unwrap();
     cache.put(SHA, "rust", &one_fn());

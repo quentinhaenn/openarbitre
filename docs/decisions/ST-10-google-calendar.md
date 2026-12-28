@@ -4,11 +4,11 @@
 
 ## Decision
 
-- **Scope**: `openid email calendar.events.readonly`. Read only: a token that can write would sit in the keychain for nothing (writing is ST-14, a later consent).
+- **Scope**: `openid email calendar.events` since ST-84 (`SCOPE` in `crates/calendar/src/oauth.rs`); read only before that.
 - **HTTP**: the `curl` executable behind one `Transport` (`crates/calendar/src/http.rs`): fixed argv starting with `-q`, `--proto =https`, no redirect, scrubbed environment, secrets on stdin, a deadline, curl's stderr never surfaced. `Cargo.lock` has no HTTP client, TLS stack or async runtime; none is added. Upgrade path: a Rust client if `curl` is missing on a target (`Unreachable` names it).
 - **Account**: the email of the `id_token` (checked for `aud` and `state`), stored as the account id; one account is read (the first stored).
 - **Secrets**: the macOS login keychain through `keyring` (foundation amendment in `ST-01-dependencies.md`); other systems use 0600 files. Access goes through a deadline wrapper; `Debug` is redacted.
-- **No title crosses the port**: `Event` has no title; `status` and `plan.day.timeline` never show one.
+- **Titles**: `Event` carries the cleaned title since ST-84 and `plan.day.timeline` shows it.
 - **Timeline of Today**: the read action `plan.day.timeline` (events and own blocks as local minutes of the day) feeds the Calendar card; without the action the card stays greyed.
 
 ## Open until the pilot's gesture

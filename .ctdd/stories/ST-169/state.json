@@ -1,13 +1,13 @@
 {
   "feature": "ST-169 \u2014 Inbox (chantier 6)",
   "started_at": "2026-12-12T00:00:00+00:00",
-  "source": "epic .ctdd/cadre/refonte-6-epics.md",
+  "source": "epic dec65256:.ctdd/cadre/refonte-6-epics.md",
   "cycle": "light",
   "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-169/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-169/01_story.md"
     },
     "2_specs": {
       "status": "skipped"
@@ -20,7 +20,7 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-169/04_plan.md"
+      "file": "dec65256:.ctdd/stories/ST-169/04_plan.md"
     },
     "6_skeleton": {
       "status": "done"

@@ -1,6 +1,6 @@
 # C · Framing 3 — Requirements and contracts
 
-[References](02-references.md) · Consolidated after the pilot chose direction G and four places (Needs you, Work, Laws, Knowledge). Contracts with A, B and the engine are in [08](08-contracts.md); answers to the independent review in [09](09-review-answers.md). Each requirement is testable. The "Checked by" column says how: **unit** is a pure `.ts` test (`node --test`), **render** a component test or a browser check on fixtures, **journey** a pilot session in C7. C presents; it never decides what is true. Semantics belong to A (work, transitions, laws engine) and B (reports, decisions, evidence).
+References · Consolidated after the pilot chose direction G and four places (Needs you, Work, Laws, Knowledge). Contracts with A, B and the engine are in [08](08-contracts.md); answers to the independent review in 09. Each requirement is testable. The "Checked by" column says how: **unit** is a pure `.ts` test (`node --test`), **render** a component test or a browser check on fixtures, **journey** a pilot session in C7. C presents; it never decides what is true. Semantics belong to A (work, transitions, laws engine) and B (reports, decisions, evidence).
 
 ## RC-W · Needs you (attention)
 

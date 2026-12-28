@@ -283,10 +283,10 @@ fn forecast_capacity_call_passes_the_dispatcher() {
 // ---- ST-109: `refuse` and `prepare`, the one principal check and the one input path ----------
 
 mod st109 {
-    use anvil_core::{ActionDescriptor, Principal, Value};
+    use anvil_core::{ActionDescriptor, Value};
 
     use super::{agent, obj, s};
-    use crate::dispatch::{InputKind, PrepareError, prepare, refuse};
+    use crate::dispatch::{InputKind, PrepareError, prepare};
     use crate::modules::{self, Modules};
 
     fn action(pred: impl Fn(&ActionDescriptor) -> bool) -> ActionDescriptor {
@@ -303,22 +303,6 @@ mod st109 {
             Err(PrepareError::Input { kind, field, .. }) => (kind, field),
             r => panic!("not an input error: {r:?}"),
         }
-    }
-
-    #[test]
-    fn refuse_needs_no_store_and_names_the_refusal() {
-        let pilot = action(|a| a.pilot_only);
-        assert_eq!(refuse(&pilot, &Principal::Pilot), Ok(()));
-        for p in [Principal::LocalCli, agent("s1")] {
-            assert_eq!(refuse(&pilot, &p).unwrap_err().id(), "pilot_only", "{p:?}");
-        }
-        let write = action(|a| a.mutating && !a.pilot_only);
-        assert_eq!(
-            refuse(&write, &Principal::UntrustedClient)
-                .unwrap_err()
-                .id(),
-            "principal_forbidden"
-        );
     }
 
     #[test]

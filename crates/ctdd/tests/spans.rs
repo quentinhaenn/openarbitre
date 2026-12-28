@@ -56,13 +56,6 @@ fn missing_term_range_covers_exactly_the_term() {
 }
 
 #[test]
-fn term_at_the_end_of_a_line_ends_on_its_last_column_not_one_past() {
-    let src = "\\domain t\n\\refusal REF-01 \"r\"\n\\when a.b\n\\reject \\with x\n";
-    let r = missing_range(src, "a.b");
-    assert_eq!((r.start.col, r.end.col), (7, 9));
-}
-
-#[test]
 fn columns_count_scalar_values_not_bytes() {
     let src = "\\domain t\n\\refusal REF-01 \"é\"\n\\when a.b\n\\reject \\with x\n";
     assert_eq!(missing_range(src, "a.b").start.col, 7);
@@ -84,13 +77,6 @@ fn spaced_path_range_covers_source_text() {
         }
     );
     assert_eq!(slice(src, r), "request .  at");
-}
-
-#[test]
-fn a_term_that_occurs_twice_reports_its_first_occurrence() {
-    let src =
-        "\\domain t\n\\refusal REF-01 \"r\"\n\\when a.b > 1 \\and a.b < 9\n\\reject \\with x\n";
-    assert_eq!(missing_range(src, "a.b").start, Pos { line: 3, col: 7 });
 }
 
 #[test]

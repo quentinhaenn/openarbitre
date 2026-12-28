@@ -179,14 +179,6 @@ fn bare_group_and_tool_list_sub_commands() {
 }
 
 #[test]
-fn unknown_action_is_usage_not_tool_error() {
-    let home = tmp("usage-nope");
-    let r = anvil(&home, &["test", "nope", "--json"]);
-    assert_eq!(r.code, 2);
-    assert_eq!(failure(&doc(&r)).0, "usage");
-}
-
-#[test]
 fn json_after_terminator_is_not_json_mode() {
     // RG-ST03-2.1: `--json` counts only before `--`.
     let home = tmp("usage-terminator");

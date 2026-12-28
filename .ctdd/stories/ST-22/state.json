@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-22/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-22/01_story.md",
       "debut": "2026-11-06T19:23:44Z",
       "portes": [
         {
@@ -44,7 +44,7 @@
     },
     "1b_ux": {
       "status": "done",
-      "file": ".ctdd/stories/ST-22/01b_ux.md",
+      "file": "dec65256:.ctdd/stories/ST-22/01b_ux.md",
       "debut": "2026-11-06T21:19:19Z",
       "portes": [
         {
@@ -134,7 +134,7 @@
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-22/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-22/05_da_review.md",
       "debut": "2026-12-05T16:55:00Z",
       "fin": "2026-12-05T17:05:00Z",
       "iterations": [
@@ -181,7 +181,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-22/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-22/07_review.md",
       "debut": "2026-12-05T18:35:00Z",
       "fin": "2026-12-05T18:50:00Z",
       "note": "G-22b (Quentin confirms the two descriptions of .arbitre/invariants.toml) still open"

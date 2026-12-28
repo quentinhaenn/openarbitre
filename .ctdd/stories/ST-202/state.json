@@ -7,36 +7,36 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-202/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-202/01_story.md"
     },
     "2_specs": {
       "status": "done",
-      "file": ".ctdd/stories/ST-202/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-202/01_story.md"
     },
     "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-202/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-202/01_story.md"
     },
     "4_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-202/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-202/05_da_review.md",
       "note": "13 objections, all accepted, folded in 01_story.md"
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-202/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-202/01_story.md",
       "zones": ".ctdd/stories/ST-202/zones.toml"
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-202/06_skeleton.md"
+      "file": "dec65256:.ctdd/stories/ST-202/06_skeleton.md"
     },
     "7_implementation": {
       "status": "done"
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-202/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-202/07_review.md"
     }
   },
   "plan": {

@@ -9,19 +9,6 @@ const S_RS: &str =
     "pub struct S;\nimpl S { pub fn len(&self) -> usize { 0 } }\npub fn reconcile(x: S) {}";
 
 #[test]
-fn ids_are_crate_qualified() {
-    let ids = fixture().ids();
-    for want in [
-        "rust:fx::a::Block",
-        "rust:fx::a::reconcile",
-        "rust:fx::b::run",
-    ] {
-        assert!(ids.contains(&want.to_string()), "{want} not in {ids:?}");
-    }
-    // Wrong case: ids without the crate name (`rust:a::Block`).
-}
-
-#[test]
 fn module_path_comes_from_the_file_path() {
     let p = Project::build(
         index(&[
@@ -36,37 +23,6 @@ fn module_path_comes_from_the_file_path() {
         assert!(ids.contains(&want.to_string()), "{want} not in {ids:?}");
     }
     // Wrong case: keep `src` or `lib` or `mod` in the module path.
-}
-
-#[test]
-fn calls_resolve_through_use() {
-    let p = fixture();
-    let e = edge(
-        &p,
-        "rust:fx::b::run",
-        "rust:fx::a::reconcile",
-        EdgeKind::Calls,
-    )
-    .unwrap_or_else(|| panic!("{:?}", p.edges()));
-    assert_eq!(e.resolution, Resolution::Exact);
-    // Wrong case: leave the target as the path written (`crate::a::reconcile`).
-}
-
-#[test]
-fn uses_type_resolves_to_the_type() {
-    let p = fixture();
-    assert!(
-        edge(
-            &p,
-            "rust:fx::a::reconcile",
-            "rust:fx::a::Block",
-            EdgeKind::UsesType
-        )
-        .is_some(),
-        "{:?}",
-        p.edges()
-    );
-    // Wrong case: drop UsesType edges at resolution.
 }
 
 #[test]

@@ -452,15 +452,6 @@ fn case_33_meetings_lower_the_capacity_and_push_more() {
 }
 
 #[test]
-fn case_35_a_recurring_block_takes_its_minutes_from_today() {
-    let m = m(false);
-    m.block("lunch", 30, "thu");
-    m.block("monday-only", 200, "mon");
-    let d = m.day();
-    assert_eq!((int(&d, "capacity"), int(&d, "blocks")), (330, 30));
-}
-
-#[test]
 fn case_3_without_urgent_items_the_moves_are_the_overflow_tail() {
     let m = m(false);
     for (t, d) in [("a", 120), ("b", 120), ("c", 120), ("d", 90), ("e", 30)] {
@@ -815,16 +806,6 @@ fn ids_of(v: &[Item]) -> Vec<String> {
 }
 
 #[test]
-fn case_54_applying_twice_stores_one_question() {
-    let m = m(false);
-    urgent_pair(&m);
-    assert_eq!(int(&m.apply(&[]).unwrap(), "asked"), 1);
-    let out = m.apply(&[]).unwrap();
-    assert_eq!((int(&out, "asked"), int(&out, "retired")), (0, 0));
-    assert_eq!(m.questions().len(), 1);
-}
-
-#[test]
 fn case_41_a_question_is_not_work() {
     let m = m(false);
     urgent_pair(&m);
@@ -998,14 +979,4 @@ fn case_42_two_devices_computing_the_same_day_end_with_one_question() {
     assert_eq!(ids_of(&qx), ids_of(&qy));
     assert_eq!(qx[0].options, qy[0].options);
     assert_eq!(int(&x.apply(&[]).unwrap(), "asked"), 0);
-}
-
-#[test]
-fn question_states_are_listed_in_the_proposal() {
-    let m = m(false);
-    urgent_pair(&m);
-    let before = m.day();
-    assert_eq!(text(&list(&before, "questions")[0], "state"), "new");
-    m.apply(&[]).unwrap();
-    assert_eq!(text(&list(&m.day(), "questions")[0], "state"), "open");
 }

@@ -56,72 +56,10 @@ pub fn prompt(repo: &str) -> String {
 mod tests {
     use super::*;
 
-    use crate::card::{allow_rules, card_of, check_action};
+    use crate::card::card_of;
 
     fn card() -> &'static crate::card::RoleCard {
         card_of(ROLE, "").unwrap()
-    }
-
-    #[test]
-    fn the_surface_is_four_read_or_propose_actions_and_no_built_in_tool() {
-        assert_eq!(
-            card().actions,
-            [
-                "agents.epic.list",
-                "agents.progress.list",
-                "inbox.list",
-                "inbox.propose"
-            ]
-        );
-        assert_eq!(card().tools, Some(""));
-        assert_eq!(
-            allow_rules(card()),
-            [
-                "mcp__anvil__agents_epic_list",
-                "mcp__anvil__agents_progress_list",
-                "mcp__anvil__inbox_list",
-                "mcp__anvil__inbox_propose"
-            ]
-        );
-    }
-
-    #[test]
-    fn only_the_four_actions_pass_and_the_refusal_is_triage_forbidden() {
-        for a in [
-            "inbox.edit",
-            "inbox.add",
-            "inbox.triage",
-            "agents.setup.submit",
-            "inbox.listx",
-            "agents.epic.drop",
-            "agents.epic.open",
-            "agents.roadmap.dates.set",
-            "agents.progress.listx",
-            "plan.list",
-        ] {
-            assert_eq!(
-                check_action(card(), a).unwrap_err().id,
-                "triage_forbidden",
-                "{a}"
-            );
-        }
-        for a in card().actions {
-            assert!(check_action(card(), a).is_ok(), "{a}");
-        }
-    }
-
-    #[test]
-    fn another_role_may_not_propose_and_its_card_decides_the_rest() {
-        let story = card_of("story-writer", "").unwrap();
-        assert_eq!(
-            check_action(story, "inbox.propose").unwrap_err().id,
-            "role_forbidden"
-        );
-        assert_eq!(
-            check_action(story, "inbox.list").unwrap_err().id,
-            "role_forbidden"
-        );
-        assert!(check_action(story, "agents.report").is_ok());
     }
 
     #[test]

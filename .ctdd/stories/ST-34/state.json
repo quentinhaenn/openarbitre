@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-34/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-34/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -26,11 +26,11 @@
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-34/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-34/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-34/zones.toml",
       "history": [
-        ".ctdd/stories/ST-34/history/04_plan_v1.md"
+        "dec65256:.ctdd/stories/ST-34/history/04_plan_v1.md"
       ],
       "tasks": [
         "T-1",
@@ -49,7 +49,7 @@
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-34/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-34/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -104,7 +104,7 @@
     },
     "8_review": {
       "status": "done",
-      "file": ".ctdd/stories/ST-34/07_review.md",
+      "file": "dec65256:.ctdd/stories/ST-34/07_review.md",
       "verdict": "APPROVED"
     }
   },

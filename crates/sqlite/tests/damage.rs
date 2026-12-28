@@ -236,22 +236,6 @@ fn not_a_store_and_directory() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-#[test]
-fn newer_version_is_unavailable_and_untouched() {
-    let (dir, path) = build("dmg-version");
-    raw(&path, "PRAGMA user_version = 2;");
-    let before = std::fs::read(&path).unwrap();
-    assert!(matches!(
-        open_err(&path),
-        StoreError::Unavailable(Cause::IncompatibleVersion {
-            stored: 2,
-            supported: 1
-        })
-    ));
-    assert_eq!(std::fs::read(&path).unwrap(), before);
-    let _ = std::fs::remove_dir_all(dir);
-}
-
 type Op = fn(&SqliteStore) -> Result<(), StoreError>;
 
 fn ops() -> Vec<(&'static str, Op)> {

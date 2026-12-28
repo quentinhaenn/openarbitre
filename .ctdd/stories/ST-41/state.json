@@ -6,7 +6,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-41/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-41/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -28,14 +28,14 @@
     },
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-41/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-41/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-41/zones.toml",
       "note": "3 PRs: T-1..T-3 pure rules, fingerprints, index; T-4..T-6 records, actions, e2e; T-7, T-8 measure and docs"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-41/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-41/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -75,7 +75,7 @@
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-41/06_skeleton.md",
+      "file": "dec65256:.ctdd/stories/ST-41/06_skeleton.md",
       "note": "Quentin accepted every recommendation of arbitrations.md (2026-12-06)"
     },
     "7_implementation": {
@@ -95,5 +95,5 @@
   },
   "ddd_zone": "core",
   "da_max_iterations": 3,
-  "arbitrations": ".ctdd/stories/ST-41/arbitrations.md"
+  "arbitrations": "dec65256:.ctdd/stories/ST-41/arbitrations.md"
 }

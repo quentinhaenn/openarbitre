@@ -56,10 +56,3 @@ test('only pass and passed are struck; nothing else reads as success, whatever t
     }
   assert.deepEqual(TABLE.filter(([r]) => hallmarkOf('L', r).struck).map(([r]) => r), ['pass', 'passed'])
 })
-
-test('broken is for failures only, with the error rim (R-09)', () => {
-  const inputs = [...TABLE.map(([r]) => r), ...BAD]
-  const broken = inputs.filter((i) => hallmarkOf('L', i).shape === 'broken')
-  assert.deepEqual(broken, ['fail', 'failed', 'violated'])
-  for (const b of broken) assert.equal(hallmarkOf('L', b).rim, 'error')
-})

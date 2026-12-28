@@ -14,7 +14,7 @@
   "phases": {
     "1_story": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-15b/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-15b/01_story.md",
       "note": "decisions D-1..D-5, open question Q-6 (item to environment join)"
     },
     "2_specs": {
@@ -24,11 +24,11 @@
     },
     "3_architecture": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-15b/03_architecture.md"
+      "file": "dec65256:.ctdd/stories/ST-15b/03_architecture.md"
     },
     "4_devil_advocate": {
       "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
-      "file": ".ctdd/stories/ST-15b/05_devil.md",
+      "file": "dec65256:.ctdd/stories/ST-15b/05_devil.md",
       "note": "11 findings adopted; pilot decisions 2026-12-08 folded in"
     },
     "5_plan": {

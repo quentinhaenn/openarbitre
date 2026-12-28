@@ -4,7 +4,7 @@
   "current_phase": "6_implementation",
   "phases": {
     "1_story": { "status": "done", "file": ".ctdd/stories/ST-240/01_story.md" },
-    "5_da": { "status": "done", "file": ".ctdd/stories/ST-240/05_da_review.md" },
+    "5_da": { "status": "done", "file": "dec65256:.ctdd/stories/ST-240/05_da_review.md" },
     "6_implementation": { "status": "in_progress" }
   },
   "tasks": {

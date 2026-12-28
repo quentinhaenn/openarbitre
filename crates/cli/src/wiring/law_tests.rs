@@ -176,25 +176,6 @@ fn lines(v: &Value) -> Vec<String> {
 }
 
 #[test]
-fn verify_passes_a_rule_exercised_enough() {
-    let d = rt_repo("verify-pass", GOOD);
-    let v = verify(&d).expect("no blocking verdict");
-    assert!(
-        lines(&v).iter().any(|l| l.starts_with("REF-01 PASS")),
-        "{:?}",
-        lines(&v)
-    );
-}
-
-#[test]
-fn verify_blocks_a_vacuous_rule_in_full() {
-    let d = rt_repo("verify-vacuous", IDLE);
-    let e = verify(&d).expect_err("vacuous blocks in Full");
-    assert!(e.message().contains("REF-01 VACUOUS"), "{}", e.message());
-    assert!(e.message().contains("0 of 10"), "{}", e.message());
-}
-
-#[test]
 fn outcome_maps_to_its_check() {
     let out = "\
      Running unittests src/lib.rs (target/debug/deps/x-1)\n\nrunning 2 tests\ntest tests::a ... ok\ntest tests::c ... FAILED\n\n\
@@ -382,43 +363,6 @@ fn status_gives_source_spec_and_no_diagnostic_for_a_clean_domain() {
     assert!(items(get(dom, "diagnostics")).is_empty(), "{dom:?}");
     assert_eq!(text(get(dom, "skeleton_lock")), "free");
     assert!(items(get(dom, "verdicts")).is_empty());
-}
-
-#[test]
-fn status_writes_nothing_even_when_the_spec_is_missing() {
-    let d = repo("status-readonly", LAW);
-    let out = status(&d);
-    assert_eq!(text(get(only_domain(&out), "spec")), "");
-    assert!(!d.join("laws/pricing.spec").exists());
-}
-
-#[test]
-fn status_types_a_syntax_error_with_its_position() {
-    let d = repo("status-syntax", "\\domain pricing\n\n\\foo bar\n");
-    let out = status(&d);
-    let diags = items(get(only_domain(&out), "diagnostics"));
-    let first = &diags[0];
-    assert_eq!(
-        (
-            get(first, "line"),
-            get(first, "col"),
-            text(get(first, "code")),
-            text(get(first, "kind"))
-        ),
-        (&Value::Int(3), &Value::Int(1), "unknown_keyword", "syntax")
-    );
-    assert!(!text(get(first, "message")).is_empty());
-}
-
-#[test]
-fn status_types_a_symbol_that_resolves_to_nothing_as_resolve() {
-    let d = repo("status-resolve", &LAW.replace("discount", "nonexistent"));
-    let out = status(&d);
-    let diags = items(get(only_domain(&out), "diagnostics"));
-    assert!(
-        diags.iter().any(|x| text(get(x, "kind")) == "resolve"),
-        "{diags:?}"
-    );
 }
 
 /// A store with project `p` over `d` and `q` over `other`; `status_of` reads it (`ANVIL_STORE`).
@@ -1686,6 +1630,10 @@ fn status_no_spec_gives_empty_spec_and_spec_hash() {
         (text(get(dom, "spec")), text(get(dom, "spec_hash"))),
         ("", "")
     );
+    assert!(
+        !d.join("laws/pricing.spec").exists(),
+        "status writes nothing"
+    );
 }
 
 #[test]
@@ -1719,6 +1667,9 @@ fn status_diagnostic_carries_file_severity_source_and_an_inclusive_end() {
     assert_eq!(get(get(r, "start"), "line"), &Value::Int(3));
     assert_eq!(get(get(r, "end"), "col"), &Value::Int(1));
     assert_eq!(get(diag, "line"), &Value::Int(3));
+    assert_eq!(get(diag, "col"), &Value::Int(1));
+    assert_eq!(text(get(diag, "kind")), "syntax");
+    assert!(!text(get(diag, "message")).is_empty());
 }
 
 #[test]

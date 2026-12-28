@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-25/01_story.md",
+      "file": "dec65256:.ctdd/stories/ST-25/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"],
       "answers": {
         "A-1": "Quentin 2026-12-07: accepted as recommended: 40 cases, may stop at 30",
@@ -19,18 +19,18 @@
         "A-7": "Quentin 2026-12-07: accepted as recommended: targets decided once the first numbers exist; gates have no default"
       }
     },
-    "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-25/01b_ux.md"},
+    "1b_ux": {"status": "done", "file": "dec65256:.ctdd/stories/ST-25/01b_ux.md"},
     "2_specs": {"status": "done", "file": ".ctdd/stories/ST-25/02_specs.md"},
-    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-25/03_archi.md"},
+    "3_archi": {"status": "done", "file": "dec65256:.ctdd/stories/ST-25/03_archi.md"},
     "4_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-25/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-25/04_plan.md",
       "version": "2",
       "zones": ".ctdd/stories/ST-25/zones.toml"
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-25/05_da_review.md",
+      "file": "dec65256:.ctdd/stories/ST-25/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,

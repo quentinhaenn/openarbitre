@@ -7,7 +7,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-130/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-130/01_story.md"
     },
     "2_specs": {
       "status": "done",
@@ -23,7 +23,7 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-130/04_plan.md",
+      "file": "dec65256:.ctdd/stories/ST-130/04_plan.md",
       "note": "validated by the pilot, 2026-12-10"
     },
     "6_skeleton": {

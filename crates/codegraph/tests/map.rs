@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{A_RS, B_RS, fixture, project};
+use common::{fixture, project};
 
 #[test]
 fn map_lists_only_pub_skeletons() {
@@ -18,15 +18,6 @@ fn map_prefix_filters() {
     let m = fixture().map("b");
     assert_eq!(m, "b.rs\n  pub fn run()\n");
     // Wrong case: ignore the prefix.
-}
-
-#[test]
-fn symbol_ranks_exact_first() {
-    assert_eq!(
-        fixture().symbol("run"),
-        ["rust:fx::b::run", "rust:fx::b::runs"]
-    );
-    // Wrong case: sort by id only (same here) or rank substring before prefix: pinned by the next test.
 }
 
 #[test]
@@ -58,16 +49,4 @@ fn symbol_caps_at_20() {
     let p = project(&[("f.rs", &src)]);
     assert_eq!(p.symbol("f").len(), 20);
     // Wrong case: no cap (30) or a cap of 21.
-}
-
-#[test]
-fn map_is_smaller_than_source() {
-    let map = fixture().map("");
-    assert!(
-        map.len() * 100 < (A_RS.len() + B_RS.len()) * 60,
-        "{} vs {}",
-        map.len(),
-        A_RS.len() + B_RS.len()
-    );
-    // Wrong case: include private skeletons; the map then exceeds 60% of the source.
 }

@@ -84,7 +84,7 @@
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-225/01_story.md"
+      "file": "dec65256:.ctdd/stories/ST-225/01_story.md"
     },
     "4_plan": {
       "status": "done",
@@ -102,7 +102,7 @@
     },
     "8_review": {
       "status": "in_progress",
-      "file": ".ctdd/stories/ST-225/engine/07_review.md"
+      "file": "dec65256:.ctdd/stories/ST-225/engine/07_review.md"
     }
   }
 }
