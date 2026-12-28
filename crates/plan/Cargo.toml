@@ -4,45 +4,18 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 anvil-core = { version = "0.1.0", path = "../core" }
 jiff = { workspace = true, features = ["alloc"] }
 
 [features]
-sim = []
+sim = ["anvil-core/sim"]
 
 [dev-dependencies]
 anvil-core = { version = "0.1.0", path = "../core", features = ["sim"] }
 
+# Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
 [[test]]
-name = "plan"
-required-features = ["anvil-core/sim"]
-
-[[test]]
-name = "props"
-required-features = ["anvil-core/sim"]
-
-[[test]]
-name = "agenda"
-required-features = ["anvil-core/sim", "sim"]
-
-[[test]]
-name = "blocks"
-required-features = ["anvil-core/sim", "sim"]
-
-[[test]]
-name = "recompute"
-required-features = ["anvil-core/sim", "sim"]
-
-[[test]]
-name = "week"
-required-features = ["anvil-core/sim", "sim"]
-
-[[test]]
-name = "reconcile"
-required-features = ["anvil-core/sim", "sim"]
-
-[[test]]
-name = "calendarsync"
-required-features = ["anvil-core/sim", "sim"]
+name = "all"

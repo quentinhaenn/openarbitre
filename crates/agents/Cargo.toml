@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 anvil-core = { version = "0.1.0", path = "../core" }
@@ -12,3 +13,31 @@ serde_json = { workspace = true }
 [dev-dependencies]
 proptest = { workspace = true }
 anvil-ctdd = { version = "0.1.0", path = "../ctdd", features = ["rt"] }
+
+# Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
+[[test]]
+name = "all"
+
+[[test]]
+name = "agents_law"
+
+[[test]]
+name = "card"
+
+[[test]]
+name = "claude_code"
+
+[[test]]
+name = "fixture_atlas"
+
+[[test]]
+name = "session_lifecycle"
+
+[[test]]
+name = "transition"
+
+[[test]]
+name = "work_doc"
+
+[[test]]
+name = "work_task"

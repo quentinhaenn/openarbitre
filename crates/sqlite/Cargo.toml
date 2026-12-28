@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 anvil-core = { version = "0.1.0", path = "../core" }
@@ -19,6 +20,25 @@ proptest = { workspace = true }
 # Lets tests include core's `support/mod.rs` with its `sim` items (plan P-9).
 sim = ["anvil-core/sim"]
 
+# Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
+[[test]]
+name = "all"
+
 [[test]]
 name = "contract"
 required-features = ["sim"]
+
+[[test]]
+name = "crash"
+
+[[test]]
+name = "damage"
+
+[[test]]
+name = "full"
+
+[[test]]
+name = "interleave"
+
+[[test]]
+name = "kg_text_engine"

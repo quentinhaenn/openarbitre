@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 # Time zones, bundled database, no std (ST-04 plan, `jiff` check).
@@ -19,38 +20,7 @@ serde_json = { workspace = true }
 sim = []
 
 # Tests using SimClock: run with --all-features (CI: 10-st01-tests.sh).
-[[test]]
-name = "hlc"
-required-features = ["sim"]
 
+# Every other test file is in `tests/all.rs`: docs/decisions/test-programs.md.
 [[test]]
-name = "convergence"
-required-features = ["sim"]
-
-[[test]]
-name = "store"
-required-features = ["sim"]
-
-[[test]]
-name = "module"
-required-features = ["sim"]
-
-[[test]]
-name = "timezone"
-required-features = ["sim"]
-
-[[test]]
-name = "signal"
-required-features = ["sim"]
-
-[[test]]
-name = "item_apply"
-required-features = ["sim"]
-
-[[test]]
-name = "ports"
-required-features = ["sim"]
-
-[[test]]
-name = "source"
-required-features = ["sim"]
+name = "all"
