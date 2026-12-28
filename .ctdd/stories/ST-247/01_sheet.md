@@ -1,6 +1,6 @@
 # ST-247: fast and small daily builds
 
-Hand-run. Light for every crate but `cli`: its helpers (`crates/cli/tests/support/**`) are always Full, so that commit stands alone and waits for the pilot's validation. Mandate of the pilot, 2026-12-28: turn incremental compilation back on, group the integration tests, measure both together. No business logic, no project rule changes. No merge, no deployment.
+Hand-run. Light for every crate but `cli`: its helpers (`crates/cli/tests/support/**`) are always Full, so that commit stands alone; the pilot validated it on 2026-12-28 without the Full cycle. Mandate of the pilot, 2026-12-28: turn incremental compilation back on, group the integration tests, measure both together. No business logic, no project rule changes. No merge, no deployment.
 
 ## Need
 
@@ -30,4 +30,4 @@ After an edit, a build takes 7 to 36 s and a build folder several GB. Two causes
 
 ## Out of scope
 
-`law.rs`, `AGENTS.md`. In `crates/cli/tests/support/**`, only the name of the temporary folder of `tmp()` changes. Not grouped, too few programs to gain: `calendar`, `inbox`, `memory`, `prs`, `sources`. Shared build folders. Cleaning `target-a`, `target-b`, `target-c`.
+`law.rs`. In `AGENTS.md`, only the limit of a build folder changes (8 to 10 GB, decided by the pilot). In `crates/cli/tests/support/**`, only the name of the temporary folder of `tmp()` changes. Not grouped, too few programs to gain: `calendar`, `inbox`, `memory`, `prs`, `sources`. Shared build folders. Cleaning `target-a`, `target-b`, `target-c`.

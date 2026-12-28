@@ -324,7 +324,7 @@ class Runner(unittest.TestCase):
             log = Path(f"{du}.log")
             return log.read_text().splitlines() if log.exists() else []
 
-        over = 8 * 1024 * 1024 + 1
+        over = 10 * 1024 * 1024 + 1
         for phase in ("", "run"):
             self.assertTrue(run(phase, over)[0], "only the start of a nextest run is stopped")
         self.assertEqual(measured(), [])

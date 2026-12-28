@@ -27,3 +27,7 @@ Guard: a file in no program, a folder with `main.rs`, a tagged file in a group, 
 - One process per group (`cargo test --test all`): `agents` 329, `anvil` 515, `sqlite` 57 pass on the final tree; `core`, `plan`, `codegraph`, `ctdd` and `diff` passed the same way before the last changes of their groups.
 - Test lists against `dec65256`, with and without `--all-features`: nothing lost; 8 guard tests and one second copy of a helper's test added.
 - `law.verify` on `4154d256` with a throwaway store: the same 14 verdicts and case counts as on `dec65256` (12 `PASS`, 2 `VACUOUS`).
+
+## After the validation (2026-12-28)
+
+The pilot accepted both defaults, the `cli` commit without the Full cycle, and a limit of 10 GB. Only the runner (limit and message, test seen red then green, 29 pass) and documents changed after the validated tree; no Rust source or manifest.

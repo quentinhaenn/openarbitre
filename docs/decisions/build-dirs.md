@@ -1,6 +1,6 @@
 # Decision: one build folder per worktree, with a size limit (ST-229)
 
-- Amended 2026-12-28 (ST-247, **proposed**, waits for the pilot): incremental compilation is on, see "Incremental, measured again".
+- Amended 2026-12-28 (ST-247, **accepted** by the pilot): incremental compilation is on and the limit goes from 8 to 10 GB, see "Incremental, measured again".
 - Date: 2026-12-22 · Status: **accepted in principle** by the pilot ("Oui à ST-229, avec propriété exclusive des artefacts par worktree et budget disque explicite."); the numbers and the text of `AGENTS.md` D and E wait for his answer · Review: independent Opus, on the first version, see "Tried and not kept" · Builds on `session-resource-lifecycle.md` ("Build directories", Q-4) and `test-temp.md` (the runner).
 
 ## The defect
@@ -11,14 +11,14 @@ Two worktrees, one function body apart, sources older than the first build, one 
 
 1. **Each worktree builds in its own `target/`**, and nobody sets `CARGO_TARGET_DIR`. No slot, no claim file: a slot could change hands only after a purge, so its next build would be as cold as in a new folder. `git worktree remove` takes the folder away.
 2. **The test runner refuses a program built outside its worktree** (`scripts/test-tmp.pl`): the nearest parent folder with a `.git` must be the same for the program and for the crate. For a doctest, which cargo builds in a temp folder, `CARGO_TARGET_DIR` is judged when it is an absolute path. The message says what to do.
-3. **Limit: 8 GB for `target/debug`.** Above it, nextest does not start: the message asks to remove `target/debug/incremental`, which causes no build, or for `cargo clean --profile dev`; both keep the signed release binary. The size is read at most once an hour, when nextest lists its tests. Plain `cargo test` (`law.verify`) is never stopped.
+3. **Limit: 10 GB for `target/debug`** (8 GB until ST-247). Above it, nextest does not start: the message asks to remove `target/debug/incremental`, which causes no build, or for `cargo clean --profile dev`; both keep the signed release binary. The size is read at most once an hour, when nextest lists its tests. Plain `cargo test` (`law.verify`) is never stopped.
 4. **At most 6 worktrees hold a `target/`**, besides the main checkout.
 5. **Smaller builds**: `debug = "line-tables-only"` (a backtrace keeps names and lines; a debugger no longer shows variables) and one test program per crate (`test-programs.md`). `incremental` was `false` until ST-247.
 6. **sccache**: not now, nothing measured asks for it.
 
 ## The total
 
-(6 + 1) x 8 GB = 56 GB planned. It is not a hard maximum: only nextest is stopped, at most once an hour and after the build; clippy and `cargo test` never are, and `target/release` is not counted. On 2026-12-22 at 22:31 the disk had 50 GB free, and the three shared folders held 44.6 GB. Without them, 38 GB would stay free with every folder at its limit; nine worktrees would leave 14 GB. Nothing enforces the number of worktrees: the orchestrator counts them.
+(6 + 1) x 10 GB = 70 GB planned (56 GB with the first limit, which the rest of this paragraph uses). It is not a hard maximum: only nextest is stopped, at most once an hour and after the build; clippy and `cargo test` never are, and `target/release` is not counted. On 2026-12-22 at 22:31 the disk had 50 GB free, and the three shared folders held 44.6 GB. Without them, 38 GB would stay free with every folder at its limit; nine worktrees would leave 14 GB. Nothing enforces the number of worktrees: the orchestrator counts them.
 
 ## Who releases a build folder
 
@@ -39,7 +39,7 @@ Until then a worktree made outside Anvil is cleaned by hand, one at a time, afte
 
 - Object files, which hold the debug information, were 54 to 68 % of `debug/deps`.
 - With point 5, from an empty folder, `anvil` and one integration test with all their dependencies: 0.97 GB, 69 s.
-- Whole workspace (2026-12-23, `main` at `f53a661a` merged in): all the test programs, 3.0 GB; with clippy on all targets, 3.1 GB. The 8 GB limit leaves about 5 GB for the builds later edits replace. The folder already held 1 GB of dependencies, so its 47 s are not the time of a cold build.
+- Whole workspace (2026-12-23, `main` at `f53a661a` merged in): all the test programs, 3.0 GB; with clippy on all targets, 3.1 GB. The limit, then 8 GB, leaves about 5 GB for the builds later edits replace. The folder already held 1 GB of dependencies, so its 47 s are not the time of a cold build.
 - `syspolicyd` (the macOS check of new programs): about 350 % of a core in one reading out of three during that build. macOS protections stay as they are.
 - Spotlight lists no file under `~/Perso`: excluding build folders would gain nothing.
 
@@ -87,13 +87,13 @@ One clone, one configuration at a time, no other build on the machine; seconds o
 | `target` after edits, with `--workspace` and two `-p` builds, GB | 4.5 | 11.2 | 2.9 | **8.6** |
 | of which `deps` / `incremental` | 4.4 / 0 | 4.3 / 8.3 | 2.8 / 0 | **2.9 / 6.7** |
 
-- **Neither works alone.** Incremental with separate programs passes the 8 GB limit in ordinary use. Grouping without incremental makes an edit of one test file 14 times slower.
+- **Neither works alone.** Incremental with separate programs passes 10 GB in ordinary use. Grouping without incremental makes an edit of one test file 14 times slower.
 - **A changed shared type gains nothing**: everything that uses it is compiled again.
 - **What fills the folder is the number of feature sets.** `--workspace` and each `-p <crate>` resolve other features, so each keeps its own copies. More edits on the same command add little.
 - **Removing `target/debug/incremental` builds nothing again** (0.1 s, 4 GB left); the next edit costs one ordinary build (15.5 s for the tests of `anvil`), the one after is fast again (2.5 s).
 - `law.verify`: same 14 verdicts and case counts on both sides; its folder goes from 1.7 to 2.6 GB.
 - Memory is the sum read every 0.25 s: a short peak can be missed. One run per cell: differences under 2 s mean nothing.
 
-**Cost for several worktrees**, `target/debug` and `target/law-verify` together: 4 to 11 GB each, against 3 to 6 GB before. Three active worktrees: 12 to 34 GB (before: 9 to 19). Seven, the maximum of point 4: 29 to 78 GB (before: 20 to 43). The 8 GB limit is not changed: it stops nextest sooner than before, and the message now names the cheap way out.
+**Cost for several worktrees**, `target/debug` and `target/law-verify` together: 4 to 11 GB each, against 3 to 6 GB before. Three active worktrees: 12 to 34 GB (before: 9 to 19). Seven, the maximum of point 4: 29 to 78 GB (before: 20 to 43). The limit is now 10 GB (pilot, 2026-12-28), above the 8.6 GB of mixed use; the message names the cheap way out.
 
 **To go back**: `incremental = false` in `.cargo/config.toml`, or `CARGO_INCREMENTAL=0` for one session.

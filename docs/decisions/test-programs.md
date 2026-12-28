@@ -1,6 +1,6 @@
 # Decision: one test program per crate, exceptions named (ST-247)
 
-- Date: 2026-12-28 · Status: **proposed**, waits for the pilot · Mandate of the pilot the same day · Works with `build-dirs.md`
+- Date: 2026-12-28 · Status: **accepted** by the pilot · Mandate of the pilot the same day · Works with `build-dirs.md`
 
 ## The defect
 
