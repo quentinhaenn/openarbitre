@@ -189,7 +189,7 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | story lock (ST-197) | record `agents/story_lock`: the sealed tests and law files of an accepted skeleton submit, read by `law.status` only; the code submit recomputes the lock from the skeleton commit (`seal_at`) |
 | cycle document, revision (ST-197) | a `sheet`, `da` or `review` of a work item: records `agents/story_doc` (`<story>.<kind>.<n>`), never changed once written; written by `agents.story.doc.submit`, read by `agents.story.doc.show`; its state is computed from its phase (`doc_state`, `laws/document.law`) |
 | documents digest (ST-197) | `docs_digest` in `wiring/agents_docs.rs`: hash of the latest revision of each kind; part of the digest of every submission, so an approval binds commit and documents |
-| hand-run story (ST-197) | a story with no work item: its `state.json` files stay, read by `repo_rows` for `agents.progress.list` (`source: repo`) in the repositories of the project registry, until the MVP ends. Once a story is closed, the tree keeps only what a program or the code still reads or cites (state, zones, the document that defines a cited rule); a document named in `.ctdd/` and absent from the tree is in git history at `dec65256` |
+| hand-run story (ST-197) | a story with no work item: its `state.json` files stay, read by `repo_rows` for `agents.progress.list` (`source: repo`) in the repositories of the project registry, until the MVP ends. Once a story is closed, the tree keeps only what a program or the code still reads or cites (state, zones, the document that defines a cited rule); a cycle document named in `.ctdd/`, `docs/` or a comment and absent from the tree is in git history at `dec65256` |
 
 ## Honest guarantees (ST-209)
 

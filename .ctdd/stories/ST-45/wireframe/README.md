@@ -4,7 +4,7 @@
 
 Desktop only (1440x960), Light theme (other themes are a later story: contrast is not verified for them). Shot from the throwaway prototype with `./shoot.sh`; each number matches a magenta marker on the image. **Real** = read from `arbitre serve` today; **stub** = sample data, with the backend it needs.
 
-Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), notifications.md (what notifies, AC-8.1).
+Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications.md](notifications.md) (what notifies, AC-8.1).
 
 ## Journey 1: open, see what needs me, understand, decide
 
