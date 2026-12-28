@@ -2,6 +2,6 @@
 [target."cfg(unix)"]
 runner = "scripts/test-tmp.pl --cargo"
 
-# A build after an edit is 3 to 6 times faster, a build folder 2 to 3 times larger: docs/decisions/build-dirs.md
+# A build after an edit is 3 to 6 times faster, a build folder up to twice as large: docs/decisions/build-dirs.md
 [build]
 incremental = true

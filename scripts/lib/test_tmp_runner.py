@@ -331,7 +331,7 @@ class Runner(unittest.TestCase):
         for _ in range(2):  # refused until it is emptied
             ran, said = run("list", over)
             self.assertFalse(ran)
-            self.assertIn("cargo clean --profile dev", said)
+            self.assertIn("/debug/incremental` (nothing is built again), or run `cargo clean --profile dev`", said)
         self.assertTrue(run("list", over - 1)[0])
         self.assertEqual(measured(), [f"-sk {program.parents[1]}"] * 3)
         self.assertTrue(run("list", over)[0], "measured once an hour")
