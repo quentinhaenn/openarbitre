@@ -1,15 +1,195 @@
 //! Hand-run Vibe proposal, with preview by default (ST-250).
+use std::fs;
+use std::io::{Read, Write};
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::Instant;
 
-use serde_json::Value;
+use anvil_agents::handoff::Plan;
+use serde_json::{Value, json};
 
 fn main() {
-    todo!()
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let agent = ["ANVIL_SESSION", "ANVIL_SESSION_TOKEN"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some());
+    match execute(&args, Path::new("vibe"), agent) {
+        Ok(receipt) => println!("{receipt}"),
+        Err(reason) => {
+            eprintln!("{}", json!({"status":"failed", "reason":reason}));
+            std::process::exit(1);
+        }
+    }
+}
+
+fn command(program: &Path, copy: &Path) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.current_dir(copy).env_clear().stdin(Stdio::null());
+    for name in ["HOME", "PATH"] {
+        if let Some(value) = std::env::var_os(name) {
+            cmd.env(name, value);
+        }
+    }
+    cmd
+}
+
+fn check(copy: &Path, head: &str) -> Result<String, String> {
+    let git = |args: &[&str]| {
+        let out = command(Path::new("git"), copy)
+            .args(["--no-optional-locks", "-c", "core.fsmonitor=false"])
+            .args(args)
+            .output()
+            .map_err(message)?;
+        if !out.status.success() {
+            return Err("cannot verify worktree".to_string());
+        }
+        String::from_utf8(out.stdout)
+            .map(|s| s.trim_end().to_owned())
+            .map_err(message)
+    };
+    if !copy
+        .join(".git")
+        .symlink_metadata()
+        .map_err(message)?
+        .is_file()
+        || Path::new(&git(&["rev-parse", "--show-toplevel"])?) != copy
+        || git(&["rev-parse", "HEAD"])? != head
+        || !git(&["status", "--porcelain", "--untracked-files=normal"])?.is_empty()
+    {
+        return Err("expected a clean linked worktree at the given commit".into());
+    }
+    git(&["symbolic-ref", "HEAD"])
+}
+
+fn message(err: impl std::fmt::Display) -> String {
+    err.to_string()
+}
+
+fn private_file(path: &Path, contents: &[u8]) -> Result<(), String> {
+    let mut opts = fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    opts.create_new(true)
+        .write(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(contents))
+        .map_err(message)
+}
+
+fn session_id() -> Result<String, String> {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).map_err(message)?;
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    let s = format!("{:032x}", u128::from_be_bytes(b));
+    Ok(format!(
+        "{}-{}-{}-{}-{}",
+        &s[..8],
+        &s[8..12],
+        &s[12..16],
+        &s[16..20],
+        &s[20..]
+    ))
 }
 
 // args excludes argv[0]. The provider path is injected only by tests.
 fn execute(args: &[String], provider: &Path, agent: bool) -> Result<Value, String> {
-    todo!()
+    if agent {
+        return Err("a session cannot launch another handoff".into());
+    }
+    let run = args.first().is_some_and(|s| s == "--run");
+    let [phase, dir, head, brief, output] = &args[usize::from(run)..] else {
+        return Err("usage: vibe_handoff [--run] PHASE COPY FULL_HEAD MANDATE OUTPUT".into());
+    };
+    let mut text = String::new();
+    fs::File::open(brief)
+        .map_err(message)?
+        .take(65537)
+        .read_to_string(&mut text)
+        .map_err(message)?;
+    let plan = Plan::new(phase, head, &text)?;
+    let copy = fs::canonicalize(dir).map_err(message)?;
+    let branch = check(&copy, head)?;
+    let output = std::env::current_dir().map_err(message)?.join(output);
+    let out = output
+        .parent()
+        .ok_or("missing output parent")?
+        .canonicalize()
+        .map_err(message)?
+        .join(output.file_name().ok_or("missing output name")?);
+    if out.starts_with(&copy) || out.try_exists().map_err(message)? {
+        return Err("use a new private output directory outside this worktree".into());
+    }
+    let mut receipt = json!({"status":"preview","phase":phase,"model":plan.model,"head":head});
+    if !run {
+        return Ok(receipt);
+    }
+    if !cfg!(unix) {
+        return Err("private outputs require Unix permissions".into());
+    }
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(&out).map_err(message)?;
+    let id = session_id()?;
+    let prompt = out.join("mandate.txt");
+    private_file(
+        &prompt,
+        format!(
+            "Propose only. Phase {} at {}. No edits or delegation.\n{}",
+            plan.phase, plan.head, plan.mandate
+        )
+        .as_bytes(),
+    )?;
+    private_file(&out.join("session-id"), id.as_bytes())?;
+    let start = Instant::now();
+    let response = command(provider, &copy)
+        .args(["--session-id", &id, "--model", plan.model, "--workdir"])
+        .arg(&copy)
+        .args([
+            "--approval-policy",
+            "ask",
+            "--enabled-tools",
+            "read_file",
+            "--max-price",
+            "0",
+            "--time-limit",
+            "420",
+            "--max-tokens",
+            "120000",
+            "--max-turns",
+            "12",
+            "--prompt-file",
+        ])
+        .arg(prompt)
+        .arg("--output-dir")
+        .arg(&out)
+        .output()
+        .map_err(message)?;
+    if check(&copy, head)? != branch {
+        return Err("branch changed during handoff".into());
+    }
+    if !response.status.success() {
+        return Err(format!("provider exited with {}", response.status));
+    }
+    let export: Value =
+        serde_json::from_slice(&fs::read(out.join("export.json")).map_err(message)?)
+            .map_err(message)?;
+    if !plan.accepts(&id, &export)
+        || std::str::from_utf8(&response.stdout)
+            .map_err(message)?
+            .trim()
+            .is_empty()
+    {
+        return Err("invalid export or empty proposal".into());
+    }
+    private_file(&out.join("proposal.txt"), &response.stdout)?;
+    receipt["status"] = json!("proposal");
+    receipt["session_id"] = json!(id);
+    receipt["elapsed_ms"] = json!(start.elapsed().as_millis());
+    receipt["usage"] = export["usage"].clone();
+    receipt["cost_usd"] = export["cost_usd"].clone();
+    Ok(receipt)
 }
 
 #[cfg(all(test, unix))]

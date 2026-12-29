@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use anvil_agents::adapters::claude_code::tool_name;
 use anvil_agents::card::{self, RoleCard, card_of};
+use anvil_agents::identity::{self, Standing};
 use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
 use anvil_agents::lease;
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
@@ -753,6 +754,17 @@ pub(crate) struct Proven {
     pub reads_all: bool,
 }
 
+/// The record of a started session, borrowed as an identity session (ST-249).
+fn as_session(r: &Rec) -> identity::Session<'_> {
+    identity::Session {
+        digest: r.digest.as_str(),
+        role: r.role.as_str(),
+        card: r.card.as_str(),
+        orchestrates: r.orchestrates.as_str(),
+        released: r.released,
+    }
+}
+
 /// The started session that `caller` names, proven by the token presented; `None` for the pilot
 /// or an unstarted identity.
 pub(crate) async fn proven<S: Store>(
@@ -760,7 +772,7 @@ pub(crate) async fn proven<S: Store>(
     caller_id: Option<&str>,
 ) -> Result<Option<Proven>, ActionError> {
     Ok(caller(view, caller_id).await?.map(|r| Proven {
-        reads_all: r.orchestrates == orchestrator::MY_AGENT && !r.released,
+        reads_all: identity::reads_all(as_session(&r)),
         repo: r.repo,
         copy: r.copy,
     }))
@@ -787,22 +799,18 @@ pub(crate) async fn who<S: Store>(
         return Ok(Who::Unproven);
     };
     let rec = recs(view).await?.into_iter().find(|r| r.id == c);
-    let card = rec.as_ref().and_then(|r| card_of(&r.role, &r.orchestrates));
-    let stored = rec.as_ref().map(|r| r.digest.as_str());
-    Ok(match (identify(stored, claimed_digest().as_deref()), rec) {
-        (Identity::Verified, Some(r)) => match card {
-            None => Who::NoCard(r.role),
-            Some(k) if r.card == card::digest(k) => Who::Card(k),
-            Some(k) => Who::Stale(k),
-        },
-        (Identity::Mismatch, _) => {
+    Ok(match identity::who(rec.as_ref().map(as_session), claimed_digest().as_deref()) {
+        Standing::Unproven => Who::Unproven,
+        Standing::Mismatch(card) => {
             let e = refuse(
                 "identity_mismatch",
                 format!("{c} is a started session and the token presented is not its own"),
             );
             Who::Mismatch(card, e)
         }
-        _ => Who::Unproven,
+        Standing::NoCard(role) => Who::NoCard(role),
+        Standing::Stale(k) => Who::Stale(k),
+        Standing::Card(k) => Who::Card(k),
     })
 }
 

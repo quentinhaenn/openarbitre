@@ -11,11 +11,39 @@ pub struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     pub fn new(phase: &'a str, head: &'a str, mandate: &'a str) -> Result<Self, &'static str> {
-        todo!()
+        let model = match phase {
+            "sheet" | "da" | "review" => "mistral-5-0-flash",
+            "skeleton" | "code" => "mistral-5-0-nano",
+            _ => return Err("unknown phase"),
+        };
+        if head.len() != 40
+            || !head
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return Err("expected the full commit id");
+        }
+        if mandate.len() > 65536 || mandate.trim().is_empty() {
+            return Err("expected a nonblank mandate of at most 65536 bytes");
+        }
+        Ok(Self {
+            phase,
+            head,
+            mandate,
+            model,
+        })
     }
 
     pub fn accepts(&self, session: &str, export: &Value) -> bool {
-        todo!()
+        export["schema_version"] == 1
+            && export["session_id"] == session
+            && export["config"]["active_model"] == self.model
+            && export["exit_code"] == 0
+            && export["outcome"] == "finished"
+            && export.get("error") == Some(&Value::Null)
+            && export
+                .get("subagents")
+                .is_none_or(|a| a.as_array().is_some_and(Vec::is_empty))
     }
 }
 
