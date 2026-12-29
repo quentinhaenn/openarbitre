@@ -5,9 +5,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use anvil_core::Value;
 
 use crate::account::digest;
+use crate::carry::Fate;
 use crate::compose::by_model;
-use crate::model::{Decision, Rationale, Stmt};
+use crate::lineage::{
+    self, Carrier, Lineage, Objection, Outstanding, Resolution, Resolved, objections,
+};
+use crate::merge::Override;
+use crate::model::{Decision, Rationale, Stmt, parse_fragment_id};
+use crate::request::{self, Answer, Request, Target};
 use crate::revision::{quote, s};
+use crate::stored::Stored;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -137,20 +144,78 @@ pub fn compare(
     (held, changed)
 }
 
-/// Block follow-up for a question (ST-249).
+/// One verdict together with its reason and the evidence presented at the time.
+pub struct Logged {
+    pub entry: Entry,
+    pub reason: Option<String>,
+    pub snapshot: BTreeMap<String, Value>,
+}
+
+/// A pull request's review history, ordered oldest first by the reader.
+#[derive(Default)]
+pub struct Facts {
+    pub pr: String,
+    pub current: Option<(String, Stored)>,
+    /// The last report with a decision list, when the current one has none.
+    pub decided: Option<(String, Stored)>,
+    pub log: Vec<Logged>,
+    pub lineages: Vec<Lineage>,
+    pub requests: Vec<Request>,
+    pub answers: Vec<Answer>,
+    pub resolutions: Vec<Resolution>,
+    /// The overrides, by time.
+    pub overrides: Vec<(i64, Override)>,
+    /// The `diff.review` records, id and body.
+    pub old: Vec<(String, Vec<u8>)>,
+    /// Content of the block each question on lines was asked on, by report and block.
+    pub asked: BTreeMap<(String, String), String>,
+    /// Why one record of the pull request cannot be read.
+    pub unreadable: Option<String>,
+    pub version: i64,
+    /// The latest `at` of the records.
+    pub latest: i64,
+}
+
+fn path_of(occurrence: &str) -> &str {
+    occurrence.rsplit_once('#').map_or(occurrence, |x| x.0)
+}
+
+/// Block follow-up for a question (ST-249). Missing evidence keeps the question open.
 pub fn question_fate(
     report: &str,
     block: &str,
     current: Option<(&str, &BTreeMap<String, String>)>,
     previous_content: Option<&str>,
-) -> crate::carry::Fate {
-    todo!()
+) -> Fate {
+    let Some((id, now)) = current else {
+        return Fate::Unmapped;
+    };
+    if id == report && now.contains_key(block) {
+        return Fate::Followed(vec![block.into()]);
+    }
+    let Some(was) = previous_content else {
+        return Fate::Unmapped;
+    };
+    if now.values().any(|c| c == was) {
+        Fate::Followed(vec![])
+    } else if now.keys().any(|o| path_of(o) == path_of(block)) {
+        // ponytail: any block in the same file keeps the question open; follow lines if it nags.
+        Fate::Unmapped
+    } else {
+        Fate::Gone
+    }
 }
 
+/// A carried rejection on a refused content outlives acceptance (RG-26).
 pub fn carried_state(state: State, owes: bool) -> State {
-    todo!()
+    if state == State::Accepted && owes {
+        State::Stale
+    } else {
+        state
+    }
 }
 
+/// An acknowledgement clears its own rejections, and what it cites when not analysed.
 pub fn verdict_contents<'a>(
     decision: &str,
     verdict: Verdict,
@@ -158,7 +223,206 @@ pub fn verdict_contents<'a>(
     log: impl IntoIterator<Item = &'a Entry>,
     cited: impl IntoIterator<Item = &'a String>,
 ) -> BTreeSet<&'a String> {
-    todo!()
+    let mut contents = BTreeSet::new();
+    if verdict == Verdict::Acknowledged {
+        let own = log
+            .into_iter()
+            .filter(|e| e.decision == decision && e.verdict == Verdict::Rejected);
+        contents.extend(own.flat_map(|e| &e.contents));
+    }
+    if verdict != Verdict::Acknowledged || !analysed {
+        contents.extend(cited);
+    }
+    contents
+}
+
+/// The rejections still owed, or why they are unknown (RG-10).
+pub fn outstanding(f: &Facts) -> Outstanding {
+    let carriers = f
+        .unreadable
+        .clone()
+        .map_or_else(|| Ok(f.carriers(&f.revisions(), &f.entries())), Err);
+    lineage::outstanding(carriers, objections(&f.old, &f.resolutions))
+}
+
+impl Facts {
+    /// Files touched by a question in the current review.
+    pub fn files<'a>(&'a self, target: &'a Target) -> BTreeSet<&'a str> {
+        match target {
+            Target::Decision { decision, .. } => self
+                .live()
+                .iter()
+                .filter(|d| &d.id == decision)
+                .flat_map(|d| &d.fragments)
+                .filter_map(|f| parse_fragment_id(f))
+                .map(|x| path_of(x.0))
+                .collect(),
+            Target::Lines { block, .. } => [path_of(block)].into(),
+        }
+    }
+
+    /// When the first of the refusals `ids` was made.
+    pub fn first_refusal(&self, ids: &BTreeSet<String>) -> Option<u64> {
+        let logged = self.log.iter().map(|x| &x.entry);
+        let logged = logged
+            .filter(|e| e.verdict == Verdict::Rejected && ids.contains(&e.decision))
+            .map(|e| e.at);
+        let old = objections(&self.old, &self.resolutions).unwrap_or_default();
+        let old = old.iter().filter(|o| ids.contains(&o.id)).map(|o| o.at);
+        logged
+            .chain(old)
+            .min()
+            .and_then(|at| u64::try_from(at).ok())
+    }
+
+    /// The report whose decisions carry: the current one, else the last with a list.
+    pub fn base(&self) -> Option<&(String, Stored)> {
+        let current = self.current.as_ref();
+        current
+            .filter(|c| c.1.report.decisions.is_some())
+            .or(self.decided.as_ref())
+    }
+
+    pub fn analysed(&self) -> bool {
+        let current = self.current.as_ref();
+        current.is_some_and(|c| c.1.report.decisions.is_some())
+    }
+
+    pub fn live(&self) -> &[Decision] {
+        let decisions = self.base().and_then(|b| b.1.report.decisions.as_deref());
+        decisions.unwrap_or_default()
+    }
+
+    pub fn revisions(&self) -> BTreeMap<String, String> {
+        let Some((_, base)) = self.base() else {
+            return BTreeMap::new();
+        };
+        let of = |d: &Decision| (d.id.clone(), base.review_revision(d));
+        self.live().iter().map(of).collect()
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        self.log.iter().map(|x| x.entry.clone()).collect()
+    }
+
+    fn carriers(&self, revisions: &BTreeMap<String, String>, entries: &[Entry]) -> Vec<Carrier> {
+        let contents = self.base().and_then(|b| b.1.contents.as_ref());
+        lineage::carriers(
+            self.live(),
+            revisions,
+            contents.unwrap_or(&BTreeMap::new()),
+            entries,
+            &self.lineages,
+        )
+    }
+
+    pub fn revision_of(&self, id: &str) -> String {
+        let live = self.revisions().remove(id);
+        live.unwrap_or_else(|| lineage::last_revision(id, &self.entries(), &self.lineages))
+    }
+
+    pub fn latest_on(&self, id: &str) -> Option<&Logged> {
+        self.log.iter().rev().find(|x| x.entry.decision == id)
+    }
+
+    /// The current report as `allowed_actions` needs it.
+    pub fn now(&self) -> Option<request::Now> {
+        let (_, current) = self.current.as_ref()?;
+        let analysed = self.analysed();
+        let revisions = self.revisions();
+        let entries = self.entries();
+        let carriers = self.carriers(&revisions, &entries);
+        let state_of = |id: &str, revision: &str| {
+            let answered = request::answered(id, revision, &self.requests, &self.answers);
+            let state = state(id, revision, &entries, answered);
+            let owes = carriers.contains(&Carrier::Decision(id.into()));
+            carried_state(state, owes)
+        };
+        let decisions = revisions.into_iter().filter(|_| analysed);
+        let decisions = decisions.map(|(id, r)| {
+            let state = state_of(&id, &r);
+            (id, (r, state))
+        });
+        let owed = carriers.iter().filter_map(|c| match c {
+            Carrier::Withdrawn(id) => Some(id),
+            Carrier::Decision(id) if !analysed => Some(id),
+            _ => None,
+        });
+        Some(request::Now {
+            head: current.report.head.clone(),
+            analysed,
+            decisions: decisions.collect(),
+            owed: owed.map(|id| (id.clone(), self.revision_of(id))).collect(),
+            blocks: current.report.block_states.clone(),
+        })
+    }
+
+    fn fate(&self, report: &str, block: &str) -> Fate {
+        let current = self
+            .current
+            .as_ref()
+            .filter(|_| self.analysed())
+            .and_then(|(id, stored)| stored.contents.as_ref().map(|map| (id.as_str(), map)));
+        let old = self.asked.get(&(report.into(), block.into()));
+        question_fate(report, block, current, old.map(String::as_str))
+    }
+
+    pub fn applies(&self, target: &Target) -> bool {
+        let fates = match target {
+            Target::Lines { report, block, .. } => {
+                BTreeMap::from([(block.clone(), self.fate(report, block))])
+            }
+            Target::Decision { .. } => BTreeMap::new(),
+        };
+        request::applies(target, &self.revisions(), &fates)
+    }
+
+    /// The time of the next record: two records never tie.
+    pub fn at(&self, clock: u64) -> i64 {
+        let clock = i64::try_from(clock).unwrap_or(i64::MAX);
+        clock.max(self.latest.saturating_add(1))
+    }
+
+    /// Contents to keep with a new verdict on the displayed decision.
+    pub fn contents_for<'a>(&'a self, decision: &str, verdict: Verdict) -> BTreeSet<&'a String> {
+        let shown = self.live().iter().find(|d| d.id == decision);
+        let held = self.base().and_then(|b| b.1.contents.as_ref());
+        let cited = shown.into_iter().flat_map(|d| &d.fragments);
+        let cited = cited.filter_map(|f| held?.get(parse_fragment_id(f)?.0));
+        verdict_contents(
+            decision,
+            verdict,
+            self.analysed(),
+            self.log.iter().map(|x| &x.entry),
+            cited,
+        )
+    }
+
+    /// Moving an objection requires a rejection on the current revision, not only a carrier.
+    pub fn resolve(
+        &self,
+        open: &[Objection],
+        id: &str,
+        outcome: Resolved,
+        reason: &str,
+    ) -> Result<Resolution, &'static str> {
+        let revisions = self.revisions();
+        let entries = self.entries();
+        let carriers = self.carriers(&revisions, &entries);
+        let rejected = |d: &str| {
+            let carries = carriers
+                .iter()
+                .any(|c| matches!(c, Carrier::Decision(x) | Carrier::Withdrawn(x) if x == d));
+            let acts = [Verdict::Accepted, Verdict::Rejected, Verdict::Acknowledged];
+            let mut on = entries.iter().rev().filter(|e| e.decision == d);
+            let last = on.find(|e| acts.contains(&e.verdict));
+            carries
+                && last.is_some_and(|e| {
+                    e.verdict == Verdict::Rejected && e.review_revision == self.revision_of(d)
+                })
+        };
+        lineage::resolve(open, id, outcome, reason, rejected)
+    }
 }
 
 #[cfg(test)]
