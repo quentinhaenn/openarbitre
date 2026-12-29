@@ -2,11 +2,11 @@
   "feature": "ST-248 — Extract the pure core of the shown machine (M2) from cli wiring to anvil-agents",
   "started_at": "2026-12-29T08:47:42+01:00",
   "source": "Pilot mandate 2026-12-28 (DDD target boundaries, validated direction), amended 2026-12-29; base 499cd43a (PR #677, ST-247). The single sheet 01_sheet.md covers story, specs, architecture and plan (AGENTS.md: the sheet is one document); phase keys are numbered as read by agents_progress.rs read_state (unnumbered keys sort last and an all-unnumbered state is unreadable); the pilot gate for a file story is the step named plan in to_validate (RG-197-8).",
-  "current_phase": "5_da",
+  "current_phase": "6_skeleton",
   "phases": {
     "4_plan": {"status": "validated", "by": "pilot", "file": ".ctdd/stories/ST-248/01_sheet.md", "note": "validated by pilot 2026-12-29 at commit dd58548b; single sheet document covering story, specs, architecture and plan; corrected sheet (numbered keys, targeted filters, two-commit seal) is dd58548b"},
-    "5_da": {"status": "to_validate", "file": ".ctdd/stories/ST-248/02_da.md", "note": "DA submitted (02_da.md): hypotheses H1-H13 tested statically with file:line proofs; findings F-1..F-5 (proptest import move at skeleton, State import removal at code, enumeration noise, sheet paths/targets amended, clippy flags confirm-at-execution); tables T-vis/T-reloc/T-seal/T-red/T-cmd closed; sheet amended A-1..A-4; awaits pilot validation"},
-    "6_skeleton": {"status": "todo", "note": "executes 02_da.md tables T-reloc/T-vis; seal per T-seal (full seal in this phase's note, short pointer in reason)"},
+    "5_da": {"status": "validated", "by": "pilot", "file": ".ctdd/stories/ST-248/02_da.md", "note": "validated by pilot 2026-12-29 at commit cf56a043; amendments A-1..A-4 accepted; DA tables (T-vis/T-reloc/T-seal/T-red/T-cmd) authoritative for the skeleton phase"},
+    "6_skeleton": {"status": "todo", "note": "current phase: skeleton (Nano, independent session) to launch at the tip of story/st-248-shown-extraction after this validation record; executes 02_da.md tables (authoritative) plus pilot precisions 2026-12-29: --no-fail-fast on the red run, and pre-seal check that each file holds exactly one non-empty test block; seal per T-seal (full seal in this phase's note, short pointer in reason)"},
     "7_implementation": {"status": "todo"},
     "8_review": {"status": "todo"}
   },
