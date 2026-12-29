@@ -138,3 +138,21 @@ pub(crate) async fn events<S: Store>(
     all.retain(|e| e.start < to && e.end > from);
     Ok(all)
 }
+
+/// Effective calendar snapshot age in milliseconds on a refresh (ST-249).
+pub fn max_age(input: Option<i64>) -> u64 {
+    todo!()
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+
+    #[test]
+    fn zero_refresh_age_is_distinct_from_absent_or_invalid() {
+        assert_eq!(max_age(None), 120_000);
+        assert_eq!(max_age(Some(-1)), 120_000);
+        assert_eq!(max_age(Some(0)), 0);
+        assert_eq!(max_age(Some(999)), 999);
+    }
+}

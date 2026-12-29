@@ -40,3 +40,38 @@ pub struct Refusal {
     pub id: &'static str,
     pub detail: String,
 }
+
+/// Scope of a question raised for a graph constraint violation (ST-249).
+pub fn question_scope<'a>(ends: impl IntoIterator<Item = &'a Scope>) -> Option<Scope> {
+    todo!()
+}
+
+pub fn question_can_raise(scope: &Scope, endpoint: &Scope) -> bool {
+    todo!()
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+
+    #[test]
+    fn project_question_can_raise_local_and_shared_nodes_only() {
+        let shared = Scope::env("home");
+        let project = Scope::project("home", "a");
+        let other = Scope::project("home", "b");
+        assert_eq!(
+            question_scope([&shared, &other, &project]),
+            Some(project.clone())
+        );
+        assert_eq!(
+            question_scope([&project, &other, &shared]),
+            Some(project.clone())
+        );
+        assert_eq!(question_scope([]), None);
+        assert!(question_can_raise(&project, &project));
+        assert!(question_can_raise(&project, &shared));
+        assert!(!question_can_raise(&project, &other));
+        assert!(!question_can_raise(&project, &Scope::env("work")));
+        assert!(!question_can_raise(&shared, &project));
+    }
+}
