@@ -6,14 +6,14 @@
   "phases": {
     "4_plan": {"status": "validated", "by": "pilot", "file": ".ctdd/stories/ST-248/01_sheet.md", "note": "validated by pilot 2026-12-29 at commit dd58548b; single sheet document covering story, specs, architecture and plan; corrected sheet (numbered keys, targeted filters, two-commit seal) is dd58548b"},
     "5_da": {"status": "validated", "by": "pilot", "file": ".ctdd/stories/ST-248/02_da.md", "note": "validated by pilot 2026-12-29 at commit cf56a043; amendments A-1..A-4 accepted; DA tables (T-vis/T-reloc/T-seal/T-red/T-cmd) authoritative for the skeleton phase"},
-    "6_skeleton": {"status": "todo", "note": "current phase: skeleton (Nano, independent session) to launch at the tip of story/st-248-shown-extraction after this validation record; executes 02_da.md tables (authoritative) plus pilot precisions 2026-12-29: --no-fail-fast on the red run, and pre-seal check that each file holds exactly one non-empty test block; seal per T-seal (full seal in this phase's note, short pointer in reason)"},
+    "6_skeleton": {"status": "to_validate", "note": "seal: skeleton commit bfb909a0a666ca0c251681bf425efbbf32e79c63; SHA-256 of test blocks (sed -n '/\\[cfg(test)\\]/,$p' <file> | shasum -a 256): crates/agents/src/shown.rs = 70382de631b3a3cc041ca8cf1e7518338e747bd989bc93ae227c37592f9d13fa; crates/cli/src/wiring/agents_shown.rs = 6b411388b887cf5cc8ac00ef9568049c5189dce962d72e6d399a37ad85530bef; commands: sed -n '/\\[cfg(test)\\]/,$p' crates/agents/src/shown.rs | shasum -a 256 ; sed -n '/\\[cfg(test)\\]/,$p' crates/cli/src/wiring/agents_shown.rs | shasum -a 256", "reason": "sealed at skeleton bfb909a0; full seal (commit hash + SHA-256 of both test blocks + commands) in this phase's note"},
     "7_implementation": {"status": "todo"},
     "8_review": {"status": "todo"}
   },
   "da_max_iterations": 3,
   "tasks": {
     "T-1": {"status": "done", "note": "DA: close visibility, inline test relocation, red mechanism, seal format (skeleton commit then distinct seal commit), verification commands with counts and Cargo target limits — done in 02_da.md (tables T-vis/T-reloc/T-seal/T-red/T-cmd)"},
-    "T-2": {"status": "in_progress", "note": "Skeleton: shown.rs skeleton + lib.rs mod line + move pure tests inline; then a DISTINCT seal commit recording the skeleton commit hash + SHA-256 of both test blocks"},
+    "T-2": {"status": "done", "note": "Skeleton: shown.rs skeleton + lib.rs mod line + move pure tests inline; then a DISTINCT seal commit recording the skeleton commit hash + SHA-256 of both test blocks"},
     "T-3": {"status": "todo", "note": "Code: move implementation verbatim, re-export in wiring, zero test file touched since the seal commit, fingerprints byte-identical"},
     "T-4": {"status": "todo", "note": "Independent review of the full diff against sheet, DA and seal commit"}
   }
