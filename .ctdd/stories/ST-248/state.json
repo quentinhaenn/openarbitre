@@ -5,14 +5,14 @@
   "current_phase": "5_da",
   "phases": {
     "4_plan": {"status": "validated", "by": "pilot", "file": ".ctdd/stories/ST-248/01_sheet.md", "note": "validated by pilot 2026-12-29 at commit dd58548b; single sheet document covering story, specs, architecture and plan; corrected sheet (numbered keys, targeted filters, two-commit seal) is dd58548b"},
-    "5_da": {"status": "todo", "note": "current phase: DA session (Flash) to launch; set to_validate at submit"},
-    "6_skeleton": {"status": "todo"},
+    "5_da": {"status": "to_validate", "file": ".ctdd/stories/ST-248/02_da.md", "note": "DA submitted (02_da.md): hypotheses H1-H13 tested statically with file:line proofs; findings F-1..F-5 (proptest import move at skeleton, State import removal at code, enumeration noise, sheet paths/targets amended, clippy flags confirm-at-execution); tables T-vis/T-reloc/T-seal/T-red/T-cmd closed; sheet amended A-1..A-4; awaits pilot validation"},
+    "6_skeleton": {"status": "todo", "note": "executes 02_da.md tables T-reloc/T-vis; seal per T-seal (full seal in this phase's note, short pointer in reason)"},
     "7_implementation": {"status": "todo"},
     "8_review": {"status": "todo"}
   },
   "da_max_iterations": 3,
   "tasks": {
-    "T-1": {"status": "in_progress", "note": "DA: close visibility, inline test relocation, red mechanism, seal format (skeleton commit then distinct seal commit), verification commands with counts and Cargo target limits"},
+    "T-1": {"status": "done", "note": "DA: close visibility, inline test relocation, red mechanism, seal format (skeleton commit then distinct seal commit), verification commands with counts and Cargo target limits — done in 02_da.md (tables T-vis/T-reloc/T-seal/T-red/T-cmd)"},
     "T-2": {"status": "todo", "note": "Skeleton: shown.rs skeleton + lib.rs mod line + move pure tests inline; then a DISTINCT seal commit recording the skeleton commit hash + SHA-256 of both test blocks"},
     "T-3": {"status": "todo", "note": "Code: move implementation verbatim, re-export in wiring, zero test file touched since the seal commit, fingerprints byte-identical"},
     "T-4": {"status": "todo", "note": "Independent review of the full diff against sheet, DA and seal commit"}

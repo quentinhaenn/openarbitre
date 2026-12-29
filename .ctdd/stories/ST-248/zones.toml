@@ -1,7 +1,9 @@
-# ST-248 zones: format in docs/ci.md. A file not listed gets Full; the strictest declaration wins.
+# ST-248 zones: format in docs/ci.md. All stories' declarations are read; a file's zone is the
+# strictest that covers it (Full > Std > Gen); an uncovered file gets Full.
 # crates/agents/src/lib.rs is already Full (ST-217 zones.toml); declared here because this story edits it.
-# crates/agents/src/shown.rs is new: Full by omission, declared explicitly (no downgrade).
-# crates/cli/src/wiring/agents_shown.rs keeps its Std zone from ST-70 (not lowered here).
+# crates/agents/src/shown.rs is new: uncovered, hence Full; declared explicitly (no downgrade).
+# crates/cli/src/wiring/agents_shown.rs keeps its Std zone from ST-70 (its only declaration;
+# not listing it here does not raise it — docs/ci.md).
 # The moved pure tests live inline in crates/agents/src/shown.rs (Full), not in a new tests/ file
 # (autotests = false since ST-247: a new tests/ file would need a tests/all.rs mount or [[test]]).
 Full = [

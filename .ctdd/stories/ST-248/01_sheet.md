@@ -50,7 +50,10 @@ preserved, including known functional limits.
   functions: `each_row_gives_its_word` (table), `an_ended_session_shows_no_wait_even_with_an_ask`,
   and the proptest `the_word_is_a_pure_function_in_the_closed_list`. The 2 `asks()` tests and
   the `fact()` helper stay in `wiring/agents_shown.rs`. Counts are re-verified at each phase's
-  start commit.
+  start commit. The mechanical import adaptation is closed in `02_da.md` (table T-reloc):
+  `use proptest::prelude::*;` leaves the wiring tests mod **at skeleton** (unused there, and
+  inside the sealed block) and the wiring `use anvil_agents::session::State;` is removed
+  **at code** (unused once the kernel leaves, above the sealed block).
 - **RG-ST-248-5** `crates/cli/src/wiring/agents_shown_tests.rs` (11 `#[test]` at base) and
   `crates/cli/src/wiring/agents_wake_tests.rs` (which declares `mod shown_tests;` at lines
   1380–1381) are not touched: the integration tests stay in the CLI layer, unchanged.
@@ -99,39 +102,55 @@ dependency. Visibility: public `Shown`, `Ask`, `shown`, `Shown::as_str`; private
 - **T-2** (phase 6_skeleton, Nano): create `crates/agents/src/shown.rs` (types, signatures,
   `todo!()` bodies per the visibility table), add `pub mod shown;` to
   `crates/agents/src/lib.rs` (one line), move the 3 pure test functions inline with `ALL` and
-  their imports (mechanical import adaptation only, no assertion changed), remove them from the
+  their imports (mechanical import adaptation only, no assertion changed; exact import blocks
+  per `02_da.md` T-reloc R-1..R-6, incl. the proptest import move R-4), remove them from the
   wiring inline test module (`asks()` tests and `fact()` stay) — **skeleton commit**; then a
   **distinct seal commit** recording the skeleton commit hash and the SHA-256 fingerprints of
-  both test blocks in `state.json`. Files: `crates/agents/src/shown.rs` (new),
-  `crates/agents/src/lib.rs`, `crates/cli/src/wiring/agents_shown.rs` (test move only),
-  `state.json`.
+  both test blocks in `state.json` (location per `02_da.md` T-seal). Files:
+  `crates/agents/src/shown.rs` (new), `crates/agents/src/lib.rs`,
+  `crates/cli/src/wiring/agents_shown.rs` (test move only), `state.json`.
 - **T-3** (phase 7_implementation, Nano, fresh session): replace the `todo!()` bodies with the
   implementation moved verbatim, remove the old core from `wiring/agents_shown.rs`, add the
-  re-export, update header comments. Zero test file touched since the seal commit, and test
+  re-export, update header comments (exact lines per `02_da.md` T-reloc R-7..R-9, incl. the
+  wiring `State` import removal R-7). Zero test file touched since the seal commit, and test
   block fingerprints byte-identical to the seal commit. Files:
   `crates/agents/src/shown.rs`, `crates/cli/src/wiring/agents_shown.rs`, `state.json`.
 - **T-4** (phase 8_review, independent session): review the full diff against this sheet, the DA
   and the seal commit; verdict PASS / PASS WITH RESERVATIONS / REFUSED. Files:
   `.ctdd/stories/ST-248/03_review.md`, `state.json`.
 
-## Verification (phases 7_implementation and 8_review)
+## Verification (phases 6_skeleton, 7_implementation and 8_review)
 
-Targeted, per RG-ST-248-9 — **enumerate before running** (phase 6_skeleton especially):
-`cargo nextest list -p anvil-agents --all-features | grep -i shown` and
-`cargo nextest list -p anvil --all-features | grep -iE 'shown|asks'`; note the counts, then run:
+Targeted, per RG-ST-248-9 — **enumerate before running** (phase 6_skeleton especially). Every
+command selects its Cargo target: filtering execution does not limit compilation (pilot point,
+2026-12-29). DA-verified real test names at `549b0f07` (`02_da.md` H1): the CLI is a bin-only
+crate, so its src unit tests are named from the crate root `main.rs` → `modules::…`.
 
+- enumerate: `cargo nextest list -p anvil-agents --lib --all-features | grep -i shown` and
+  `cargo nextest list -p anvil --bin anvil --all-features | grep -iE 'shown|asks'`; the grep is
+  noisy (unrelated test names contain `shown`/`asks` substrings) — count by full-name prefix:
+  expect exactly 3 `shown::tests::*` in the anvil-agents lib (after the skeleton move) and
+  exactly 2 `modules::agents::shown::tests::*` + 11
+  `modules::agents::wake::tests::shown_tests::*` in the CLI bin; identify any other match by
+  name;
 - moved pure tests, names `shown::tests::*` (3 functions incl. the proptest):
-  `cargo nextest run -p anvil-agents --all-features -E 'test(shown::tests)'`;
-- `asks()` tests kept in the CLI wiring, names `agents::shown::tests::*` (2 functions):
-  `cargo nextest run -p anvil --all-features -E 'test(agents::shown::tests)'`
-  (use the full prefix: `test(shown::tests)` would also match them as a substring);
-- integration tests, names `agents::wake_tests::shown_tests::*` (11, unchanged, count
-  re-verified): `cargo nextest run -p anvil --all-features -E 'test(shown_tests)'`;
-- direct consumers, tagged own program: `cargo nextest run -p anvil --all-features -E 'binary(agents_session)'`;
-- `cargo clippy -p anvil-agents -p anvil --all-targets --all-features -- -D warnings`;
-  `cargo fmt --check`; wrong case tried on `shown()` and reverted;
+  `cargo nextest run -p anvil-agents --lib --all-features -E 'test(shown::tests)'`;
+- `asks()` tests kept in the CLI wiring, names `modules::agents::shown::tests::*` (2 functions):
+  `cargo nextest run -p anvil --bin anvil --all-features -E 'test(modules::agents::shown::tests)'`
+  (full prefix: the substring `test(shown::tests)` would also match them);
+- integration tests, names `modules::agents::wake::tests::shown_tests::*` (11, unchanged, count
+  re-verified):
+  `cargo nextest run -p anvil --bin anvil --all-features -E 'test(modules::agents::wake::tests::shown_tests)'`;
+- direct consumers, own `[[test]]` program (`required-features = ["test-actions"]`, covered by
+  `--all-features`): `cargo nextest run -p anvil --test agents_session --all-features`;
+- clippy with `-D warnings` on the touched targets **in test mode** (the moved/kept tests live
+  there), without compiling every test program of the `cli` package — exact flags per
+  `02_da.md` T-cmd (confirm-at-execution: the DA runs no cargo); `cargo fmt --check`; wrong case
+  tried on `shown()` and reverted;
 - seal verification against the **seal commit**: test block fingerprints byte-identical to the
   recorded SHA-256, and `git diff --name-only <seal-commit>..HEAD` shows no test file.
 
 No whole-crate run during development (AGENTS.md A); grouped programs since ST-247 prefix test
-names with the mounting file, hence the enumeration duty.
+names with the mounting file, hence the enumeration duty. `cargo check --lib/--bin` does not
+compile `#[cfg(test)]` code: the compile check of the moved tests comes from the `nextest
+list/run` commands above (a build failure there is not a red test).
