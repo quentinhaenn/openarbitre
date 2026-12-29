@@ -12,7 +12,7 @@
   },
   "da_max_iterations": 3,
   "tasks": {
-    "T-1": {"status": "todo", "note": "DA: close visibility, inline test relocation, red mechanism, seal format (skeleton commit then distinct seal commit), verification commands with counts and Cargo target limits"},
+    "T-1": {"status": "in_progress", "note": "DA: close visibility, inline test relocation, red mechanism, seal format (skeleton commit then distinct seal commit), verification commands with counts and Cargo target limits"},
     "T-2": {"status": "todo", "note": "Skeleton: shown.rs skeleton + lib.rs mod line + move pure tests inline; then a DISTINCT seal commit recording the skeleton commit hash + SHA-256 of both test blocks"},
     "T-3": {"status": "todo", "note": "Code: move implementation verbatim, re-export in wiring, zero test file touched since the seal commit, fingerprints byte-identical"},
     "T-4": {"status": "todo", "note": "Independent review of the full diff against sheet, DA and seal commit"}
