@@ -2,6 +2,7 @@ pub mod adapters {
     pub mod claude_code;
     pub mod docker;
 }
+pub mod app;
 pub mod card;
 pub mod change;
 pub mod chantier;
