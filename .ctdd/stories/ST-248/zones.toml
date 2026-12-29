@@ -1,0 +1,10 @@
+# ST-248 zones: format in docs/ci.md. A file not listed gets Full; the strictest declaration wins.
+# crates/agents/src/lib.rs is already Full (ST-217 zones.toml); declared here because this story edits it.
+# crates/agents/src/shown.rs is new: Full by omission, declared explicitly (no downgrade).
+# crates/cli/src/wiring/agents_shown.rs keeps its Std zone from ST-70 (not lowered here).
+# The moved pure tests live inline in crates/agents/src/shown.rs (Full), not in a new tests/ file
+# (autotests = false since ST-247: a new tests/ file would need a tests/all.rs mount or [[test]]).
+Full = [
+  "crates/agents/src/lib.rs",
+  "crates/agents/src/shown.rs",
+]

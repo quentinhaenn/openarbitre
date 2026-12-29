@@ -1,0 +1,20 @@
+{
+  "feature": "ST-248 — Extract the pure core of the shown machine (M2) from cli wiring to anvil-agents",
+  "started_at": "2026-12-29T08:47:42+01:00",
+  "source": "Pilot mandate 2026-12-28 (DDD target boundaries, validated direction), amended 2026-12-29; base 499cd43a (PR #677, ST-247)",
+  "current_phase": "sheet",
+  "phases": {
+    "sheet": {"status": "to_validate", "file": ".ctdd/stories/ST-248/01_sheet.md"},
+    "da": {"status": "todo"},
+    "skeleton": {"status": "todo"},
+    "code": {"status": "todo"},
+    "review": {"status": "todo"}
+  },
+  "da_max_iterations": 3,
+  "tasks": {
+    "T-1": {"status": "todo", "note": "DA: close visibility, inline test relocation, red mechanism, seal format, verification commands with counts"},
+    "T-2": {"status": "todo", "note": "Skeleton: shown.rs skeleton + lib.rs mod line + move pure tests inline; seal by commit + content hashes"},
+    "T-3": {"status": "todo", "note": "Code: move implementation verbatim, re-export in wiring, zero test file touched since seal"},
+    "T-4": {"status": "todo", "note": "Independent review of the full diff against sheet, DA and seal"}
+  }
+}
