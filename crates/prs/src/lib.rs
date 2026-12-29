@@ -1,6 +1,7 @@
 //! Pull requests for the pilot (ST-53): the port `PullForge`, the model, the merge rules and a
 //! simulator. Why: `docs/decisions/ST-53-pull-requests.md`.
 
+pub mod app;
 pub mod model;
 pub mod port;
 pub mod rules;
