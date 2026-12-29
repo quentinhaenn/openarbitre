@@ -13,7 +13,8 @@
       "file": ".ctdd/stories/ST-250/02_da.md"
     },
     "6_skeleton": {
-      "status": "in_progress"
+      "status": "to_validate",
+      "note": "Two policy and three Unix adapter tests. Orchestrator runs the red checks on the integration worktree."
     },
     "7_implementation": {
       "status": "todo"
@@ -30,10 +31,10 @@
       "at": "2026-12-29T13:57:24+01:00"
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "Red tests and skeleton",
+      "status": "done",
+      "note": "Authored five tests against stubs. Red execution pending integration.",
       "started": "2026-12-29T13:57:24+01:00",
-      "at": "2026-12-29T13:57:24+01:00"
+      "at": "2026-12-29T13:58:43+01:00"
     },
     "T-3": {
       "status": "todo",
