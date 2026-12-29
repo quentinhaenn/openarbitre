@@ -1,62 +1,11 @@
-//! The word a session shows in the list (ST-70): derived from its state, its asks and its last
-//! sign, never stored. Rules and rationale: `docs/decisions/ST-70-session-states.md`.
+//! The asks of the sessions with a verified, pending request (ST-70). Rules and rationale:
+//! `docs/decisions/ST-70-session-states.md`.
 
 use std::collections::BTreeMap;
 
-use anvil_agents::session::State;
-
 use super::RequestFact;
 
-/// Silence threshold: 30 minutes, in ms.
-pub(super) const SILENT_MS: u64 = 1_800_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Shown {
-    Working,
-    WaitingPermission,
-    WaitingAnswer,
-    Silent,
-    Idle,
-    Finished,
-    NotFound,
-    Unknown,
-}
-
-impl Shown {
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            Self::Working => "working",
-            Self::WaitingPermission => "waiting_permission",
-            Self::WaitingAnswer => "waiting_answer",
-            Self::Silent => "silent",
-            Self::Idle => "idle",
-            Self::Finished => "finished",
-            Self::NotFound => "not_found",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-/// What a session's pending request asks of the pilot; `Answer` outranks `Permission`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Ask {
-    Permission,
-    Answer,
-}
-
-/// RG-ST70-1.1: first match wins; `age_ms` = now minus the last sign, `None` when unreadable.
-pub(super) fn shown(state: State, ask: Option<Ask>, age_ms: Option<u64>) -> Shown {
-    match (state, ask) {
-        (State::Stopped, _) => Shown::Finished,
-        (State::NotFound, _) => Shown::NotFound,
-        (State::Unknown, _) => Shown::Unknown,
-        (State::WaitingPermission, _) | (_, Some(Ask::Permission)) => Shown::WaitingPermission,
-        (_, Some(Ask::Answer)) => Shown::WaitingAnswer,
-        (State::Active, None) if age_ms.is_some_and(|a| a > SILENT_MS) => Shown::Silent,
-        (State::Active, None) => Shown::Working,
-        (State::Inactive, None) => Shown::Idle,
-    }
-}
+pub(super) use anvil_agents::shown::{Ask, Shown, shown};
 
 /// RG-ST70-2.1: the ask of each session that has a verified, pending request.
 pub(super) fn asks(facts: &[RequestFact]) -> BTreeMap<String, Ask> {

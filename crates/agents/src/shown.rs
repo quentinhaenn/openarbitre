@@ -1,3 +1,6 @@
+//! The word a session shows in the list (ST-70): derived from its state, its asks and its last
+//! sign, never stored. Rules and rationale: `docs/decisions/ST-70-session-states.md`.
+
 use crate::session::State;
 
 /// Silence threshold: 30 minutes, in ms.
@@ -17,7 +20,16 @@ pub enum Shown {
 
 impl Shown {
     pub fn as_str(self) -> &'static str {
-        todo!()
+        match self {
+            Self::Working => "working",
+            Self::WaitingPermission => "waiting_permission",
+            Self::WaitingAnswer => "waiting_answer",
+            Self::Silent => "silent",
+            Self::Idle => "idle",
+            Self::Finished => "finished",
+            Self::NotFound => "not_found",
+            Self::Unknown => "unknown",
+        }
     }
 }
 
@@ -30,7 +42,16 @@ pub enum Ask {
 
 /// RG-ST70-1.1: first match wins; `age_ms` = now minus the last sign, `None` when unreadable.
 pub fn shown(state: State, ask: Option<Ask>, age_ms: Option<u64>) -> Shown {
-    todo!()
+    match (state, ask) {
+        (State::Stopped, _) => Shown::Finished,
+        (State::NotFound, _) => Shown::NotFound,
+        (State::Unknown, _) => Shown::Unknown,
+        (State::WaitingPermission, _) | (_, Some(Ask::Permission)) => Shown::WaitingPermission,
+        (_, Some(Ask::Answer)) => Shown::WaitingAnswer,
+        (State::Active, None) if age_ms.is_some_and(|a| a > SILENT_MS) => Shown::Silent,
+        (State::Active, None) => Shown::Working,
+        (State::Inactive, None) => Shown::Idle,
+    }
 }
 
 #[cfg(test)]
