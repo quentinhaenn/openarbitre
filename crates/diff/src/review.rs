@@ -136,3 +136,85 @@ pub fn compare(
     }
     (held, changed)
 }
+
+/// Block follow-up for a question (ST-249).
+pub fn question_fate(
+    report: &str,
+    block: &str,
+    current: Option<(&str, &BTreeMap<String, String>)>,
+    previous_content: Option<&str>,
+) -> crate::carry::Fate {
+    todo!()
+}
+
+pub fn carried_state(state: State, owes: bool) -> State {
+    todo!()
+}
+
+pub fn verdict_contents<'a>(
+    decision: &str,
+    verdict: Verdict,
+    analysed: bool,
+    log: impl IntoIterator<Item = &'a Entry>,
+    cited: impl IntoIterator<Item = &'a String>,
+) -> BTreeSet<&'a String> {
+    todo!()
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+    use crate::carry::Fate;
+
+    #[test]
+    fn block_in_same_file_keeps_question_open_when_content_changed() {
+        let map = BTreeMap::from([("dir#x.rs#2".into(), "new".into())]);
+        let now = Some(("new-report", &map));
+        let fate = |block, old| question_fate("old-report", block, now, old);
+        assert_eq!(fate("dir#x.rs#1", Some("old")), Fate::Unmapped);
+        assert_eq!(fate("dir#y.rs#1", Some("old")), Fate::Gone);
+        assert_eq!(fate("dir#y.rs#1", Some("new")), Fate::Followed(vec![]));
+        assert_eq!(fate("dir#y.rs#1", None), Fate::Unmapped);
+        assert_eq!(
+            question_fate("new-report", "dir#x.rs#2", now, None),
+            Fate::Followed(vec!["dir#x.rs#2".into()])
+        );
+        assert_eq!(
+            question_fate("new-report", "dir#x.rs#2", None, Some("old")),
+            Fate::Unmapped
+        );
+    }
+
+    #[test]
+    fn only_a_carried_acceptance_becomes_stale() {
+        assert_eq!(carried_state(State::Accepted, true), State::Stale);
+        assert_eq!(carried_state(State::Accepted, false), State::Accepted);
+        assert_eq!(carried_state(State::Rejected, true), State::Rejected);
+    }
+
+    #[test]
+    fn acknowledgement_clears_own_rejections_and_unanalysed_citations_only() {
+        let entry = |id: &str, verdict, block: &str| Entry {
+            decision: id.into(),
+            verdict,
+            review_revision: "r1".into(),
+            at: 1,
+            contents: BTreeSet::from([block.into()]),
+        };
+        let log = [
+            entry("d", Verdict::Rejected, "own"),
+            entry("d", Verdict::Accepted, "other"),
+            entry("x", Verdict::Rejected, "unrelated"),
+        ];
+        let cited = [String::from("new")];
+        let actual = |v, analysed| {
+            verdict_contents("d", v, analysed, &log, &cited)
+                .into_iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(actual(Verdict::Acknowledged, true), ["own"]);
+        assert_eq!(actual(Verdict::Acknowledged, false), ["new", "own"]);
+        assert_eq!(actual(Verdict::Accepted, false), ["new"]);
+    }
+}
