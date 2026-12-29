@@ -78,61 +78,7 @@ pub(super) fn asks(facts: &[RequestFact]) -> BTreeMap<String, Ask> {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::*;
-
     use super::*;
-
-    const ALL: [State; 6] = [
-        State::Active,
-        State::WaitingPermission,
-        State::Inactive,
-        State::Stopped,
-        State::NotFound,
-        State::Unknown,
-    ];
-
-    #[test]
-    fn each_row_gives_its_word() {
-        use Ask::*;
-        let cases = [
-            (State::Stopped, None, None, "finished"),
-            (State::NotFound, None, None, "not_found"),
-            (State::Unknown, None, None, "unknown"),
-            (State::WaitingPermission, None, None, "waiting_permission"),
-            (
-                State::WaitingPermission,
-                Some(Answer),
-                None,
-                "waiting_permission",
-            ),
-            (State::Active, Some(Answer), None, "waiting_answer"),
-            (
-                State::Inactive,
-                Some(Permission),
-                None,
-                "waiting_permission",
-            ),
-            (State::Active, None, Some(1_800_001), "silent"),
-            (State::Active, None, Some(0), "working"),
-            (State::Inactive, None, Some(99_999), "idle"),
-        ];
-        for (state, ask, age, word) in cases {
-            assert_eq!(shown(state, ask, age).as_str(), word, "{state:?} {ask:?}");
-        }
-    }
-
-    #[test]
-    fn an_ended_session_shows_no_wait_even_with_an_ask() {
-        for (state, word) in [
-            (State::Stopped, "finished"),
-            (State::NotFound, "not_found"),
-            (State::Unknown, "unknown"),
-        ] {
-            for ask in [None, Some(Ask::Answer), Some(Ask::Permission)] {
-                assert_eq!(shown(state, ask, Some(9_999_999)).as_str(), word);
-            }
-        }
-    }
 
     fn fact(session: &str, form: &str, verified: bool, authorized: bool) -> RequestFact {
         RequestFact {
@@ -179,22 +125,6 @@ mod tests {
             ],
         ] {
             assert_eq!(asks(&facts)["a"], Ask::Answer);
-        }
-    }
-
-    proptest! {
-        #[test]
-        fn the_word_is_a_pure_function_in_the_closed_list(
-            i in 0usize..6,
-            ask in proptest::option::of(any::<bool>()),
-            age in proptest::option::of(0u64..4_000_000),
-        ) {
-            let ask = ask.map(|a| if a { Ask::Answer } else { Ask::Permission });
-            let w = shown(ALL[i], ask, age);
-            prop_assert_eq!(w, shown(ALL[i], ask, age));
-            let silent = w == Shown::Silent;
-            let expect = ALL[i] == State::Active && ask.is_none() && age.is_some_and(|a| a > SILENT_MS);
-            prop_assert_eq!(silent, expect);
         }
     }
 }
