@@ -1,6 +1,6 @@
 {
   "feature": "ST-250 · One fresh Vibe handoff per manual DDD phase",
-  "current_phase": "6_skeleton",
+  "current_phase": "7_implementation",
   "phases": {
     "4_plan": {
       "status": "done",
@@ -13,11 +13,18 @@
       "file": ".ctdd/stories/ST-250/02_da.md"
     },
     "6_skeleton": {
-      "status": "to_validate",
-      "note": "Two policy and three Unix adapter tests. Orchestrator runs the red checks on the integration worktree."
+      "status": "done",
+      "seal": {
+        "commit": "701a35d1b6887734617f48e362819f1c1d1e1abb",
+        "sha256": {
+          "crates/agents/src/handoff.rs": "e31dd89b8eab0d382e12dfb08b403494fbb126f88a78b01156659f91983da480",
+          "crates/cli/examples/vibe_handoff.rs": "05028714e1ecb6076c8f857c6f0d2c0a2d9a4172ca8e1220537e0e52226d6438"
+        }
+      },
+      "note": "5 red tests observed at the stubs across the skeleton commits. SHA-256 from the last test module's cfg attribute through EOF."
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "in_progress"
     },
     "8_review": {
       "status": "todo"
@@ -37,8 +44,10 @@
       "at": "2026-12-29T13:58:43+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "Implement against sealed tests"
+      "status": "in_progress",
+      "note": "Implement against sealed tests",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     },
     "T-4": {
       "status": "todo",

@@ -1,7 +1,7 @@
 {
   "feature": "ST-249 — Domain services and explicit action boundaries",
   "started_at": "2026-12-29T13:55:59+01:00",
-  "current_phase": "6_skeleton",
+  "current_phase": "7_implementation",
   "phases": {
     "4_plan": {
       "status": "done",
@@ -14,10 +14,27 @@
       "note": "Challenge by the delegated orchestrator. Preserve guard precedence and explicit uncertainty."
     },
     "6_skeleton": {
-      "status": "in_progress"
+      "status": "done",
+      "seal": {
+        "commit": "701a35d1b6887734617f48e362819f1c1d1e1abb",
+        "sha256": {
+          "crates/agents/src/app/grant.rs": "f3e2047a08e684ae22d9da4b9a02b134585e5a792c622470f51fa23339f76373",
+          "crates/agents/src/app/merge_close.rs": "51efcba04185f477fe8cd6c931a88e954beff880d712989b87d73af648df151c",
+          "crates/agents/src/app/observe.rs": "746662988052459c8cab58df6a3034bd7e9841ea48e96be902cc8643ebeb5f00",
+          "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
+          "crates/agents/src/identity.rs": "6f1ac15ed99210bce813728586065f72490da862e84698b3eb8b31999b00ca96",
+          "crates/ctdd/src/lock.rs": "c5bbf59be4f469502d5217160350d1159e0ba5c18226513d0a5bbd21a1510825",
+          "crates/diff/src/gate.rs": "cb4978db29f0e34d2511f8f577b9207f20fc6c68348de242bf1c779680a70de6",
+          "crates/diff/src/review.rs": "6759187cb44de61a22dc1b65684d5ab295a1b12f45107e420c3abc70d1854351",
+          "crates/memory/src/kg/mod.rs": "39cda5b78edb6da35f86d6b67a642b2f53cfed4eb4047ffffbe80b060a8b7183",
+          "crates/plan/src/calsnap.rs": "7832cbfa3931e67337bca17f03dce5a670d01eb37648b5b041bc3dcdba20e7ca",
+          "crates/prs/src/app.rs": "119a2fd235606c60a7cd8391669f93a14d5745f8a1e815bccb2a53b869740958"
+        }
+      },
+      "note": "19 red tests observed at the stubs across the skeleton commits. SHA-256 from the last test module's cfg attribute through EOF."
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "in_progress"
     },
     "8_review": {
       "status": "todo"
@@ -25,32 +42,46 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "Session identity and role proof"
+      "status": "in_progress",
+      "note": "Session identity and role proof",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "Review decisions and lineage"
+      "status": "in_progress",
+      "note": "Review decisions and lineage",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "Submission checks and atomic write"
+      "status": "in_progress",
+      "note": "Submission checks and atomic write",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "Observation and blockers"
+      "status": "in_progress",
+      "note": "Observation and blockers",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "Explicit merge gate, reconciliation and closure"
+      "status": "in_progress",
+      "note": "Explicit merge gate, reconciliation and closure",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "Pilot gesture grant"
+      "status": "in_progress",
+      "note": "Pilot gesture grant",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "Residual law, knowledge and calendar rules"
+      "status": "in_progress",
+      "note": "Residual law, knowledge and calendar rules",
+      "at": "2026-12-29T22:18:13+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
     }
   }
 }
