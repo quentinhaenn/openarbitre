@@ -1,0 +1,5 @@
+Full = [
+  "crates/agents/src/lib.rs",
+  "crates/agents/src/handoff.rs",
+  "crates/cli/examples/vibe_handoff.rs",
+]
