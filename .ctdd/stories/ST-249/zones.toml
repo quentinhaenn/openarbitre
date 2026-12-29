@@ -1,0 +1,17 @@
+# Full for the sensitive boundaries. Uncovered new modules default to Full.
+Full = [
+    "crates/agents/src/identity.rs",
+    "crates/agents/src/app/submit.rs",
+    "crates/agents/src/app/observe.rs",
+    "crates/agents/src/app/merge_close.rs",
+    "crates/agents/src/app/grant.rs",
+    "crates/diff/src/gate.rs",
+    "crates/prs/src/app.rs",
+    "crates/cli/src/call.rs",
+    "crates/cli/src/wiring/agents_session.rs",
+    "crates/cli/src/wiring/agents_chantier.rs",
+    "crates/cli/src/wiring/agents_pilot.rs",
+    "crates/cli/src/wiring/merge_verdict.rs",
+    "crates/cli/src/wiring/agents_end.rs",
+    "crates/cli/src/wiring/prs.rs",
+]

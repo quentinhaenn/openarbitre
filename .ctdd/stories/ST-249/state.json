@@ -1,0 +1,53 @@
+{
+  "feature": "ST-249 — Domain services and explicit action boundaries",
+  "started_at": "2026-12-29T13:55:59+01:00",
+  "current_phase": "4_plan",
+  "phases": {
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-249/01_sheet.md"
+    },
+    "5_da": {
+      "status": "todo"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Session identity and role proof"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "Review decisions and lineage"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Submission checks and atomic write"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "Observation and blockers"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Explicit merge gate, reconciliation and closure"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "Pilot gesture grant"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "Residual law, knowledge and calendar rules"
+    }
+  }
+}
