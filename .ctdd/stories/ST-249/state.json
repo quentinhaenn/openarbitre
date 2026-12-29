@@ -1,17 +1,20 @@
 {
   "feature": "ST-249 — Domain services and explicit action boundaries",
   "started_at": "2026-12-29T13:55:59+01:00",
-  "current_phase": "4_plan",
+  "current_phase": "6_skeleton",
   "phases": {
     "4_plan": {
-      "status": "to_validate",
-      "file": ".ctdd/stories/ST-249/01_sheet.md"
+      "status": "done",
+      "file": ".ctdd/stories/ST-249/01_sheet.md",
+      "note": "Accepted by the delegated orchestrator at 0c8704aa."
     },
     "5_da": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-249/02_da.md",
+      "note": "Challenge by the delegated orchestrator. Preserve guard precedence and explicit uncertainty."
     },
     "6_skeleton": {
-      "status": "todo"
+      "status": "in_progress"
     },
     "7_implementation": {
       "status": "todo"
