@@ -10,6 +10,7 @@ pub mod delivery;
 pub mod exec;
 pub mod forecast;
 pub mod gesture;
+pub mod identity;
 pub mod key;
 pub mod launcher;
 pub mod lease;
