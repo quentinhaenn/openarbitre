@@ -7,25 +7,24 @@ use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anvil_agents::adapters::claude_code::tool_name;
+pub(super) use anvil_agents::app::observe::KEEP_ALERTS;
+use anvil_agents::app::observe::{self, Pending, PollDetails};
 use anvil_agents::card::{self, RoleCard, card_of};
 use anvil_agents::identity::{self, Standing};
-use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
+use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec};
 use anvil_agents::lease;
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
 use anvil_agents::reconcile::{Prereq, SessionVerbFacts};
 use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
 use anvil_agents::role::Declaration;
-use anvil_agents::role::{
-    ModelSource, gap, gap_alert, validate_effort, validate_model, validate_role,
-};
+use anvil_agents::role::{ModelSource, validate_effort, validate_model, validate_role};
 use anvil_agents::router::{self, Tiers};
 use anvil_agents::session::{
-    Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
-    copy_path, ended_without_return, identify, launch_message, plan_poll, scoped_copy_path,
-    state_now, valid_name, watched_rules,
+    Alert, Identity, State, Tracked, branch_name, check_cap, check_start, copy_path,
+    ended_without_return, identify, launch_message, scoped_copy_path, state_now, valid_name,
+    watched_rules,
 };
 use anvil_agents::session::{EndedAs, Lifecycle};
 use anvil_agents::settings::SessionSettings;
@@ -55,8 +54,6 @@ pub const TIER_SET: &str = "agents.settings.tier";
 pub(super) const CAT: &str = "session";
 const TOKEN_VAR: &str = "ANVIL_SESSION_TOKEN";
 const TMP_NOTE: &str = "sandbox on, writes under /tmp stay allowed";
-/// Alerts kept per session (the oldest go first).
-pub(super) const KEEP_ALERTS: usize = 50;
 
 fn int(min: i64, max: i64) -> Schema {
     Schema::Integer {
@@ -799,19 +796,21 @@ pub(crate) async fn who<S: Store>(
         return Ok(Who::Unproven);
     };
     let rec = recs(view).await?.into_iter().find(|r| r.id == c);
-    Ok(match identity::who(rec.as_ref().map(as_session), claimed_digest().as_deref()) {
-        Standing::Unproven => Who::Unproven,
-        Standing::Mismatch(card) => {
-            let e = refuse(
-                "identity_mismatch",
-                format!("{c} is a started session and the token presented is not its own"),
-            );
-            Who::Mismatch(card, e)
-        }
-        Standing::NoCard(role) => Who::NoCard(role),
-        Standing::Stale(k) => Who::Stale(k),
-        Standing::Card(k) => Who::Card(k),
-    })
+    Ok(
+        match identity::who(rec.as_ref().map(as_session), claimed_digest().as_deref()) {
+            Standing::Unproven => Who::Unproven,
+            Standing::Mismatch(card) => {
+                let e = refuse(
+                    "identity_mismatch",
+                    format!("{c} is a started session and the token presented is not its own"),
+                );
+                Who::Mismatch(card, e)
+            }
+            Standing::NoCard(role) => Who::NoCard(role),
+            Standing::Stale(k) => Who::Stale(k),
+            Standing::Card(k) => Who::Card(k),
+        },
+    )
 }
 
 fn read_at_path(data: &Path) -> PathBuf {
@@ -1682,11 +1681,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         let rows = listed.iter().map(|(r, state)| {
             let state = *state;
-            // the transcript is read for a running session only (RG-ST70-3.1)
-            let sign = (state == State::Active && !r.tool_session.is_empty())
-                .then(|| self.launcher.last_sign(&r.tool_session))
-                .flatten();
-            let age = sign.map(|t| now.saturating_sub(t));
+            let age = observe::last_sign_age(self.launcher.as_ref(), state, &r.tool_session, now);
             let word = shown(state, ask_of.get(&r.id).copied(), age);
             let watched = watched_rules(&caps, r.vocabulary_unknown, !r.links.is_empty())
                 .iter()
@@ -1958,151 +1953,68 @@ impl<R: anvil_core::Repo> Agents<R> {
         let data = self.data()?;
         let all = recs(&ctx.store).await?;
         let now = ctx.clock.now();
-        let tracked: Vec<Tracked> = all
-            .iter()
-            .map(|r| Tracked {
-                id: r.id.clone(),
-                tool_ref: r.tool_ref.clone(),
+        let sessions = all.into_iter().map(|r| {
+            let tracked = Tracked {
+                id: r.id,
+                tool_ref: r.tool_ref,
                 state: r.state,
                 vocabulary_unknown: r.vocabulary_unknown,
                 resuming: resuming(r.resuming, now),
-            })
-            .collect();
-        if tracked.iter().all(|t| t.tool_ref.is_none()) {
-            return Ok((0, 0));
-        }
-        let read = self.launcher.read(Duration::from_secs(T_READ_SECS));
-        if let Err(e) = &read {
-            return Err(ActionError::tool_error(
-                "session_read_failed",
-                format!("{e:?}"),
-            ));
-        }
-        // RG-216-30: `NotFound` waits for the listing grace after the launch
-        let young = |id: &str| {
-            all.iter()
-                .find(|r| r.id == id)
-                .and_then(|r| r.started_at)
-                .is_some_and(|t| !anvil_agents::session::not_found_is_final(t, now))
-        };
-        let mut updates = plan_poll(&tracked, &read);
-        updates.retain(|u| u.state != State::NotFound || !young(&u.id));
-        let mut per: BTreeMap<String, Pending> = BTreeMap::new();
-        for u in &updates {
-            let fields = vec![
-                ("state", u.state.as_str().to_string()),
-                (
-                    "vocabulary",
-                    if u.vocabulary_unknown { "1" } else { "" }.into(),
-                ),
-            ];
-            Pending::of(&mut per, &all, &u.id).add(fields, u.alert, now);
-        }
-        if let Ok(seen) = &read {
-            self.model_pass(&all, seen, &updates, &mut per, now);
-        }
-        let mut writes = Vec::new();
-        let mut raised = 0;
-        for (id, mut p) in per {
-            if p.raised > 0 {
-                let skip = p.alerts.len().saturating_sub(KEEP_ALERTS);
-                p.fields.push(("alerts", alerts_text(&p.alerts[skip..])));
-            }
-            raised += p.raised;
-            writes.extend(record(CAT, &id, p.fields));
-        }
-        if !writes.is_empty() {
-            ctx.store.apply(&writes).await.map_err(map_apply)?;
-        }
-        write_read_at(&data, now)
-            .map_err(|e| ActionError::tool_error("session_read_failed", e.to_string()))?;
-        Ok((updates.len() as i64, raised))
-    }
-}
-
-/// What one poll writes on one session: fields and its alert list.
-struct Pending {
-    fields: Vec<(&'static str, String)>,
-    alerts: Vec<(String, i64)>,
-    raised: i64,
-}
-
-impl Pending {
-    fn of<'a>(per: &'a mut BTreeMap<String, Pending>, all: &[Rec], id: &str) -> &'a mut Pending {
-        per.entry(id.to_string()).or_insert_with(|| Pending {
-            fields: Vec::new(),
-            alerts: all
-                .iter()
-                .find(|r| r.id == id)
-                .map(|r| r.alerts.clone())
-                .unwrap_or_default(),
-            raised: 0,
-        })
-    }
-
-    fn add(&mut self, fields: Vec<(&'static str, String)>, alert: Option<Alert>, now: u64) {
-        self.fields.extend(fields);
-        if let Some(a) = alert {
-            self.raised += 1;
-            self.alerts.push((a.as_str().to_string(), now as i64));
-        }
-    }
-}
-
-impl<R: anvil_core::Repo> Agents<R> {
-    /// The conversation id and the effective model of every session that is running (RG-ST38b-1.5):
-    /// a value read replaces the stored one, none keeps it; the gap alerts on entry.
-    fn model_pass(
-        &self,
-        all: &[Rec],
-        seen: &[Observation],
-        updates: &[Update],
-        per: &mut BTreeMap<String, Pending>,
-        now: u64,
-    ) {
-        let reads = self
-            .launcher
-            .capabilities()
-            .contains(&Capability::ModelEffective);
-        for r in all.iter().filter(|r| !r.released) {
-            let state = updates.iter().find(|u| u.id == r.id).map(|u| u.state);
-            let running = matches!(
-                state.or(r.state),
-                Some(State::Active | State::Inactive | State::WaitingPermission)
-            );
-            let obs = seen
-                .iter()
-                .find(|o| Some(&o.tool_ref) == r.tool_ref.as_ref());
-            let Some(o) = obs.filter(|_| running) else {
-                continue;
             };
-            let sid = o
-                .session_id
-                .clone()
-                .unwrap_or_else(|| r.tool_session.clone());
-            if sid.is_empty() {
-                continue;
-            }
-            let mut fields = Vec::new();
-            if sid != r.tool_session {
-                fields.push(("tool_session", sid.clone()));
-            }
-            let read = reads.then(|| self.launcher.effective_model(&sid)).flatten();
-            let effective = read.clone().unwrap_or_else(|| r.model_effective.clone());
-            if read.is_some_and(|m| m != r.model_effective) {
-                fields.push(("model_effective", effective.clone()));
-            }
-            let known = Some(effective.as_str()).filter(|e| !e.is_empty());
-            let now_gap = gap(r.model_source, &r.model, known);
-            let alert = (now_gap != r.gap).then(|| {
-                fields.push(("gap", if now_gap { "1" } else { "" }.into()));
-                gap_alert(r.gap, now_gap)
-            });
-            if !fields.is_empty() {
-                Pending::of(per, all, &r.id).add(fields, alert.flatten(), now);
-            }
-        }
+            let details = PollDetails {
+                started_at: r.started_at,
+                released: r.released,
+                tool_session: r.tool_session,
+                model: r.model,
+                model_source: r.model_source,
+                model_effective: r.model_effective,
+                gap: r.gap,
+                alerts: r.alerts,
+            };
+            (tracked, details)
+        });
+        observe::poll_once(
+            self.launcher.as_ref(),
+            sessions,
+            now,
+            |e| ActionError::tool_error("session_read_failed", format!("{e:?}")),
+            async |batch| {
+                let mut writes = Vec::new();
+                for (id, pending) in batch {
+                    writes.extend(record(CAT, &id, poll_fields(pending)));
+                }
+                ctx.store.apply(&writes).await.map_err(map_apply)?;
+                Ok(())
+            },
+            |at| {
+                write_read_at(&data, at)
+                    .map_err(|e| ActionError::tool_error("session_read_failed", e.to_string()))
+            },
+        )
+        .await
     }
+}
+
+fn poll_fields(pending: Pending) -> Vec<(&'static str, String)> {
+    let flag = |on| if on { "1".to_string() } else { String::new() };
+    let mut fields = Vec::new();
+    if let Some((state, unknown)) = pending.state {
+        fields.push(("state", state.as_str().to_string()));
+        fields.push(("vocabulary", flag(unknown)));
+    }
+    fields.extend(pending.tool_session.map(|id| ("tool_session", id)));
+    fields.extend(
+        pending
+            .model_effective
+            .map(|model| ("model_effective", model)),
+    );
+    fields.extend(pending.gap.map(|gap| ("gap", flag(gap))));
+    fields.extend(
+        pending
+            .alerts
+            .map(|alerts| ("alerts", alerts_text(&alerts))),
+    );
+    fields
 }
 
 /// What a start has decided before anything exists.

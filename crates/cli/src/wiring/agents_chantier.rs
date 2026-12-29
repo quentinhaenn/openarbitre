@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use anvil_agents::app::observe::{self, Gathered, ScopedSession};
 use anvil_agents::app::submit::{self, Checked, cited_of, precheck_failed, strictest_zone};
 use anvil_agents::change::{
     Change as AChange, LineMove, NOT_REQUIRED_YET, PrChange, cycle_gate, patch_differs,
@@ -23,7 +24,7 @@ use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, Finding};
 use anvil_agents::reconcile::{
-    Class, Held, HeldRec, Prereq, StoredRefusal, class_of, decision_check, resume_sessions,
+    Class, Held, HeldRec, StoredRefusal, class_of, decision_check, resume_sessions,
 };
 use anvil_agents::refusal::{
     CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
@@ -33,10 +34,7 @@ use anvil_agents::refusal::{
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
-use anvil_agents::view::{
-    Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, Since, View,
-    view,
-};
+use anvil_agents::view::{Facts as ViewFacts, PrState, Since, View, view};
 use anvil_agents::wake::{PushKind, push_text};
 use anvil_agents::work::{DocKind, TaskStatus};
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
@@ -856,10 +854,7 @@ fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
     })
 }
 
-/// RG-216-6: `launch_refused` as served, `None` while not valid for the current attempt.
-fn served_refusal(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> Option<Value> {
-    let mine = mine_of(all, reg, st);
-    let r = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine)?;
+fn served_refusal(r: &StoredRefusal) -> Value {
     let text = |v: &str| Value::Str(v.into());
     let class = match class_of(&r.id) {
         Class::Transient => "transient",
@@ -876,7 +871,7 @@ fn served_refusal(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> Option
     o.extend(r.not_before.map(|n| ("not_before", Value::Int(n as i64))));
     o.extend((!r.cause.is_empty()).then(|| ("cause", text(&r.cause))));
     o.extend((!r.after.is_empty()).then(|| ("after", text(&r.after))));
-    Some(object(o))
+    object(o)
 }
 
 /// The problem a stored record of `category` raises, if it no longer decodes.
@@ -1058,17 +1053,6 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
 /// RG-217-29: the clock budget of the forge reads of one `list` call.
 const LIST_FORGE_BUDGET_MS: u64 = 10_000;
 
-/// What the wiring reads for one item besides its record (RG-217-26): the session records of its
-/// `(project, name)`, the valid stored refusal, the prerequisites it names, the stored limit.
-#[derive(Default)]
-pub(super) struct Gathered {
-    pub(super) records: Vec<RecordFact>,
-    pub(super) refusal: Option<RefusalFact>,
-    pub(super) prerequisites: Vec<PrereqFact>,
-    pub(super) limit: Option<LimitFact>,
-    pub(super) question_open: bool,
-}
-
 /// What one `show` or `list` call reads once, for every item (RG-217-26).
 struct Seen {
     all: Vec<Rec>,
@@ -1180,95 +1164,36 @@ fn change_value(
     object(o)
 }
 
-/// The stored refusal while it holds for the current attempt (RG-216-6).
-fn valid_refusal<'a>(
-    r: Option<&'a StoredRefusal>,
-    rec: &Chantier,
-    mine: &[&Rec],
-) -> Option<&'a StoredRefusal> {
-    let holders: Vec<Option<u32>> = mine.iter().map(|x| x.attempt).collect();
-    let lost = mine.iter().any(|x| x.lifecycle() == Lifecycle::Lost);
-    r.filter(|r| r.valid_for(rec.attempt(), &holders, lost))
-}
-
-/// The facts of one item out of what the call read (RG-217-26, 36, 37).
-fn gather(st: &Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered {
+fn gather<'a>(st: &'a Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered<'a> {
     let mine = mine_of(&seen.all, reg, st);
-    let fact = |r: &&Rec| {
-        let life = match r.lifecycle() {
-            Lifecycle::Reserved => Life::Reserved,
-            Lifecycle::Running => Life::Running,
-            Lifecycle::Ended(_) => Life::Ended,
-            Lifecycle::Lost => Life::Lost,
-            Lifecycle::Released => Life::Released,
-        };
-        RecordFact {
-            id: r.id.clone(),
-            attempt: r.attempt,
-            life,
-            started_at: r.started_at,
-            lost_since: r.lost_at,
-            observation_since: seen.since.filter(|_| life == Life::Running),
-            has_ref: r.tool_ref.is_some(),
-            adopted: r.adopted,
-        }
-    };
-    let stored = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine);
-    let kind = |cause: &str| match cause {
-        "prerequisite_open" => Some(Prereq::Open),
-        "prerequisite_abandoned" => Some(Prereq::Abandoned),
-        "prerequisite_not_started" => Some(Prereq::NotStarted),
-        _ => None,
-    };
-    // ponytail: the latest limit of any kept record; per-attempt matching if windows overlap
-    let limit = mine
-        .iter()
-        .filter(|r| !r.released)
-        .filter_map(|r| seen.limits.get(&r.id))
-        .map(|(_, until)| *until)
-        .max()
-        .map(|until| LimitFact { until, since: None });
-    Gathered {
-        records: mine.iter().map(fact).collect(),
-        refusal: stored.map(|r| RefusalFact {
-            id: r.id.clone(),
-            transient: class_of(&r.id) == Class::Transient,
-            at: r.at,
-            not_before: r.not_before,
-        }),
-        prerequisites: stored
-            .filter(|r| r.id == "story_blocked")
-            .and_then(|r| {
-                Some(PrereqFact {
-                    story: r.after.clone(),
-                    kind: kind(&r.cause)?,
-                })
-            })
-            .into_iter()
-            .collect(),
-        limit,
-        question_open: !close_item(&seen.items, &st.question).is_empty(),
-    }
+    let sessions = mine.iter().map(|r| ScopedSession {
+        id: &r.id,
+        attempt: r.attempt,
+        lifecycle: r.lifecycle(),
+        started_at: r.started_at,
+        lost_at: r.lost_at,
+        has_ref: r.tool_ref.is_some(),
+        adopted: r.adopted,
+        limit_until: seen.limits.get(&r.id).map(|(_, until)| *until),
+    });
+    observe::gather(
+        &st.rec,
+        st.launch_refused.as_ref(),
+        sessions,
+        seen.since,
+        !close_item(&seen.items, &st.question).is_empty(),
+    )
 }
 
-/// The view's facts for one item (RG-217-26): later stories' facts stay at their absent value
-/// through `Facts::later_absent` (RG-217-16).
 fn collect<'a>(
     name: &'a str,
     st: &'a Stored,
-    g: &'a Gathered,
+    g: &'a Gathered<'_>,
     pr: PrState,
     digest: &'a str,
     now: u64,
 ) -> ViewFacts<'a> {
-    ViewFacts {
-        refusal: g.refusal.clone(),
-        pr,
-        limit: g.limit.clone(),
-        prerequisites: g.prerequisites.clone(),
-        question_open: g.question_open,
-        ..ViewFacts::later_absent(name, &st.rec, &g.records, now, digest)
-    }
+    g.collect(name, &st.rec, pr, digest, now)
 }
 
 fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
@@ -2406,7 +2331,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let read = now.as_ref().and_then(|(_, r)| r.as_ref().ok());
         let differs = now.as_ref().and_then(|_| patch_differs(&st.rec, read));
         let mut out = show_of(name, st, &sheet);
-        let served = served_refusal(st, &seen.all, &reg);
+        let g = gather(st, &seen, &reg);
+        let served = g.refusal.map(served_refusal);
         let open = !close_item(&seen.items, &st.decision).is_empty();
         let warn = decision_check(&st.rec, &st.decision, open).id().map(|id| {
             let message = Value::Str(warning_message(id).into());
@@ -2420,7 +2346,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             o.insert("merged_outside".into(), Value::Bool(pr == PrState::Merged));
             o.extend(served.map(|v| ("launch_refused".to_string(), v)));
         }
-        let g = gather(st, &seen, &reg);
         let digest = digest_of(&st.rec, &sheet.docs);
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
@@ -2451,9 +2376,6 @@ impl<R: anvil_core::Repo> Agents<R> {
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
             let text = |v: &str| Value::Str(v.into());
             let stored = stored_from(&row.key, &row.state).ok().flatten();
-            let served = stored
-                .as_ref()
-                .and_then(|st| served_refusal(st, &seen.all, &reg));
             let mut fields = vec![
                 ("chantier", text(&row.name)),
                 ("project", text(&row.project)),
@@ -2485,6 +2407,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     self.review_facts(ctx, st, &mut facts).await?;
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
+                    fields.extend(g.refusal.map(|r| ("launch_refused", served_refusal(r))));
                 }
                 None => fields.extend([
                     ("current", text("unreadable")),
@@ -2496,7 +2419,6 @@ impl<R: anvil_core::Repo> Agents<R> {
                     ("digest", text("")),
                 ]),
             }
-            fields.extend(served.map(|v| ("launch_refused", v)));
             fields.extend(view_part);
             out.push(object(fields));
             loaded.extend(stored);
