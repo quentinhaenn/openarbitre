@@ -9,8 +9,9 @@ use anvil_core::{
     Output, Problem, Property, Schema, Status, Store, StoreError, Value, decode, encode,
 };
 use anvil_prs::{
-    Checked, MergeError, PullForge, ReadError, Refusal, Token, Verdict, blocker, decide, head_ok,
-    login_ok, message_ok, message_with_override, parse_locator, title_ok,
+    Checked, MergeError, PullForge, ReadError, Refusal, Token, Verdict,
+    app::{Failure, MergeRequest},
+    blocker, login_ok,
 };
 
 use super::connect::Connect;
@@ -540,78 +541,33 @@ impl Prs {
             t("title"),
             t("message"),
         );
-        if parse_locator(locator).is_none() {
-            return Err(invalid("the locator is owner/repo#n"));
+        let request = MergeRequest {
+            locator,
+            head,
+            base,
+            title,
+            message,
+            reason: text(input, "override_reason"),
+            verdict: verdict_of(input),
+            judged_base_oid: text(input, crate::modules::merge_verdict::BASE_OID),
+            judged_body_hash: text(input, crate::modules::merge_verdict::BODY_HASH),
         }
-        if !head_ok(head) {
-            return Err(invalid("the head is 40 lowercase hexadecimal digits"));
-        }
-        if base.is_empty() {
-            return Err(invalid("the base is the branch shown"));
-        }
-        if !title_ok(title) {
-            return Err(invalid("the title is 1 to 256 characters on one line"));
-        }
-        if !message_ok(message) {
-            return Err(invalid("the message is at most 20000 characters"));
-        }
-        let verdict = verdict_of(input);
+        .validate()
+        .map_err(invalid)?;
         let token = self.token(&ctx.store, env).await?;
-        let pr = self.forge.get(&token, locator).map_err(read_error)?;
-        let moved = |k: &str, now: &str| text(input, k).is_some_and(|was| was != now);
-        if moved(crate::modules::merge_verdict::BASE_OID, &pr.base_oid)
-            || moved(crate::modules::merge_verdict::BODY_HASH, &pr.body_hash)
-        {
-            return Err(ActionError::refusal(
-                "report_not_current",
-                "the base branch or the description changed while the merge was checked: read the report again",
-            ));
-        }
-        let reason = text(input, "override_reason");
-        let checked = decide(&pr, head, base, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
-        let sent = match (checked, reason, &verdict) {
-            (Checked::Overridden, Some(r), Some(v)) => message_with_override(message, r, v),
-            _ => message.to_string(),
-        };
-        let merge_sha = match self.forge.merge(&token, locator, head, title, &sent) {
-            Ok(a) => a.merge_sha,
-            Err(MergeError::Unknown) => self.confirm(&token, locator, head)?,
-            Err(e) => return Err(merge_error(e)),
-        };
-        let mut fields = vec![
-            ("environment", env.to_string()),
-            ("locator", locator.to_string()),
-            ("head", head.to_string()),
-            ("method", "merge".to_string()),
-            ("title", title.to_string()),
-            ("merge_sha", merge_sha.clone()),
-            ("at", ctx.clock.now().to_string()),
-        ];
-        if let (Checked::Overridden, Some(r), Some(v)) = (checked, reason, &verdict) {
-            fields.push(("override_reason", r.trim().to_string()));
-            let check = if matches!(v, Verdict::Unreadable) {
-                "unreadable"
-            } else {
-                "fail"
-            };
-            fields.push(("override_check", check.to_string()));
-        }
-        let id = format!("{env}/{locator}@{head}");
-        let changes: Vec<_> = fields
-            .iter()
-            .map(|(k, v)| {
-                (
-                    "merge".to_string(),
-                    id.clone(),
-                    Change::field(k, v.as_bytes()),
-                )
-            })
-            .collect();
-        let recorded = ctx.store.apply(&changes).await.is_ok();
+        let merged = request
+            .merge(
+                self.forge.as_ref(),
+                &token,
+                || ctx.clock.now(),
+                async |fact| persist_merge(&ctx.store, env, locator, head, title, fact).await,
+            )
+            .await
+            .map_err(merge_failure)?;
         let _ = login_of(&ctx.store, env).await.map(|l| {
             l.map(|l| snapshot::rewrite(&ctx.store, env, &l, |b| mark_merged(b, locator)))
         });
-        let check = match checked {
+        let check = match merged.checked {
             Checked::Done => "checked",
             Checked::Overridden => "overridden",
             Checked::NotAvailable => "not_available",
@@ -619,35 +575,48 @@ impl Prs {
         Ok(object([
             ("environment", Value::Str(env.into())),
             ("locator", Value::Str(locator.into())),
-            ("merge_sha", Value::Str(merge_sha)),
-            ("head_ref", Value::Str(pr.head_ref.clone())),
-            ("cross_repo", Value::Bool(pr.cross_repo)),
-            ("recorded", Value::Bool(recorded)),
+            ("merge_sha", Value::Str(merged.merge_sha)),
+            ("head_ref", Value::Str(merged.head_ref)),
+            ("cross_repo", Value::Bool(merged.cross_repo)),
+            ("recorded", Value::Bool(merged.recorded)),
             ("decision_check", Value::Str(check.into())),
         ]))
     }
+}
 
-    /// The merge request may have reached GitHub: read again and decide (RG-ST53-3.5). Ours only
-    /// if it is merged, of the head the pilot saw, with a merge commit; else unconfirmed.
-    fn confirm(&self, token: &Token, locator: &str, head: &str) -> Result<String, ActionError> {
-        match self.forge.get(token, locator) {
-            Ok(pr) if pr.state == anvil_prs::PrState::Merged && pr.head == head => {
-                match pr.merge_sha.filter(|m| !m.is_empty()) {
-                    Some(sha) => Ok(sha),
-                    None => Err(unconfirmed(
-                        "merged, but GitHub gave no merge commit: refresh the list",
-                    )),
-                }
-            }
-            Ok(pr) if pr.state == anvil_prs::PrState::Merged => Err(unconfirmed(
-                "the pull request was merged at another commit than the one you saw",
-            )),
-            Ok(_) => Err(unconfirmed("the merge did not happen; ask again")),
-            Err(_) => Err(unconfirmed(
-                "GitHub did not answer: cannot tell whether it merged",
-            )),
-        }
+async fn persist_merge<S: Store>(
+    store: &ModuleStore<'_, S>,
+    env: &str,
+    locator: &str,
+    head: &str,
+    title: &str,
+    fact: &anvil_prs::app::MergeFact,
+) -> bool {
+    let mut fields = vec![
+        ("environment", env.to_string()),
+        ("locator", locator.to_string()),
+        ("head", head.to_string()),
+        ("method", "merge".to_string()),
+        ("title", title.to_string()),
+        ("merge_sha", fact.merge_sha.clone()),
+        ("at", fact.at.to_string()),
+    ];
+    if let Some((reason, check)) = &fact.override_detail {
+        fields.push(("override_reason", reason.clone()));
+        fields.push(("override_check", check.to_string()));
     }
+    let id = format!("{env}/{locator}@{head}");
+    let changes: Vec<_> = fields
+        .iter()
+        .map(|(k, v)| {
+            (
+                "merge".to_string(),
+                id.clone(),
+                Change::field(k, v.as_bytes()),
+            )
+        })
+        .collect();
+    store.apply(&changes).await.is_ok()
 }
 
 /// The snapshot body with the row of `locator` merged and its blocker dropped.
@@ -668,6 +637,19 @@ fn mark_merged(body: &str, locator: &str) -> Option<String> {
         }
     }
     Some(encode(&Value::Object(m)))
+}
+
+fn merge_failure(e: Failure) -> ActionError {
+    match e {
+        Failure::Read(e) => read_error(e),
+        Failure::Stale => ActionError::refusal(
+            "report_not_current",
+            "the base branch or the description changed while the merge was checked: read the report again",
+        ),
+        Failure::Refused(r) => refuse(&r),
+        Failure::Merge(e) => merge_error(e),
+        Failure::Unconfirmed(why) => unconfirmed(why),
+    }
 }
 
 fn unconfirmed(m: &str) -> ActionError {
