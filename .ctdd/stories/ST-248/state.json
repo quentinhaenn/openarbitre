@@ -1,20 +1,20 @@
 {
   "feature": "ST-248 — Extract the pure core of the shown machine (M2) from cli wiring to anvil-agents",
   "started_at": "2026-12-29T08:47:42+01:00",
-  "source": "Pilot mandate 2026-12-28 (DDD target boundaries, validated direction), amended 2026-12-29; base 499cd43a (PR #677, ST-247)",
-  "current_phase": "sheet",
+  "source": "Pilot mandate 2026-12-28 (DDD target boundaries, validated direction), amended 2026-12-29; base 499cd43a (PR #677, ST-247). The single sheet 01_sheet.md covers story, specs, architecture and plan (AGENTS.md: the sheet is one document); phase keys are numbered as read by agents_progress.rs read_state (unnumbered keys sort last and an all-unnumbered state is unreadable); the pilot gate for a file story is the step named plan in to_validate (RG-197-8).",
+  "current_phase": "4_plan",
   "phases": {
-    "sheet": {"status": "to_validate", "file": ".ctdd/stories/ST-248/01_sheet.md"},
-    "da": {"status": "todo"},
-    "skeleton": {"status": "todo"},
-    "code": {"status": "todo"},
-    "review": {"status": "todo"}
+    "4_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-248/01_sheet.md", "note": "single sheet document covering story, specs, architecture and plan"},
+    "5_da": {"status": "todo"},
+    "6_skeleton": {"status": "todo"},
+    "7_implementation": {"status": "todo"},
+    "8_review": {"status": "todo"}
   },
   "da_max_iterations": 3,
   "tasks": {
-    "T-1": {"status": "todo", "note": "DA: close visibility, inline test relocation, red mechanism, seal format, verification commands with counts"},
-    "T-2": {"status": "todo", "note": "Skeleton: shown.rs skeleton + lib.rs mod line + move pure tests inline; seal by commit + content hashes"},
-    "T-3": {"status": "todo", "note": "Code: move implementation verbatim, re-export in wiring, zero test file touched since seal"},
-    "T-4": {"status": "todo", "note": "Independent review of the full diff against sheet, DA and seal"}
+    "T-1": {"status": "todo", "note": "DA: close visibility, inline test relocation, red mechanism, seal format (skeleton commit then distinct seal commit), verification commands with counts"},
+    "T-2": {"status": "todo", "note": "Skeleton: shown.rs skeleton + lib.rs mod line + move pure tests inline; then a DISTINCT seal commit recording the skeleton commit hash + SHA-256 of both test blocks"},
+    "T-3": {"status": "todo", "note": "Code: move implementation verbatim, re-export in wiring, zero test file touched since the seal commit, fingerprints byte-identical"},
+    "T-4": {"status": "todo", "note": "Independent review of the full diff against sheet, DA and seal commit"}
   }
 }
