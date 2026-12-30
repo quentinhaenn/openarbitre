@@ -92,6 +92,24 @@ pub struct Checked<L> {
     pub zone: Option<&'static str>,
 }
 
+/// Clear a previous plan zone unless the story explicitly covers at least one path.
+pub fn sheet_zone(
+    files: &[String],
+    covered: impl Fn(&str) -> bool,
+    effective: impl Fn(&str) -> Zone,
+) -> &'static str {
+    if !files.iter().any(|f| covered(f)) {
+        return "";
+    }
+    if files.iter().any(|f| effective(f) == Zone::Full) {
+        "full"
+    } else if files.iter().any(|f| effective(f) == Zone::Std) {
+        "std"
+    } else {
+        "gen"
+    }
+}
+
 pub struct Check<'a> {
     pub item: &'a Chantier,
     pub phase: &'a str,
@@ -99,8 +117,9 @@ pub struct Check<'a> {
     pub num: &'a str,
     pub sheet: &'a str,
     pub lightened: bool,
-    pub base: &'a dyn Fn(&str) -> Option<Zone>,
-    pub own: &'a dyn Fn(&str) -> Option<Zone>,
+    pub has_zone: &'a dyn Fn(&str) -> bool,
+    pub is_full: &'a dyn Fn(&str) -> bool,
+    pub sheet_zone: &'a dyn Fn(&[String]) -> &'static str,
 }
 
 /// Run only the reads needed by this phase, in refusal order (RG-76-5, RG-197-26).
@@ -119,8 +138,9 @@ pub async fn check_submit<L: Default>(
         num,
         sheet,
         lightened,
-        base,
-        own,
+        has_zone,
+        is_full,
+        sheet_zone,
     } = check;
     let named: Vec<String> = parse_sheet(sheet, num)
         .files()
@@ -131,27 +151,8 @@ pub async fn check_submit<L: Default>(
     let mut outcome = Outcome::default();
     match phase {
         "sheet" => {
-            let files: Vec<_> = named
-                .into_iter()
-                .map(|path| FileFact {
-                    zone: own(&path),
-                    path,
-                    full_path: false,
-                })
-                .collect();
-            // The empty value clears an old plan zone if the story declares no coverage.
-            result.zone = Some(if files.iter().all(|f| f.zone.is_none()) {
-                ""
-            } else {
-                match strictest_zone(&files) {
-                    Some(Zone::Full) => "full",
-                    Some(Zone::Std) => "std",
-                    Some(Zone::Gen) => "gen",
-                    None => "",
-                }
-            });
-            let has = |file: &str| base(file).is_some() || own(file).is_some();
-            outcome.findings = precheck_sheet(sheet, num, has);
+            result.zone = Some(sheet_zone(&named));
+            outcome.findings = precheck_sheet(sheet, num, has_zone);
             outcome.findings.extend(laws().map_err(precheck_failed)?);
             outcome.findings.extend(cycle_docs_in_repo(
                 story,
@@ -182,7 +183,7 @@ pub async fn check_submit<L: Default>(
                 light: phases("sheet") && !phases("skeleton"),
                 lightened,
             };
-            outcome = precheck_code(&input, |p| matches!(base(p), None | Some(Zone::Full)));
+            outcome = precheck_code(&input, is_full);
             // Recompute the seal at the skeleton head. Even an empty lock of a cited rule bounds code.
             if let Some(head) = item.handed_over("skeleton") {
                 let cited = cited_of(sheet, num);

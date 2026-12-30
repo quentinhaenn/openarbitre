@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anvil_agents::adapters::docker::DockerError;
-use anvil_agents::app::merge_close::{self, Closed, Merged, Ownership, because};
+use anvil_agents::app::merge_close::{self, Ownership, because};
+pub(super) use anvil_agents::app::merge_close::{Closed, Merged};
 use anvil_agents::change::{patch_differs, validated_change};
 use anvil_agents::chantier::{Applied, End, PilotEvent, Step};
 use anvil_agents::refusal::{

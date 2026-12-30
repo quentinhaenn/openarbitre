@@ -1899,6 +1899,14 @@ pub(super) fn story_of(name: &str) -> Option<(String, String)> {
         .then(|| (name.to_uppercase(), n.into()))
 }
 
+fn strongest_zone(files: &[String], zones: &zones::Zones) -> &'static str {
+    submit::sheet_zone(
+        files,
+        |f| zones::covered_zone(f, zones).is_some(),
+        |f| zone_of(zones::zone_of(f, zones)),
+    )
+}
+
 /// The `lock` field of a `story_lock` record: `{tests, files}` (ST-197 RG-197-1).
 fn lock_json(lock: &anvil_ctdd::lock::Lock) -> String {
     let tests: Vec<_> = lock
@@ -3225,11 +3233,6 @@ impl<R: anvil_core::Repo> Agents<R> {
         } else {
             None
         };
-        let declared = |path: &str, z: &Option<zones::Zones>| {
-            z.as_ref()
-                .and_then(|z| zones::declared_zone(path, z))
-                .map(zone_of)
-        };
         let checked = submit::check_submit(
             submit::Check {
                 item: &st.rec,
@@ -3238,8 +3241,18 @@ impl<R: anvil_core::Repo> Agents<R> {
                 num: &num,
                 sheet,
                 lightened: !st.lightened.is_empty(),
-                base: &|path| declared(path, &on_base),
-                own: &|path| declared(path, &own),
+                has_zone: &|path| {
+                    on_base
+                        .iter()
+                        .chain(own.iter())
+                        .any(|z| zones::covered_zone(path, z).is_some())
+                },
+                is_full: &|path| {
+                    on_base
+                        .as_ref()
+                        .is_none_or(|z| zones::zone_of(path, z) == zones::Zone::Full)
+                },
+                sheet_zone: &|files| own.as_ref().map_or("", |z| strongest_zone(files, z)),
             },
             || added_lines(copy, &by.base, &head),
             || law_findings(copy, &head, &by.base, sheet, &num),
