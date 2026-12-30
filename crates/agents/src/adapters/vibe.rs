@@ -18,7 +18,7 @@ use std::time::Duration;
 use serde_json::Value;
 use serde_json::json;
 
-use crate::adapters::claude_code::{ms, tail};
+use crate::adapters::claude_code::{ms, tail, tool_name};
 use crate::exec::{PROMPT_OFF, Probe, id_is_file_name};
 use crate::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Observation, Read as Answer, ReadError, Resumed,
@@ -910,7 +910,7 @@ impl Launcher for Vibe {
                 // Listed but unreadable: `an-<id>`, undetermined, no cwd (RG-3).
                 out.push(Observation {
                     tool_ref: reference.clone(),
-                    name: format!("an-{id}"),
+                    name: tool_name(&id),
                     status: Some("undetermined".into()),
                     state: None,
                     waiting_for: None,

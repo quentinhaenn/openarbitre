@@ -1251,6 +1251,16 @@ impl<R: anvil_core::Repo> Agents<R> {
                 refuse(id, why)
             })?;
         }
+        // RG-2: an agent may name a Mistral model only.
+        if ask.source == ModelSource::Launch
+            && !gesture
+            && !known.is_some_and(|m| provider_of(m) == Provider::Vibe)
+        {
+            return Err(refuse(
+                "model_reserved",
+                "only the pilot names a Claude model at launch; declare it for the role, or name a mistral- model",
+            ));
+        }
         let pick = Pick { pin, tiers, mode };
         let by = caller(&ctx.store, ctx.principal.session()).await?;
         let cfg = settings(&ctx.store).await?;
