@@ -126,8 +126,25 @@ pub fn check_red(lock: &Lock, results: &[RunResult]) -> Vec<Violation> {
 
 /// Every sealed test must have passed (ST-252 RG-252-6): violations sorted.
 pub fn check_green(lock: &Lock, results: &[RunResult]) -> Vec<Violation> {
-    let _ = (lock, results);
-    Vec::new()
+    let mut out: Vec<Violation> = lock
+        .tests
+        .iter()
+        .filter_map(|s| {
+            let kind = match results
+                .iter()
+                .find(|r| r.test == s.symbol)
+                .map(|r| r.outcome)
+            {
+                Some(Ran::Passed) => return None,
+                Some(Ran::Failed) => Kind::NotGreen,
+                Some(Ran::NotCompiled) => Kind::NotCompiling,
+                None => Kind::NotRun,
+            };
+            Some(violation(&s.symbol, kind, String::new()))
+        })
+        .collect();
+    out.sort();
+    out
 }
 
 /// Sealed tests against `now` (a test added since is free): violations sorted.

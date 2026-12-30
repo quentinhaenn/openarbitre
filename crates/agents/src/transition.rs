@@ -59,9 +59,9 @@ pub fn cell(at: RecordRow, k: Kind) -> Cell {
     match (at, k) {
         (RecordRow::Final, Submit) => Refuse(SESSION_FENCED),
         (RecordRow::Final, _) => Refuse(CHANTIER_ENDED),
-        (RecordRow::InProgress, Validate | Back | Rebind | Delegate) => no,
+        (RecordRow::InProgress, Validate | Back | Rebind) => no,
         (RecordRow::InProgress, _) => Ok,
-        (RecordRow::ToValidate, Submit | Rebind | Delegate) => no,
+        (RecordRow::ToValidate, Submit | Rebind) => no,
         (RecordRow::ToValidate, Launch) => Refuse(PHASE_WAITING),
         (RecordRow::ToValidate, _) => Ok,
         (RecordRow::AllValidated, Submit | Validate | Resume | Back | Delegate) => no,

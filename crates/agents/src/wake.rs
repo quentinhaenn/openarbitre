@@ -132,7 +132,10 @@ pub fn push_text(kind: &PushKind, key: &str) -> String {
         ),
         PushKind::Pilot { text } => format!("message from the pilot: {}", cut(text, MSG_MAX)),
         PushKind::Handover => "handed over; stop".to_string(),
-        PushKind::Continue { end } => format!("the run ended {end}"),
+        // RG-252-8: the run ended without handing over; commit, then submit with a verdict
+        PushKind::Continue { end } => format!(
+            "the run ended {end}: commit your work, then hand over with agents.chantier.submit (verdict and note)"
+        ),
     };
     let head = "Anvil: ";
     let tail = format!(" [{key}]");
