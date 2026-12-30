@@ -91,7 +91,7 @@ mod wake;
 #[path = "agents_work.rs"]
 mod work;
 pub(crate) use chantier::{cycle_by_branch, cycle_of};
-pub(crate) use end::with_close;
+pub(crate) use end::on_merged;
 pub(crate) use session::{Proven, Who, proven, session_facts, who};
 pub(crate) use setup::with_declared;
 

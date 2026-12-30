@@ -121,47 +121,43 @@ pub(crate) fn execute(
             "a sandbox store cannot reach the outside",
         ));
     }
-    let input = modules::repo::declared(&action.name, input, store, &principal, clock)?;
-    let input = modules::merge_verdict::guard(&action.name, input, store, clock)?;
-    let first = action.name.split('.').next().unwrap_or_default();
-    let r = match modules::get(modules, first) {
-        None => {
-            let env = Env {
-                store,
-                clock,
-                author,
-                modules,
-                principal,
-            };
-            foundation::execute(&action.name, input, &env)
-        }
-        Some(m) => {
-            let input = modules::with_declared(&action.name, input, store);
-            let input = modules::calendar_snapshot::with_max_age(&action.name, input, store);
-            let input = modules::with_forge(&action.name, input, store);
-            let projects = projects_of(m.id(), store)?;
-            let ai = ai_for_in(&action.name, &AI_ACTIONS);
-            let ctx = Context {
-                projects: &projects,
-                author,
-                clock,
-                store: ModuleStore::new(store, m.id(), author, clock),
-                ai: ai.as_ref().map(|a| a as &dyn Ai),
-                principal,
-            };
-            store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
-        }
-    };
-    let r = if action.name == "prs.merge" {
-        // merged already: nothing may hide the result
-        let projects = projects_of("agents", store).unwrap_or_default();
-        let forge = modules::envforge::EnvForge::new(5_000);
-        modules::with_close(&action.name, r, store, author, clock, &projects, &forge)
-    } else {
-        r
-    };
-    let r = modules::prs_triage::with_triage(&action.name, r, store, author, clock);
-    let r = modules::prs_triage::with_merge(&action.name, r, store, author, clock);
+    let r = modules::route(
+        &action.name,
+        input,
+        store,
+        author,
+        &principal,
+        clock,
+        |input| {
+            let principal = principal.clone();
+            let first = action.name.split('.').next().unwrap_or_default();
+            match modules::get(modules, first) {
+                None => {
+                    let env = Env {
+                        store,
+                        clock,
+                        author,
+                        modules,
+                        principal,
+                    };
+                    foundation::execute(&action.name, input, &env)
+                }
+                Some(m) => {
+                    let projects = projects_of(m.id(), store)?;
+                    let ai = ai_for_in(&action.name, &AI_ACTIONS);
+                    let ctx = Context {
+                        projects: &projects,
+                        author,
+                        clock,
+                        store: ModuleStore::new(store, m.id(), author, clock),
+                        ai: ai.as_ref().map(|a| a as &dyn Ai),
+                        principal,
+                    };
+                    store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
+                }
+            }
+        },
+    );
     settle(action, r)
 }
 
