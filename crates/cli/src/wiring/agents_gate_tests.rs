@@ -639,8 +639,9 @@ fn a_sheet_that_works_alone_and_cites_no_rule_is_refused_at_its_hand_over() {
         "nothing moved"
     );
     // without an intention nor a delegation, as before
-    rec.intent = String::new();
-    f.put("st-9", &rec);
+    let f = fx_builtin("sheet-unread-before");
+    f.sheet_repo(STD_X);
+    f.sheet_doc("## Rules\nRG-9-1 x\n## Tasks\nT-1 y, rules RG-9-1\n");
     f.submit_as("s-1").expect("accepted as before");
 }
 
