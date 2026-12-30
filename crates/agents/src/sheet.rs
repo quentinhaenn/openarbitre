@@ -36,11 +36,14 @@ pub fn parse_sheet(text: &str, story: &str) -> Sheet {
     let mut sheet = Sheet::default();
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
-        let rule = line
+        let line = line.trim_start();
+        // a rule or task header may be a list item (`- **RG-…`, `- **T-…`)
+        let header = line.strip_prefix("- ").unwrap_or(line);
+        let rule = header
             .strip_prefix(&prefix)
             .map(digits)
             .filter(|m| !m.is_empty());
-        let task = line
+        let task = header
             .strip_prefix("**T-")
             .map(digits)
             .filter(|d| !d.is_empty());

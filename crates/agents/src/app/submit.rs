@@ -158,6 +158,14 @@ pub async fn check_submit<L: Default>(
                 story,
                 &changed().map_err(precheck_failed)?,
             ));
+            // RG-252: a sheet that works alone and cites no rule is refused at its hand-over
+            if (!item.intent.is_empty() || item.delegated()) && cited_of(sheet, num).is_empty() {
+                outcome.findings.push(Finding {
+                    rule: "no_rule_cited",
+                    file: "sheet".into(),
+                    line: 0,
+                });
+            }
         }
         "skeleton" => {
             let cited = cited_of(sheet, num);
