@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::limit::LimitFact;
+use crate::provider::RunReport;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
@@ -48,6 +49,8 @@ pub struct LaunchSpec {
     pub tools: Option<String>,
     /// Permission mode of the launch, from the role's card (ST-192 RG-192-2).
     pub mode: crate::card::Mode,
+    /// Read-only rights of the launch (ST-251 RG-5): no edit tools, `ask` policy.
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,6 +110,11 @@ pub trait Launcher {
     }
     /// The usage-limit rejection the conversation ends on, if any (ST-43 RG-ST43-3.1).
     fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>>;
+    /// The run report of the session `tool_ref` (ST-251 RG-8); `Read::Unread` for a launcher
+    /// without reports.
+    fn report(&self, _tool_ref: &str) -> Read<RunReport> {
+        Read::Unread
+    }
 }
 
 /// How `SimLauncher::launch` answers.

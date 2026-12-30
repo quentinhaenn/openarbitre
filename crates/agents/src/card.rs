@@ -421,3 +421,39 @@ pub fn launch_prompt(card: &RoleCard, prompt: &str) -> String {
         format!("{}\n\n{prompt}", lead(card))
     }
 }
+
+/// Whether a card's sessions launch read-only (ST-251 RG-5): the devil-advocate, reviewer,
+/// orchestrator and my-agent cards. Not part of the digest (RG-192-8 is unchanged).
+#[allow(unused_variables)] // ST-251 skeleton: the body is todo!()
+pub fn read_only(card: &RoleCard) -> bool {
+    todo!("ST-251")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_read_only_cards() {
+        for role in ["devil-advocate", "reviewer", "orchestrator"] {
+            let card = card_of(role, "").unwrap();
+            assert!(read_only(card), "{role}");
+        }
+        let my_agent = card_of("orchestrator", "my:agent").unwrap();
+        assert_eq!(my_agent.role, "my-agent");
+        assert!(read_only(my_agent));
+        for role in [
+            "planner",
+            "specificateur",
+            "architecte",
+            "story-writer",
+            "skeleton",
+            "codeur",
+            "setup",
+            "inbox-triager",
+        ] {
+            let card = card_of(role, "").unwrap();
+            assert!(!read_only(card), "{role}");
+        }
+    }
+}

@@ -32,20 +32,25 @@ its result and its consumption, without copying anything between terminals.
   `state.json`. `read` lists the directories of `<data>/sessions` that hold `vibe/state.json`, ended ones
   included, with `name = spec.name`, so that the existing reconciliation adopts a session whose launch was
   cut. `release_session` refuses while `run.log` is held.
-- RG-4 Command. `--session-id <uuid v4>` (or `--resume <uuid>`), `--model`, `--thinking <effort>`,
+- RG-4 Command. `--session-id <uuid v4>`, `--model`, `--thinking <effort>` for a first run, `--resume <uuid>`
+  alone for the next ones (Vibe keeps both); then `--approval-policy <policy>`, `--enabled-tools <name>` per tool,
   `--workdir <copy>`, `--trust`, `--output streaming`, `--output-dir <run dir>`, `--prompt-file`,
-  `--time-limit 3600`, `--max-tokens 5000000`, `--max-price <spec.max_budget_usd, default 0>` (0 stops
+  `--time-limit 3600`, `--max-tokens 20000000` (cumulative, cache reads included), `--max-price <spec.max_budget_usd, default 0>` (0 stops
   the run at the first call that costs money; subscription calls count 0).
   The mandate starts with the absolute working copy and says a denied call cannot be approved;
   `mcp__anvil__` reads `mcp_anvil.` in it.
 - RG-5 Rights, fail closed. Approval policy `accept-edits`, or `ask` without the edit tools when
   `spec.read_only` (roles `devil-advocate`, `reviewer`, `orchestrator`, `my-agent`:
-  `card::read_only`). Headless Vibe denies whatever would need an approval. Tools are a closed list:
+  `card::read_only`). Headless Vibe denies whatever would need an approval. Tools are a closed list (`--enabled-tools`):
   `read_file`, `bash`, `todo`, `anvil_*`, plus `write_file` and `edit` unless read-only. Bash runs a
   fixed prefix list (read, git read, checks; git add/commit/mv/rm and mkdir unless read-only), each git
   prefix also as `git -C <copy> …`. The session's `settings.json` gives the rest: each `mcp__anvil__X`
   becomes `anvil_X = always`, each `Bash(P:*)` denial becomes the prefix `P`; `git push` is always denied.
-  Outside the copy: denied. Connectors, subagents, telemetry, update checks, kept processes: off.
+  Settings travel in the environment, in the forms tried against Vibe 3.2.7: `VIBE_TOOLS` =
+  `{"bash":{"allowlist":[…],"allowlist_extra":[],"denylist":[…]},"anvil_X":{"permission":"always"}}`,
+  `VIBE_OUTSIDE_WORKDIR=deny`, and `false` for `VIBE_ENABLE_CONNECTORS`, `VIBE_ENABLE_SUBAGENTS`,
+  `VIBE_ENABLE_TELEMETRY`, `VIBE_ENABLE_UPDATE_CHECKS`, `VIBE_HEADLESS_KEEP_PROCESSES`,
+  `VIBE_INCLUDE_COMMIT_SIGNATURE`.
   Refused before any start: `spec.sandbox`, `spec.tools` (confined roles), a copy holding `.vibe`.
 - RG-6 Environment. Only a fixed list of variables passes (home, path, locale, shell, cargo homes,
   proxies, certificates), then the `VIBE_*` settings. No token of the caller. The session identity
@@ -71,7 +76,8 @@ its result and its consumption, without copying anything between terminals.
   handed something over.
 - RG-8 Report. `Launcher::report(ref)` gives `RunReport { end, detail, answer, model, runs, tokens,
   cost_usd, ran_ms, denied }`: last assistant message, sums over the session's runs, absent stays absent
-  (`None`, never 0). Default for a launcher without reports: `Read::Unread`.
+  (`None`, never 0); `denied` holds only the warnings that start with `Tool call denied`; `answer` is the last
+  run's. Default for a launcher without reports: `Read::Unread`.
 - RG-9 Stop. `SIGTERM` to the group, grace, `SIGKILL` (`lease::stop_group`), never on a free lease;
   an error when the lease is held and no group id was written;
   then the session reads `stopped`. A group that survives is an error. Stopping an undetermined session
