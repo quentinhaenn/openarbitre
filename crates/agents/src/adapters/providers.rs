@@ -2,16 +2,14 @@
 //! the reference methods by the `vibe-` prefix, `read` is the union. A refused or failed
 //! launch never falls back to the other tool.
 
-// ST-251 skeleton: the new bodies are todo!(); the code phase removes this.
-#![allow(unused_variables)]
-
 use std::time::Duration;
 
+use crate::adapters::vibe::REF_PREFIX;
 use crate::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Observation, Read, ReadError, Resumed,
 };
 use crate::limit::LimitFact;
-use crate::provider::RunReport;
+use crate::provider::{Provider, RunReport, provider_of};
 
 /// The Claude Code and Vibe launchers behind one port.
 pub struct Providers<C, V> {
@@ -22,42 +20,77 @@ pub struct Providers<C, V> {
 impl<C: Launcher, V: Launcher> Launcher for Providers<C, V> {
     /// Claude Code's (RG-1): Vibe refuses by itself what it lacks.
     fn capabilities(&self) -> Vec<Capability> {
-        todo!("ST-251")
+        self.claude.capabilities()
     }
 
     /// By `spec.model` (RG-1): a `mistral-` model goes to Vibe, the rest to Claude Code;
     /// never to the other tool on a refusal or a failure.
     fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {
-        todo!("ST-251")
+        let vibe = spec
+            .model
+            .as_deref()
+            .is_some_and(|m| provider_of(m) == Provider::Vibe);
+        if vibe {
+            self.vibe.launch(spec)
+        } else {
+            self.claude.launch(spec)
+        }
     }
 
     /// The union of both reads; fails when either read fails.
     fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError> {
-        todo!("ST-251")
+        let mut seen = self.claude.read(timeout)?;
+        seen.extend(self.vibe.read(timeout)?);
+        Ok(seen)
     }
 
+    /// The reference methods go by the `vibe-` prefix (RG-1).
     fn stop(&self, tool_ref: &str) -> Result<(), String> {
-        todo!("ST-251")
+        if tool_ref.starts_with(REF_PREFIX) {
+            self.vibe.stop(tool_ref)
+        } else {
+            self.claude.stop(tool_ref)
+        }
     }
 
     fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
-        todo!("ST-251")
+        if reference.starts_with(REF_PREFIX) {
+            self.vibe.resume(reference, message)
+        } else {
+            self.claude.resume(reference, message)
+        }
     }
 
     fn effective_model(&self, tool_session: &str) -> Option<String> {
-        todo!("ST-251")
+        if tool_session.starts_with(REF_PREFIX) {
+            self.vibe.effective_model(tool_session)
+        } else {
+            self.claude.effective_model(tool_session)
+        }
     }
 
     fn last_sign(&self, tool_session: &str) -> Option<u64> {
-        todo!("ST-251")
+        if tool_session.starts_with(REF_PREFIX) {
+            self.vibe.last_sign(tool_session)
+        } else {
+            self.claude.last_sign(tool_session)
+        }
     }
 
     fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>> {
-        todo!("ST-251")
+        if tool_session.starts_with(REF_PREFIX) {
+            self.vibe.limit_event(tool_session)
+        } else {
+            self.claude.limit_event(tool_session)
+        }
     }
 
     fn report(&self, tool_ref: &str) -> Read<RunReport> {
-        todo!("ST-251")
+        if tool_ref.starts_with(REF_PREFIX) {
+            self.vibe.report(tool_ref)
+        } else {
+            self.claude.report(tool_ref)
+        }
     }
 }
 

@@ -11,15 +11,21 @@ pub enum Provider {
 impl Provider {
     /// The word of the provider in a session record (`claude` or `vibe`, RG-2).
     pub fn as_str(self) -> &'static str {
-        todo!("ST-251")
+        match self {
+            Provider::ClaudeCode => "claude",
+            Provider::Vibe => "vibe",
+        }
     }
 }
 
 /// The provider of a model: `Vibe` for a model that starts with `mistral-`, else `ClaudeCode`
 /// (RG-1).
-#[allow(unused_variables)] // ST-251 skeleton: the body is todo!()
 pub fn provider_of(model: &str) -> Provider {
-    todo!("ST-251")
+    if model.starts_with("mistral-") {
+        Provider::Vibe
+    } else {
+        Provider::ClaudeCode
+    }
 }
 
 /// How a run ended (RG-7), read from the lease and the run's `export.json`.
@@ -37,7 +43,15 @@ pub enum RunEnd {
 impl RunEnd {
     /// The lower-case word of the end (RG-7), as the observation and the report spell it.
     pub fn as_str(self) -> &'static str {
-        todo!("ST-251")
+        match self {
+            RunEnd::Working => "working",
+            RunEnd::Finished => "finished",
+            RunEnd::Interrupted => "interrupted",
+            RunEnd::Budget => "budget",
+            RunEnd::Quota => "quota",
+            RunEnd::Failed => "failed",
+            RunEnd::Undetermined => "undetermined",
+        }
     }
 }
 
@@ -72,9 +86,18 @@ pub struct RunReport {
 /// The end of a run whose lease is free, from the export's outcome word and error code: the
 /// RG-7 rows after the lease. The adapter calls it only when the export is readable and of the
 /// same session, and passes an unknown word when a `finished` export has a non-zero exit code.
-#[allow(unused_variables)] // ST-251 skeleton: the body is todo!()
 pub fn end_of(outcome: &str, error_code: Option<&str>) -> RunEnd {
-    todo!("ST-251")
+    // RG-7: the quota row precedes every other row, whatever the outcome word.
+    if matches!(error_code, Some("usage_limit" | "model_billing_denied")) {
+        return RunEnd::Quota;
+    }
+    match outcome {
+        "finished" if error_code.is_none() => RunEnd::Finished,
+        "terminated" | "aborted" => RunEnd::Interrupted,
+        "turn_limit" | "token_limit" | "price_limit" | "deadline" | "length" => RunEnd::Budget,
+        "usage_error" | "config_error" | "infrastructure_failure" | "refusal" => RunEnd::Failed,
+        _ => RunEnd::Undetermined,
+    }
 }
 
 #[cfg(test)]

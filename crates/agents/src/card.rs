@@ -424,9 +424,11 @@ pub fn launch_prompt(card: &RoleCard, prompt: &str) -> String {
 
 /// Whether a card's sessions launch read-only (ST-251 RG-5): the devil-advocate, reviewer,
 /// orchestrator and my-agent cards. Not part of the digest (RG-192-8 is unchanged).
-#[allow(unused_variables)] // ST-251 skeleton: the body is todo!()
 pub fn read_only(card: &RoleCard) -> bool {
-    todo!("ST-251")
+    matches!(
+        card.role,
+        "devil-advocate" | "reviewer" | "orchestrator" | "my-agent"
+    )
 }
 
 #[cfg(test)]

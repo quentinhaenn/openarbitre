@@ -183,7 +183,7 @@ pub fn event_key(session: &str, kind: &str, resets_at_s: u64) -> String {
 }
 
 /// `YYYY-MM-DDTHH:MM:SS[.fff]Z` as ms since the epoch; any other shape is `None`.
-fn iso_ms(s: &str) -> Option<u64> {
+pub(crate) fn iso_ms(s: &str) -> Option<u64> {
     let b = s.as_bytes();
     let sep = [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':')];
     if b.len() < 20 || b[b.len() - 1] != b'Z' || sep.iter().any(|(i, c)| b[*i] != *c) {

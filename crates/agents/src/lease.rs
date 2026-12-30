@@ -181,6 +181,12 @@ impl Running {
             guard,
         }
     }
+
+    /// Reaps the child alone: the parent of a detached run waits for it, so a long-lived
+    /// parent keeps no zombie (ST-251 RG-3).
+    pub fn reap(mut self) {
+        let _ = self.child.wait();
+    }
 }
 
 /// The lease from outside: held iff some process of the command still has the file open.
