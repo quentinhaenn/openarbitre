@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anvil_agents::app::observe::{self, Gathered, ScopedSession};
 use anvil_agents::app::submit::{self, Checked, cited_of, precheck_failed, strictest_zone};
@@ -298,6 +298,22 @@ fn show_out() -> Vec<Property> {
         ),
         prop("phases", "The phases, in order.", true, list(rows(phase))),
         prop("history", "Append-only history.", true, list(rows(entry))),
+        prop(
+            "delegated",
+            "The delegation is granted on the work item (RG-252-1), absent when not served yet.",
+            false,
+            Schema::Boolean,
+        ),
+        word(
+            "hold",
+            "The hold of an ended run (stopped, quota or runs, RG-252-8), absent otherwise.",
+            false,
+        ),
+        word(
+            "intention",
+            "The pilot's intention of the work item (RG-252-10), absent when empty.",
+            false,
+        ),
     ];
     out.extend(view_props());
     out
@@ -347,6 +363,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Digest of the current phase's latest submission, else empty.",
             false,
         ),
+        prop(
+            "delegated",
+            "The delegation is granted on the work item (RG-252-1), absent when not served yet.",
+            false,
+            Schema::Boolean,
+        ),
+        word(
+            "hold",
+            "The hold of an ended run (stopped, quota or runs, RG-252-8), absent otherwise.",
+            false,
+        ),
     ]
     .into_iter()
     .chain(view_props())
@@ -392,7 +419,19 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         mutating(action(
             SUBMIT,
             "Hands the current phase over (a session of the work item).",
-            vec![name()],
+            vec![
+                name(),
+                word(
+                    "verdict",
+                    "validate, back-<phase> or pilot; under a delegation da and review need one (RG-252-2).",
+                    false,
+                ),
+                word(
+                    "note",
+                    "With back-<phase> or pilot: up to 500 characters, cleaned like a pilot's note (RG-252-2).",
+                    false,
+                ),
+            ],
             vec![
                 word("chantier", "Work item.", true),
                 word("phase", "Phase handed over.", true),
@@ -1196,7 +1235,7 @@ fn collect<'a>(
     g.collect(name, &st.rec, pr, digest, now)
 }
 
-fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
+pub(super) fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
     let text = |v: &str| Value::Str(v.into());
     let x = &r.expects;
     let expects = [
@@ -2132,44 +2171,73 @@ fn code_violations(
     Ok(out)
 }
 
+/// The command that runs the sealed test `symbol` in `copy`: the manifest of its package, then
+/// the arguments after `cargo` (RG-252-7). `None` when the symbol names no test.
+pub(super) fn sealed_command(copy: &Path, symbol: &str) -> Option<(PathBuf, Vec<String>)> {
+    let (file, name) = symbol.split_once('#')?;
+    let mut dir = Path::new(file).parent();
+    while let Some(d) = dir {
+        if copy.join(d).join("Cargo.toml").is_file() {
+            break;
+        }
+        dir = d.parent();
+    }
+    let manifest = copy.join(dir.unwrap_or(Path::new(""))).join("Cargo.toml");
+    let mut args: Vec<String> = ["test", "-q", "--target-dir", "target", "--manifest-path"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    args.push(manifest.to_string_lossy().into_owned());
+    match (Path::new(file).file_stem(), file.contains("/tests/")) {
+        (Some(stem), true) => {
+            args.push("--test".into());
+            args.push(stem.to_string_lossy().into_owned());
+        }
+        _ => args.push("--lib".into()),
+    }
+    args.push("--".into());
+    args.push(name.into());
+    Some((manifest, args))
+}
+
+/// The outcome of a sealed run, read from its stdout (RG-252-7): `None` when no test ran. Today
+/// the whole run decides; the coder reads the sealed test's own line (`name`) instead.
+pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
+    let _ = name;
+    if ok {
+        if stdout.contains("running 0 tests") || stdout.contains(" 0 passed") {
+            return None;
+        }
+        Some(Ran::Passed)
+    } else if stdout.contains("test result: FAILED") {
+        Some(Ran::Failed)
+    } else {
+        Some(Ran::NotCompiled)
+    }
+}
+
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
 fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
     let mut out = Vec::new();
     for s in tests {
-        let Some((file, name)) = s.symbol.split_once('#') else {
+        let Some((_, args)) = sealed_command(copy, &s.symbol) else {
             continue;
         };
-        let mut dir = Path::new(file).parent();
-        while let Some(d) = dir {
-            if copy.join(d).join("Cargo.toml").is_file() {
-                break;
-            }
-            dir = d.parent();
-        }
-        let manifest = copy.join(dir.unwrap_or(Path::new(""))).join("Cargo.toml");
         let mut cmd = std::process::Command::new("cargo");
         // Builds in the copy: another folder can hold another worktree's programs.
         cmd.current_dir(copy)
             .env_remove("CARGO_BUILD_BUILD_DIR")
-            .args(["test", "-q", "--target-dir", "target", "--manifest-path"])
-            .arg(&manifest);
-        match (Path::new(file).file_stem(), file.contains("/tests/")) {
-            (Some(stem), true) => cmd.arg("--test").arg(stem),
-            _ => cmd.arg("--lib"),
-        };
-        let Ok(res) = cmd.args(["--", name]).output() else {
+            .args(&args);
+        let Ok(res) = cmd.output() else {
             continue;
         };
         let text = String::from_utf8_lossy(&res.stdout);
-        let outcome = if res.status.success() {
-            if text.contains("running 0 tests") || text.contains(" 0 passed") {
-                continue;
-            }
-            Ran::Passed
-        } else if text.contains("test result: FAILED") {
-            Ran::Failed
-        } else {
-            Ran::NotCompiled
+        let name = s
+            .symbol
+            .rsplit_once('#')
+            .map_or(s.symbol.as_str(), |(_, n)| n);
+        let Some(outcome) = outcome_of(&text, res.status.success(), name) else {
+            continue;
         };
         out.push(RunResult {
             test: s.symbol.clone(),
@@ -2177,6 +2245,14 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
         });
     }
     out
+}
+
+/// Whether `copy` has uncommitted or untracked files, ignored files excepted (RG-252-6).
+/// Neutral until the coder reads git (skeleton): never dirty.
+#[allow(dead_code)] // read by the skeleton and code submits once RG-252-6 is written
+pub(super) fn copy_dirty(copy: &Path) -> bool {
+    let _ = copy;
+    false
 }
 
 fn violation_findings(v: Vec<Violation>) -> Vec<Finding> {
