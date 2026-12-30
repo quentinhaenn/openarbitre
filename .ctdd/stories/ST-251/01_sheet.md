@@ -21,15 +21,21 @@ its result and its consumption, without copying anything between terminals.
 - RG-2 Choice. `agents.session.launch` takes an optional `model`; with `effort` it overrides the role's
   declaration for this launch (`ModelSource::Launch`, word `launch`). Without it nothing changes. The
   session record's `tool` is `vibe` or `claude`. The Claude quota gate does not hold a launch whose
-  explicit or declared model is Vibe's.
+  explicit or declared model is Vibe's: that model is known before the gate, only the router's choice comes after.
 - RG-3 Launch. Files of a session live in `<data>/sessions/<id>/vibe/` (0700; files 0600), created
   once: a second launch of the same id is refused and starts nothing. The process is detached, in its
   own group, holds the kernel lease on `run.log` (`lease::take`, `Taken::launch`), and is reaped by its
   parent when the parent lives. `state.json` is written before the start (a crash in between leaves a
-  known session) and again with the group id. Reference: `vibe-<id>`, also the conversation id.
+  known session) and again with the group id. Any error once the process is started is `Unconfirmed`,
+  never `Refused`: the record and files stay. The reference is `vibe-<id>` (`<id>` = `spec.name` without
+  `an-`), given both as `tool_ref` and `session_id` of the observation; Vibe's own UUID stays in
+  `state.json`. `read` lists the directories of `<data>/sessions` that hold `vibe/state.json`, ended ones
+  included, with `name = spec.name`, so that the existing reconciliation adopts a session whose launch was
+  cut. `release_session` refuses while `run.log` is held.
 - RG-4 Command. `--session-id <uuid v4>` (or `--resume <uuid>`), `--model`, `--thinking <effort>`,
   `--workdir <copy>`, `--trust`, `--output streaming`, `--output-dir <run dir>`, `--prompt-file`,
-  `--time-limit 3600`, `--max-tokens 5000000`, `--max-price <budget, default 0>` (0 = no paid call).
+  `--time-limit 3600`, `--max-tokens 5000000`, `--max-price <spec.max_budget_usd, default 0>` (0 stops
+  the run at the first call that costs money; subscription calls count 0).
   The mandate starts with the absolute working copy and says a denied call cannot be approved;
   `mcp__anvil__` reads `mcp_anvil.` in it.
 - RG-5 Rights, fail closed. Approval policy `accept-edits`, or `ask` without the edit tools when
@@ -43,12 +49,13 @@ its result and its consumption, without copying anything between terminals.
   Refused before any start: `spec.sandbox`, `spec.tools` (confined roles), a copy holding `.vibe`.
 - RG-6 Environment. Only a fixed list of variables passes (home, path, locale, shell, cargo homes,
   proxies, certificates), then the `VIBE_*` settings. No token of the caller. The session identity
-  reaches only the Anvil tool server, read from `mcp.json`.
+  is read from `mcp.json` and given to the Anvil tool server; `settings.json` is read for its permissions
+  only. The session's own commands can read it from the tool's environment, as with Claude Code.
 - RG-7 End of a run, `provider::RunEnd`, from the lease and this run's `export.json`:
 
   | Fact | End | Session state |
   |---|---|---|
-  | lease held | `working` | active |
+  | lease held (even with an export: something still runs) | `working` | active |
   | `finished`, exit 0, no error, same session | `finished` | inactive |
   | stopped by Anvil, `terminated`, `aborted` | `interrupted` | stopped |
   | `turn_limit`, `token_limit`, `price_limit`, `deadline`, `length` | `budget` | stopped |
@@ -56,16 +63,21 @@ its result and its consumption, without copying anything between terminals.
   | `usage_error`, `config_error`, `infrastructure_failure`, `refusal` | `failed` | stopped |
   | lease free and no readable export, another session's, an unknown word | `undetermined` | unknown |
 
+  Observation words: `working` status `busy`, `finished` status `idle`, `interrupted`, `budget`, `quota` and
+  `failed` state `failed` (`stopped` after a stop by Anvil), `undetermined` status `undetermined`.
+  `agents.session.list` gives `run <end>` as `alert` for `budget`, `quota`, `failed` and `undetermined`.
+
   A finished run says nothing of the mandate: `agents.session.result` says apart whether the session
   handed something over.
 - RG-8 Report. `Launcher::report(ref)` gives `RunReport { end, detail, answer, model, runs, tokens,
   cost_usd, ran_ms, denied }`: last assistant message, sums over the session's runs, absent stays absent
   (`None`, never 0). Default for a launcher without reports: `Read::Unread`.
 - RG-9 Stop. `SIGTERM` to the group, grace, `SIGKILL` (`lease::stop_group`), never on a free lease;
+  an error when the lease is held and no group id was written;
   then the session reads `stopped`. A group that survives is an error. Stopping an undetermined session
   settles it.
 - RG-10 Resume. Same conversation, copy, model and rights, new run directory; refused while the lease is
-  held. The next run's end replaces the previous one; consumption adds up.
+  held (`lease::take` comes first and decides). The next run's end replaces the previous one; consumption adds up.
 - RG-11 Result. `agents.session.result {id}` (read only): `id`, `tool`, `end`, `detail`, `answer`,
   `model`, `runs`, `tokens_in`, `tokens_out`, `tokens_cached`, `cost_usd` (text), `ran_ms`, `denied`,
   `handed_over`, `copy`, `branch`, `base`, `head`, `clean`. Absent facts are absent. For a tool without
@@ -76,7 +88,7 @@ Vibe home, confined roles, projects whose checks are not in the prefix list.
 
 ## Tasks
 
-- T-1 `provider.rs` (RG-1, 7, 8 types), `Launcher::report`, `LaunchSpec::read_only`, `card::read_only`.
+- T-1 `provider.rs` (RG-1, 7, 8 types), `ModelSource::Launch` (`role.rs`), `Launcher::report`, `LaunchSpec::read_only`, `card::read_only`.
 - T-2 `adapters/vibe.rs`: command, rights, environment (pure functions), export reading, launcher.
 - T-3 `adapters/providers.rs`.
 - T-4 Wiring: `Agents::new`, `model` input, `tool`, quota gate, `agents.session.result`, `run_end`.
