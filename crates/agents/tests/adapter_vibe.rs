@@ -24,14 +24,16 @@ const MCP_JSON: &str = "{\"mcpServers\":{\"anvil\":{\"command\":\"/usr/bin/anvil
 /// Anvil's settings.json for the session (RG-5), read for its permissions only.
 const SETTINGS_JSON: &str = "{\"permissions\":{\"allow\":[\"mcp__anvil__agents_report\",\"mcp__anvil__kg_search\"],\"deny\":[\"Bash(gh:*)\",\"Bash(anvil:*)\"]}}";
 
-/// The fake's prologue: record the invocation (count, args, env, pid), then parse the flags
-/// into `UUID`, `OUTDIR`, `MODEL`, `PROMPT_FILE` and `RESUME`.
+/// The fake's prologue: record the invocation (count, args, env, pid, a copy of the
+/// session's `state.json` as it is at the start of the run), then parse the flags into
+/// `UUID`, `OUTDIR`, `MODEL`, `PROMPT_FILE` and `RESUME`.
 const TEMPLATE: &str = r#"
 SCRATCH='__SCRATCH__'
 N=$(cat "$SCRATCH/count" 2>/dev/null || echo 0)
 N=$((N+1))
 echo "$N" > "$SCRATCH/count"
 echo "$$" > "$SCRATCH/pids/$N.pid"
+cp "$SCRATCH/sessions/s-1/vibe/state.json" "$SCRATCH/state-$N.json" 2>/dev/null || true
 printf '%s\n' "$@" > "$SCRATCH/args-$N.txt"
 env > "$SCRATCH/env-$N.txt"
 UUID=''; OUTDIR=''; MODEL=''; PROMPT_FILE=''; RESUME=0
@@ -541,6 +543,33 @@ fn rg7_undetermined_cases() {
 }
 
 #[test]
+fn run_2_without_export_reads_undetermined_with_run_1_tokens() {
+    let f = Fake::new("rg7-run2", "exit 0");
+    // run 2 is the current run and has no export; run 1 finished (RG-10: a resume cut in
+    // between reads undetermined, never the previous run's end)
+    f.craft(
+        "s-1",
+        &state_json(&f, "s-1", "UUID-1", Some(4242), 2, false),
+        "",
+        &[("1", Some(base_export("UUID-1").to_string())), ("2", None)],
+    );
+    let (o, mapped, report) = observe(&f, "s-1");
+    assert_eq!(o.status.as_deref(), Some("undetermined"));
+    assert_eq!(mapped, (State::Unknown, true));
+    assert_eq!(report.end, RunEnd::Undetermined);
+    assert_eq!(report.runs, 2);
+    // the consumption of the runs that have an export: run 1's
+    assert_eq!(
+        report.tokens,
+        Some(Tokens {
+            input: 100,
+            output: 20,
+            cached: 60
+        })
+    );
+}
+
+#[test]
 fn a_killed_process_without_export_is_undetermined() {
     let f = Fake::new("killed", "sleep 30");
     let adapter = f.adapter();
@@ -584,6 +613,21 @@ fn exact_arguments_and_state() {
     assert_eq!(state["read_only"], json!(false));
     assert_eq!(state["stopped"], json!(false));
     assert!(state["group"].as_i64().is_some(), "{state}");
+    // the fake's copy of the state, taken at its start: already run 1, and its group is
+    // null or the fake's own pid (the pre-start write, or the post-start one that won the race)
+    let pid = std::fs::read_to_string(f.dir.join("pids/1.pid"))
+        .unwrap()
+        .trim()
+        .parse::<i64>()
+        .unwrap();
+    let copied: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(f.dir.join("state-1.json")).unwrap())
+            .unwrap();
+    assert_eq!(copied["run"], json!(1));
+    assert!(
+        copied["group"].is_null() || copied["group"].as_i64() == Some(pid),
+        "{copied}"
+    );
     let run_dir = f.run_dir("s-1", 1).display().to_string();
     let mandate = f.run_dir("s-1", 1).join("mandate.md").display().to_string();
     let copy = f.copy.display().to_string();
@@ -1229,6 +1273,7 @@ exit 0
     });
     wait_lease_free(&f, "s-1");
     let uuid = f.state("s-1")["session_id"].as_str().unwrap().to_string();
+    let group1 = f.state("s-1")["group"].as_i64().unwrap();
     let (_, _, report) = observe(&f, "s-1");
     assert_eq!(report.end, RunEnd::Finished);
     assert_eq!(report.answer, "first answer");
@@ -1247,6 +1292,23 @@ exit 0
         f.run_dir("s-1", 2).join("export.json").exists()
     });
     wait_lease_free(&f, "s-1");
+
+    // the fake's copy of the state at the start of run 2: already run 2, its group null or
+    // the fake's own pid, never the first run's group (RG-10)
+    let pid2 = std::fs::read_to_string(f.dir.join("pids/2.pid"))
+        .unwrap()
+        .trim()
+        .parse::<i64>()
+        .unwrap();
+    let copied: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(f.dir.join("state-2.json")).unwrap())
+            .unwrap();
+    assert_eq!(copied["run"], json!(2));
+    assert!(
+        copied["group"].is_null() || copied["group"].as_i64() == Some(pid2),
+        "{copied}"
+    );
+    assert_ne!(copied["group"].as_i64(), Some(group1), "{copied}");
 
     // same uuid, new run directory; a resumed run has neither --model nor --thinking
     let args = f.args(2);
@@ -1346,33 +1408,49 @@ fn resume_is_refused_while_the_lease_is_held() {
     }
 }
 
+/// Makes a directory read-only, restoring its mode on drop, even when a test panics, so the
+/// fixture's Drop can always clean up.
+struct ReadOnly<'a> {
+    path: &'a Path,
+    mode: u32,
+}
+
+impl<'a> ReadOnly<'a> {
+    fn new(path: &'a Path) -> Self {
+        let mode = mode(path);
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o500)).unwrap();
+        ReadOnly { path, mode }
+    }
+}
+
+impl Drop for ReadOnly<'_> {
+    fn drop(&mut self) {
+        let _ = std::fs::set_permissions(self.path, std::fs::Permissions::from_mode(self.mode));
+    }
+}
+
 #[test]
-fn an_error_after_the_start_is_unconfirmed() {
-    // The first run makes the state file unwritable before it exits; the resume then
-    // starts its process and cannot write the state: Unconfirmed, never Refused.
-    let body = r#"
-i=0
-while [ ! -f "$SCRATCH/trigger" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done
-chmod 400 "$SCRATCH/sessions/s-1/vibe/state.json"
-sed "s/__UUID__/$UUID/g" "$SCRATCH/export-template.json" > "$OUTDIR/export.json.tmp"
-mv "$OUTDIR/export.json.tmp" "$OUTDIR/export.json"
-exit 0
-"#;
-    let f = Fake::new("unconfirmed", body);
+fn a_resume_that_cannot_write_its_state_starts_nothing() {
+    let body = format!("{WRITE_EXPORT}\nexit 0");
+    let f = Fake::new("resume-ro", &body);
     f.set_export_template(base_export("__UUID__"));
     let adapter = f.adapter();
     adapter.launch(&f.spec()).unwrap();
-    std::fs::write(f.dir.join("trigger"), "go").unwrap();
     wait_for("the first export", || {
         f.run_dir("s-1", 1).join("export.json").exists()
     });
     wait_lease_free(&f, "s-1");
+    // the vibe directory read-only: the pre-start state write (temporary file then rename)
+    // cannot create its temporary file, so the resume is refused before any start
+    let vibe = f.vibe_dir("s-1");
+    let _ro = ReadOnly::new(&vibe);
     assert!(matches!(
         adapter.resume("vibe-s-1", Some("again")),
-        Err(LaunchError::Unconfirmed(_))
+        Err(LaunchError::Refused(_))
     ));
-    // the record and the files stay; the process may have started
-    assert_eq!(f.state("s-1")["run"], json!(1));
-    assert!(f.run_dir("s-1", 2).join("mandate.md").exists());
-    wait_for("the second process", || f.count() == 2);
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_secs(2) {
+        assert_eq!(f.count(), 1, "a second process started");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }

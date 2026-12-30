@@ -83,7 +83,9 @@ its result and its consumption, without copying anything between terminals.
   then the session reads `stopped`. A group that survives is an error. Stopping an undetermined session
   settles it.
 - RG-10 Resume. Same conversation, copy, model and rights, new run directory; refused while the lease is
-  held (`lease::take` comes first and decides). The next run's end replaces the previous one; consumption adds up.
+  held (`lease::take` comes first and decides). Before the start, `state.json` already names
+  the new run with no group id, and is written again with the group id after it: a resume cut in between
+  reads `undetermined`, never the previous run's end, and never signals the previous group. The next run's end replaces the previous one; consumption adds up.
 - RG-11 Result. `agents.session.result {id}` (read only): `id`, `tool`, `end`, `detail`, `answer`,
   `model`, `runs`, `tokens_in`, `tokens_out`, `tokens_cached`, `cost_usd` (text), `ran_ms`, `denied`,
   `handed_over`, `copy`, `branch`, `base`, `head`, `clean`. Absent facts are absent. For a tool without

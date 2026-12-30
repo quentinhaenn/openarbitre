@@ -83,8 +83,10 @@ impl Launcher for Vibe {
     }
 
     /// RG-3, RG-4: refuses before any start on `spec.sandbox`, `spec.tools`, a copy holding
-    /// `.vibe`, or an existing `<id>/vibe/`; writes `state.json` before the start and again
-    /// with the group id after it; any error once the process is started is `Unconfirmed`.
+    /// `.vibe`, or an existing `<id>/vibe/`; writes `state.json` (by temporary file then
+    /// rename) before the start and again with the group id after it; every write that
+    /// follows a start goes through `confirmed`, so an error once the process is started is
+    /// `Unconfirmed`.
     /// The arguments are exactly RG-4's, in order: `--session-id <uuid> --model <m>
     /// [--thinking <e>]` (or `--resume <uuid>` alone), `--approval-policy <policy>`, one
     /// `--enabled-tools <name>` per tool of the closed list, then `--workdir`, `--trust`,
@@ -116,7 +118,10 @@ impl Launcher for Vibe {
 
     /// RG-10: the lease is taken first and decides (`Refused` while held); same uuid
     /// (`--resume` alone, neither `--model` nor `--thinking`), copy and rights, new run
-    /// directory; `state.json` is written once, after the start.
+    /// directory. `state.json` is written before the start (new run number, `group` null)
+    /// and again with the group id after it, always by temporary file then rename: a resume
+    /// cut in between reads `undetermined`, never the previous run's end, and never signals
+    /// the previous group.
     fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
         todo!("ST-251")
     }
@@ -139,6 +144,13 @@ impl Launcher for Vibe {
     fn report(&self, tool_ref: &str) -> Read<RunReport> {
         todo!("ST-251")
     }
+}
+
+/// Every write that follows a start goes through it (RG-3, RG-10): the reference when the
+/// write succeeded, `Unconfirmed` carrying the reason when it failed — the process may have
+/// started, never `Refused`.
+fn confirmed(reference: &str, written: Result<(), String>) -> Result<String, LaunchError> {
+    todo!("ST-251")
 }
 
 #[cfg(test)]
@@ -263,6 +275,15 @@ mod tests {
                 "denylist": ["docker", "git push"]
             }})
         );
+    }
+
+    #[test]
+    fn a_failed_write_after_the_start_is_unconfirmed() {
+        assert_eq!(confirmed("vibe-s-1", Ok(())), Ok("vibe-s-1".to_string()));
+        match confirmed("vibe-s-1", Err("disk full".to_string())) {
+            Err(LaunchError::Unconfirmed(why)) => assert!(why.contains("disk full"), "{why}"),
+            other => panic!("expected Unconfirmed, got {other:?}"),
+        }
     }
 
     #[test]
