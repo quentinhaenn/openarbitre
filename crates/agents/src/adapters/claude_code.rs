@@ -336,7 +336,7 @@ pub fn limit_event_in(home: &Path, tool_session: &str) -> Answer<Option<LimitFac
 }
 
 fn transcript_tail(home: &Path, tool_session: &str) -> Option<String> {
-    tail(&transcript_file(home, tool_session)?)
+    tail(&transcript_file(home, tool_session)?, TAIL_BYTES)
 }
 
 /// The conversation's transcript file, shared by every transcript reader.
@@ -362,23 +362,24 @@ pub fn last_sign_in(home: &Path, tool_session: &str) -> Option<u64> {
         .flatten()
         .map(|d| d.path())
         .filter(|p| p.extension().is_some_and(|e| e == "jsonl"));
-    let ms = |p: PathBuf| {
-        let t = std::fs::metadata(p).ok()?.modified().ok()?;
-        Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
-    };
     std::iter::once(main).chain(subs).filter_map(ms).max()
 }
 
-/// The last 64 KB of a file as text.
+/// The last `n` bytes of a file as text; the first line may be cut (the parsers skip it).
 // ponytail: one tail read per live session per poll; read only on a state change if it ever shows.
-fn tail(path: &Path) -> Option<String> {
+pub(super) fn tail(path: &Path, n: u64) -> Option<String> {
     let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
-    f.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES)))
-        .ok()?;
+    f.seek(SeekFrom::Start(len.saturating_sub(n))).ok()?;
     let mut b = Vec::new();
     f.read_to_end(&mut b).ok()?;
     Some(String::from_utf8_lossy(&b).into_owned())
+}
+
+/// The modification time in ms since the epoch; `None` when unreadable.
+pub(super) fn ms(p: PathBuf) -> Option<u64> {
+    let t = std::fs::metadata(p).ok()?.modified().ok()?;
+    Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
 }
 
 impl ClaudeCode {

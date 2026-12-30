@@ -100,10 +100,8 @@ impl<R: Repo> Agents<R> {
         let listed = recs_now(&ctx.store, &data, ctx.clock.now()).await?;
         let rec = listed
             .iter()
-            .find(|(r, _)| r.id == id)
-            .ok_or_else(|| refuse("session_unknown", format!("{id} is not a started session")))?
-            .0
-            .clone();
+            .find_map(|(r, _)| (r.id == id).then_some(r))
+            .ok_or_else(|| refuse("session_unknown", format!("{id} is not a started session")))?;
         let reg = scope::Registry(ctx.projects);
         let returned = returned_ids(&ctx.store, &reg, &listed).await?;
         // RG-8: the launcher's report of the session; a tool without reports reads `unread`.
@@ -116,45 +114,49 @@ impl<R: Repo> Agents<R> {
             ("base", Value::Str(rec.base.clone())),
             ("handed_over", Value::Bool(returned.contains(&rec.id))),
         ];
-        if let Some(Read::Seen(r)) = report {
-            row.push(("end", Value::Str(r.end.as_str().into())));
-            if !r.detail.is_empty() {
-                row.push(("detail", Value::Str(r.detail)));
-            }
-            if !r.answer.is_empty() {
-                row.push(("answer", Value::Str(r.answer)));
-            }
-            if !r.model.is_empty() {
-                row.push(("model", Value::Str(r.model)));
-            }
-            row.push(("runs", Value::Int(r.runs as i64)));
-            if let Some(t) = r.tokens {
-                row.push(("tokens_in", Value::Int(t.input as i64)));
-                row.push(("tokens_out", Value::Int(t.output as i64)));
-                row.push(("tokens_cached", Value::Int(t.cached as i64)));
-            }
-            if let Some(c) = r.cost_usd {
-                row.push(("cost_usd", Value::Str(format!("{c}"))));
-            }
-            if let Some(ms) = r.ran_ms {
-                row.push(("ran_ms", Value::Int(ms as i64)));
-            }
-            if !r.denied.is_empty() {
-                row.push((
+        // The optional rows in one list, absent when the fact is absent, never 0 (RG-11).
+        let head = self.repo.head(&rec.copy).await.ok().map(Value::Str);
+        let clean = self
+            .repo
+            .tracked_clean(&rec.copy)
+            .await
+            .ok()
+            .map(Value::Bool);
+        let mut optional: Vec<(&str, Option<Value>)> = match report {
+            Some(Read::Seen(r)) => vec![
+                ("end", Some(Value::Str(r.end.as_str().into()))),
+                (
+                    "detail",
+                    (!r.detail.is_empty()).then_some(Value::Str(r.detail)),
+                ),
+                (
+                    "answer",
+                    (!r.answer.is_empty()).then_some(Value::Str(r.answer)),
+                ),
+                (
+                    "model",
+                    (!r.model.is_empty()).then_some(Value::Str(r.model)),
+                ),
+                ("runs", Some(Value::Int(r.runs as i64))),
+                ("tokens_in", r.tokens.map(|t| Value::Int(t.input as i64))),
+                ("tokens_out", r.tokens.map(|t| Value::Int(t.output as i64))),
+                (
+                    "tokens_cached",
+                    r.tokens.map(|t| Value::Int(t.cached as i64)),
+                ),
+                ("cost_usd", r.cost_usd.map(|c| Value::Str(format!("{c}")))),
+                ("ran_ms", r.ran_ms.map(|ms| Value::Int(ms as i64))),
+                (
                     "denied",
-                    Value::List(r.denied.into_iter().map(Value::Str).collect()),
-                ));
-            }
-        } else {
-            row.push(("end", Value::Str("unread".into())));
-        }
-        // the copy's head and cleanliness, absent when unreadable (RG-11)
-        if let Ok(head) = self.repo.head(&rec.copy).await {
-            row.push(("head", Value::Str(head)));
-        }
-        if let Ok(clean) = self.repo.tracked_clean(&rec.copy).await {
-            row.push(("clean", Value::Bool(clean)));
-        }
+                    (!r.denied.is_empty())
+                        .then(|| Value::List(r.denied.into_iter().map(Value::Str).collect())),
+                ),
+            ],
+            _ => vec![("end", Some(Value::Str("unread".into())))],
+        };
+        optional.push(("head", head));
+        optional.push(("clean", clean));
+        row.extend(optional.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))));
         Ok(object(row))
     }
 }

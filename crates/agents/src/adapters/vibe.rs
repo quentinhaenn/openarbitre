@@ -9,7 +9,7 @@
 //! (`--output-dir`).
 
 use std::fs::OpenOptions;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,6 +18,7 @@ use std::time::Duration;
 use serde_json::Value;
 use serde_json::json;
 
+use crate::adapters::claude_code::{ms, tail};
 use crate::exec::{PROMPT_OFF, Probe, id_is_file_name};
 use crate::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Observation, Read as Answer, ReadError, Resumed,
@@ -258,12 +259,13 @@ pub fn mcp_servers(mcp: &Value) -> Value {
     )
 }
 
-/// The mandate file (RG-4): the absolute working copy first, then that a denied call cannot
-/// be approved, then that `mcp__anvil__` reads `mcp_anvil.` in it, then the prompt.
+/// The mandate file (RG-4): the absolute working copy first, then the denied-call and git
+/// rules, then that `mcp__anvil__` reads `mcp_anvil.` in it, then the prompt.
 pub fn mandate(copy: &str, prompt: &str) -> String {
     let mut m = format!(
         "Working copy: {copy}\n\
          A denied call cannot be approved: do not retry it, report it.\n\
+         Run git alone in its shell call: another command after a commit is denied.\n\
          `mcp__anvil__` reads `mcp_anvil.` in this session.\n"
     );
     if !prompt.is_empty() {
@@ -536,11 +538,14 @@ fn words(end: RunEnd, stopped: bool) -> (Option<&'static str>, Option<&'static s
 fn build_report(vibe: &Path, state: &SessionState) -> RunReport {
     let end = session_end(vibe, state);
     let last = last_counted(vibe, state);
-    // The runs' exports that count, in run order (RG-7, RG-8).
+    // Every readable export of the session counts for the consumption, whatever its end
+    // word (RG-8); another session's export counts for nothing (RG-7).
     let counted: Vec<Export> = (1..=state.run)
-        .filter_map(|n| {
-            let e = read_export(&vibe.join("runs").join(n.to_string()).join("export.json"))?;
-            export_end(&e, &state.session_id).map(|_| e)
+        .filter_map(|n| read_export(&vibe.join("runs").join(n.to_string()).join("export.json")))
+        .filter(|e| {
+            e.session_id
+                .as_deref()
+                .is_none_or(|s| s == state.session_id.as_str())
         })
         .collect();
     let tokens = counted
@@ -590,11 +595,11 @@ fn build_report(vibe: &Path, state: &SessionState) -> RunReport {
 /// The last run's last assistant message of the run log's tail (RG-8); empty when none.
 fn answer(vibe: &Path) -> String {
     const TAIL_BYTES: u64 = 256 * 1024;
-    let Some(tail) = tail_of(&vibe.join("run.log"), TAIL_BYTES) else {
+    let Some(text) = tail(&vibe.join("run.log"), TAIL_BYTES) else {
         return String::new();
     };
     // The last run's section: everything after the last `--- run ` header.
-    let lines: Vec<&str> = tail.lines().collect();
+    let lines: Vec<&str> = text.lines().collect();
     let start = lines
         .iter()
         .rposition(|l| l.starts_with("--- run "))
@@ -621,16 +626,6 @@ fn answer(vibe: &Path) -> String {
         }
     }
     String::new()
-}
-
-/// The last `n` bytes of a file as text; the first line may be cut (the parsers skip it).
-fn tail_of(path: &Path, n: u64) -> Option<String> {
-    let mut f = std::fs::File::open(path).ok()?;
-    let len = f.metadata().ok()?.len();
-    f.seek(SeekFrom::Start(len.saturating_sub(n))).ok()?;
-    let mut b = Vec::new();
-    f.read_to_end(&mut b).ok()?;
-    Some(String::from_utf8_lossy(&b).into_owned())
 }
 
 /// The session id of a `vibe-<id>` reference; `None` unless it is a plain file name (RG-3).
@@ -943,9 +938,11 @@ impl Launcher for Vibe {
     fn stop(&self, tool_ref: &str) -> Result<(), String> {
         let id = id_of(tool_ref).ok_or_else(|| format!("{tool_ref} is not a Vibe reference"))?;
         let vibe = self.sessions.join(&id).join("vibe");
-        let mut state = read_state(&vibe).ok_or_else(|| format!("no Vibe session {tool_ref}"))?;
         let log = vibe.join("run.log");
-        if lease::probe(&log) == Probe::Held {
+        // The lease first: never signal on a free lease (RG-9); the state is read after.
+        let held = lease::probe(&log) == Probe::Held;
+        let mut state = read_state(&vibe).ok_or_else(|| format!("no Vibe session {tool_ref}"))?;
+        if held {
             let Some(group) = state.group else {
                 return Err(format!(
                     "the lease of {tool_ref} is held but no group id was written"
@@ -970,8 +967,11 @@ impl Launcher for Vibe {
         let id = id_of(reference)
             .ok_or_else(|| LaunchError::Refused(format!("{reference} is not a Vibe reference")))?;
         let vibe = self.sessions.join(&id).join("vibe");
-        let state = read_state(&vibe)
-            .ok_or_else(|| LaunchError::Refused(format!("no Vibe session {reference}")))?;
+        // A reference without a `state.json` is refused before the lease is taken, so that
+        // nothing is created for it (`lease::take` creates the directory and the file).
+        if !vibe.join("state.json").is_file() {
+            return Err(LaunchError::Refused(format!("no Vibe session {reference}")));
+        }
         // The lease is taken first and decides (RG-10).
         let log = vibe.join("run.log");
         let taken = lease::take(&log).map_err(|e| match e {
@@ -980,6 +980,8 @@ impl Launcher for Vibe {
             }
             lease::TakeError::Unavailable(w) => LaunchError::Refused(w),
         })?;
+        let state = read_state(&vibe)
+            .ok_or_else(|| LaunchError::Refused(format!("no Vibe session {reference}")))?;
         let (Some(settings_file), Some(mcp_config)) =
             (state.settings_file.clone(), state.mcp_config.clone())
         else {
@@ -1043,26 +1045,17 @@ impl Launcher for Vibe {
     fn last_sign(&self, tool_session: &str) -> Option<u64> {
         let id = id_of(tool_session)?;
         let vibe = self.sessions.join(&id).join("vibe");
-        let ms = |p: PathBuf| {
-            std::fs::metadata(p)
-                .ok()?
-                .modified()
-                .ok()?
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()
-                .map(|d| d.as_millis() as u64)
-        };
         // The later of `run.log` and `state.json` (RG-1).
-        [ms(vibe.join("run.log")), ms(vibe.join("state.json"))]
+        [vibe.join("run.log"), vibe.join("state.json")]
             .into_iter()
-            .flatten()
+            .filter_map(ms)
             .max()
     }
 
     fn limit_event(&self, _tool_session: &str) -> Answer<Option<LimitFact>> {
-        // Vibe's export carries no window or reset data: no `LimitFact` can be built; the
-        // quota end travels in the report instead (RG-7).
-        Answer::Seen(None)
+        // Vibe's export carries no window or reset data: never "no limit", the quota end
+        // travels in the report instead (RG-7, RG-8).
+        Answer::Unread
     }
 
     /// RG-8: the end from the lease and the last run's export, the last run's last assistant
