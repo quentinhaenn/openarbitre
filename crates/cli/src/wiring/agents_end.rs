@@ -6,8 +6,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anvil_agents::adapters::docker::DockerError;
+use anvil_agents::app::merge_close::{self, Ownership, because};
+pub(super) use anvil_agents::app::merge_close::{Closed, Merged};
 use anvil_agents::change::{patch_differs, validated_change};
-use anvil_agents::chantier::{Actor, Applied, Call, End, PilotEvent, Step};
+use anvil_agents::chantier::{Applied, End, PilotEvent, Step};
 use anvil_agents::refusal::{
     CHANTIER_NOT_ENDED, NOT_PILOT_ACTION, PATCH_UNREADABLE, PHASE_CHANGED, PHASE_NOT_VALIDATED,
     PHASE_TRANSITION_REFUSED, PR_PATCH_CHANGED, REV_STALE, Refusal,
@@ -852,16 +854,6 @@ fn bypass(st: &Stored, root: Option<&str>, locator: &str, o: &ForgeObject) -> Op
     })
 }
 
-/// `step` with `why` on its `cycle_bypassed` entry.
-fn because(mut step: Step, why: Option<&str>) -> Step {
-    let entries = step.next.history.iter_mut();
-    let entry = entries.rev().find(|e| e.kind == "cycle_bypassed");
-    if let (Some(e), Some(why)) = (entry, why) {
-        e.warnings = vec![why.into()];
-    }
-    step
-}
-
 /// The `early_unproven` read, kept when the item is still at the rev it was read at.
 fn settled_unproven(
     early: Option<(u64, Option<Reason>)>,
@@ -897,41 +889,6 @@ async fn settle_end<S: Store>(
     })
 }
 
-/// What a merge did to the work item of its head branch (ST-197 RG-197-13).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Closed {
-    /// No work item matched, or it was already ended.
-    Nothing,
-    /// The work item (its name) is now `ended`.
-    Ended(String),
-    /// What was merged is not the validated change: now `outside_cycle`, with its alert.
-    Outside(String),
-    /// Matched, but a phase is not validated or the review is not proven its own: unchanged.
-    NotReady(String),
-    /// Matched and ready, but the write failed: unchanged.
-    Failed(String),
-}
-
-impl Closed {
-    /// `close_not_ready` or `close_failed`, the warning the merge output carries.
-    pub(crate) fn warning(&self) -> Option<&'static str> {
-        match self {
-            Closed::NotReady(_) => Some("close_not_ready"),
-            Closed::Outside(_) => Some("outside_cycle"),
-            Closed::Failed(_) => Some("close_failed"),
-            Closed::Nothing | Closed::Ended(_) => None,
-        }
-    }
-}
-
-/// The merged review: `target` is where it merged (`<owner>/<repo>#<n>`), its source the branch
-/// `head_ref` of that same repository, or of another one (`fork`).
-pub(crate) struct Merged<'a> {
-    pub target: &'a str,
-    pub head_ref: &'a str,
-    pub fork: bool,
-}
-
 /// Ends the work item the merged review belongs to, when `Chantier::gate` passes: its last
 /// `submitted` entry was made by a session not released, on the source branch, in the target
 /// repository (`docs/decisions/session-resource-lifecycle.md`, Q-1). `ended` when the review merged
@@ -960,16 +917,14 @@ pub(crate) async fn close_merged<S: Store>(
         };
         merged_items(ctx, merged, held).await
     };
-    let (mut found, elsewhere) = match picked {
+    let (found, elsewhere) = match picked {
         Ok(found) => found,
         Err(name) => return Closed::Failed(name),
     };
-    let Some((name, st, proven)) = found.pop() else {
-        return elsewhere.map_or(Closed::Nothing, Closed::NotReady);
+    let (name, st) = match merge_close::ready(found, elsewhere, |st| &st.rec) {
+        Ok(pair) => pair,
+        Err(closed) => return closed,
     };
-    if !proven || !found.is_empty() || st.rec.gate(&name).is_err() {
-        return Closed::NotReady(name);
-    }
     let read = forge.read(&st.repo, ForgeKind::Review, merged.target).await;
     let Some(o) = read.ok().filter(|o| o.state == ForgeState::Merged) else {
         return Closed::Failed(name);
@@ -986,26 +941,14 @@ pub(crate) async fn close_merged<S: Store>(
     let Some(st) = now.ok().flatten().filter(same) else {
         return Closed::Failed(name);
     };
-    let end = match bypassed {
-        None => End::Ended,
-        Some(_) => End::OutsideCycle,
-    };
-    // the system's end: no `rev`, no event key (RG-208-25)
-    let call = Call {
-        actor: Actor::System,
-        rev: 0,
-        payload: "",
-        lazy_digest: "",
-        now: ctx.clock.now(),
-    };
-    let settled = match st.rec.apply(&PilotEvent::End { end }, &call) {
-        Ok(Applied::Step(step)) => settle_end(ctx, st, because(step, bypassed)).await.is_ok(),
-        _ => false,
-    };
-    match (settled, end) {
-        (false, _) => Closed::Failed(name),
-        (true, End::Ended) => Closed::Ended(name),
-        (true, _) => Closed::Outside(name),
+    let (step, closed) =
+        match merge_close::end_step(&st.rec, name.clone(), bypassed, ctx.clock.now()) {
+            Ok(next) => next,
+            Err(closed) => return closed,
+        };
+    match settle_end(ctx, st, step).await {
+        Ok(_) => closed,
+        Err(_) => Closed::Failed(name),
     }
 }
 
@@ -1020,33 +963,30 @@ async fn merged_items<S: Store>(
     held: Vec<Rec>,
 ) -> Result<(Vec<(String, Stored, bool)>, Option<String>), String> {
     let reg = scope::Registry(ctx.projects);
-    let target = merged.target.rsplit_once('#').map_or("", |(r, _)| r);
     let (mut found, mut elsewhere) = (Vec::new(), None);
     for r in held {
         let origin = checkout::origin_repo(Path::new(&r.repo)).map(|(o, n)| format!("{o}/{n}"));
-        let here = origin.map(|o| o.eq_ignore_ascii_case(target));
         let Ok(Some(st)) = scope::session_item(&ctx.store, &reg, &r).await else {
             return Err(r.chantier);
         };
-        if st.rec.end != End::None || st.rec.last_submitter() != Some(r.id.as_str()) {
-            continue;
+        match merged.ownership(
+            &st.rec,
+            &as_locator(&st.rec.review),
+            &r.id,
+            r.released,
+            origin.as_deref(),
+        ) {
+            Ownership::Skip => continue,
+            Ownership::Elsewhere => elsewhere = Some(r.chantier),
+            Ownership::Candidate(proven) => found.push((r.chantier, st, proven)),
         }
-        let review = &st.rec.review;
-        let named = as_locator(review).eq_ignore_ascii_case(merged.target);
-        if here == Some(false) && !named {
-            elsewhere = Some(r.chantier);
-            continue;
-        }
-        let own = here == Some(true) && (named || review.is_empty());
-        found.push((r.chantier, st, own && !merged.fork && !r.released));
     }
     Ok((found, elsewhere))
 }
 
-/// After `prs.merge` (the `with_triage` pattern in `call::execute`): reads `head_ref` of the
-/// output and `locator`, runs `close_merged`, adds `warnings` when there is one. Any other action, a failed
-/// merge or an output without them passes through.
-pub(crate) fn with_close(
+/// Adapt legacy test fixtures that predate the recorded flag.
+#[cfg(test)]
+fn with_close(
     name: &str,
     mut r: crate::cli::Outcome,
     store: &SqliteStore,
@@ -1058,18 +998,49 @@ pub(crate) fn with_close(
     if name != "prs.merge" {
         return r;
     }
+    let missing = matches!(&r, Ok(Value::Object(o)) if !o.contains_key("recorded"));
+    if missing && let Ok(Value::Object(o)) = &mut r {
+        o.insert("recorded".into(), Value::Bool(true));
+    }
+    let mut result = on_merged(
+        r,
+        store,
+        author,
+        anvil_core::Principal::Pilot,
+        clock,
+        projects,
+        forge,
+    );
+    if missing && let Ok(Value::Object(o)) = &mut result {
+        o.remove("recorded");
+    }
+    result
+}
+
+/// Called only by the merge adapter. Never close against an unrecorded forge success.
+pub(crate) fn on_merged(
+    mut r: crate::cli::Outcome,
+    store: &SqliteStore,
+    author: Author,
+    principal: anvil_core::Principal,
+    clock: &dyn Clock,
+    projects: &[ProjectRef],
+    forge: &dyn RepoForge,
+) -> crate::cli::Outcome {
     let Ok(Value::Object(out)) = &r else {
         return r;
     };
+    if out.get("recorded") != Some(&Value::Bool(true)) {
+        return r;
+    }
     let (Some(Value::Str(target)), Some(Value::Str(head_ref))) =
         (out.get("locator"), out.get("head_ref"))
     else {
         return r;
     };
-    let (target, head_ref) = (target.clone(), head_ref.clone());
     let merged = Merged {
-        target: &target,
-        head_ref: &head_ref,
+        target,
+        head_ref,
         // unknown: not proven
         fork: out.get("cross_repo") != Some(&Value::Bool(false)),
     };
@@ -1078,7 +1049,7 @@ pub(crate) fn with_close(
         clock,
         store: ModuleStore::new(store, "agents", author, clock),
         ai: None,
-        principal: anvil_core::Principal::Pilot,
+        principal,
         projects,
     };
     let data = exec::data_dir(store.path());

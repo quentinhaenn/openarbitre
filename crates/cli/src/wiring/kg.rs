@@ -21,7 +21,9 @@ use anvil_memory::kg::fact::{
 };
 use anvil_memory::kg::tbox::{Class, Polarity, Rel};
 use anvil_memory::kg::validate::{self, Facts};
-use anvil_memory::kg::{Refusal, Scope, reach, refs::Ref, search::search};
+use anvil_memory::kg::{
+    Refusal, Scope, question_can_raise, question_scope, reach, refs::Ref, search::search,
+};
 use anvil_memory::ops;
 use anvil_memory::record::{ENVIRONMENTS, MODULE, Project};
 use anvil_sqlite::SqliteStore;
@@ -1179,12 +1181,9 @@ pub(crate) fn raise_questions(store: &SqliteStore, now: u64) -> Result<Vec<Strin
             .flat_map(|t| [t.s.clone(), t.o.clone()])
             .filter_map(|e| facts.node(&e).map(|n| (e, n)))
             .collect();
-        let scope = ends
-            .values()
-            .map(|n| &n.scope)
-            .max_by_key(|c| (c.project.is_some(), std::cmp::Reverse((*c).clone())))
-            .cloned();
-        let Some(scope) = scope else { continue };
+        let Some(scope) = question_scope(ends.values().map(|n| &n.scope)) else {
+            continue;
+        };
         let which: Vec<String> = triples
             .iter()
             .map(|t| format!("{} {} {}", t.s, t.p.name(), t.o))
@@ -1209,8 +1208,7 @@ pub(crate) fn raise_questions(store: &SqliteStore, now: u64) -> Result<Vec<Strin
         };
         let mut batch = vec![Fact::Node(question)];
         for (nid, n) in &ends {
-            let same_project = n.scope.project.is_none() || n.scope.project == scope.project;
-            if n.scope.environment == scope.environment && same_project {
+            if question_can_raise(&scope, &n.scope) {
                 batch.push(Fact::Triple(TripleFact {
                     s: id.clone(),
                     p: Rel::Raises,

@@ -1,7 +1,8 @@
 //! Toggleable modules: one `mod` line and one list line per module (ST-04 plan P-9).
 //! The foundation (`anvil`) is not listed here: `wiring/anvil.rs`.
 
-use anvil_core::{Catalog, CatalogError, Module};
+use crate::cli::Outcome;
+use anvil_core::{Author, Catalog, CatalogError, Clock, Module, Principal, Value};
 use anvil_sqlite::SqliteStore;
 
 #[path = "wiring/anvil.rs"]
@@ -13,7 +14,7 @@ pub(crate) mod story_records;
 
 #[path = "wiring/agents.rs"]
 mod agents;
-pub(crate) use agents::{Who, who, with_close, with_declared};
+pub(crate) use agents::{Who, on_merged, who, with_declared};
 
 #[path = "wiring/calendar.rs"]
 pub mod calendar;
@@ -139,6 +140,46 @@ pub fn catalog(modules: &Modules, enabled: impl Fn(&str) -> bool) -> Result<Cata
 #[cfg(test)]
 #[path = "removal_tests.rs"]
 mod removal_tests;
+
+/// Join only the adapters owned by the selected action. All surfaces use this route.
+pub(crate) fn route(
+    name: &str,
+    input: Value,
+    store: &SqliteStore,
+    author: Author,
+    principal: &Principal,
+    clock: &dyn Clock,
+    run: impl FnOnce(Value) -> Outcome,
+) -> Outcome {
+    match name {
+        "prs.merge" => {
+            let checked = merge_verdict::merging(input, store, clock)?;
+            let merged = run(checked);
+            // Once merged, a missing project registry cannot hide the remote result.
+            let projects = crate::call::projects_of("agents", store).unwrap_or_default();
+            let forge = envforge::EnvForge::new(5_000);
+            on_merged(
+                merged,
+                store,
+                author,
+                principal.clone(),
+                clock,
+                &projects,
+                &forge,
+            )
+        }
+        "agents.gesture.grant" => run(merge_verdict::granting(input, store, clock)?),
+        "agents.gesture.show" => prs_triage::with_merge(run(input), store, author, clock),
+        "prs.list" => prs_triage::with_triage(run(input), store, author, clock),
+        calendar_snapshot::REFRESH => run(calendar_snapshot::with_max_age(name, input, store)),
+        n if repo::HELD.contains(&n) || repo::READS.contains(&n) => {
+            run(repo::declared(n, input, store, principal, clock)?)
+        }
+        n if n.starts_with("agents.setup.") => run(with_declared(n, input, store)),
+        n if n.starts_with("diff.") => run(with_forge(n, input, store)),
+        _ => run(input),
+    }
+}
 
 #[cfg(test)]
 mod tests {

@@ -21,6 +21,7 @@ use anvil_core::{Author, Clock, Module, ModuleStore, SimClock, SimForge, SimRepo
 
 use super::super::session::recs;
 use super::*;
+use crate::modules::review_port::StoreReviews;
 
 #[allow(clippy::duplicate_mod)] // the F-STORE helper is also included by the launch tests
 #[path = "../../../agents/tests/common/mvp_fault_launcher.rs"]
@@ -38,6 +39,10 @@ pub(super) enum By {
 
 // ---- world ----
 
+fn fixture_reviews(store: &anvil_sqlite::SqliteStore) -> Box<StoreReviews> {
+    Box::new(StoreReviews::at(store.path().to_path_buf()))
+}
+
 /// `fx_builtin` with the repository `/r`, `launcher` in place, and `c` opened (attempt 1, owed).
 pub(super) fn world_on(tag: &str, launcher: impl Launcher + 'static) -> Fx {
     let mut f = fx_builtin(tag);
@@ -46,6 +51,7 @@ pub(super) fn world_on(tag: &str, launcher: impl Launcher + 'static) -> Fx {
     f.agents = Agents::new(repo, Shared(f.forge.clone()))
         .with_docker(SimDocker::default())
         .with_launcher(launcher)
+        .with_reviews(fixture_reviews(&f.store))
         .with_data(f.dir.clone());
     f.open(C, "planner").unwrap();
     f
@@ -483,6 +489,7 @@ fn sibling_run(dir: &Path) -> (Value, usize) {
     let agents = Agents::new(repo, SimForge::default())
         .with_docker(SimDocker::default())
         .with_launcher(SimLauncher::new())
+        .with_reviews(fixture_reviews(&store))
         .with_data(dir.to_path_buf());
     let ctx = Context {
         projects: one_world(vec!["/r".into()]),

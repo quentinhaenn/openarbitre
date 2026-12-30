@@ -1,0 +1,68 @@
+{
+  "feature": "ST-250 · One fresh Vibe handoff per manual DDD phase",
+  "current_phase": "8_review",
+  "phases": {
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-250/01_sheet.md",
+      "by": "delegated orchestrator"
+    },
+    "5_da": {
+      "status": "done",
+      "by": "delegated orchestrator",
+      "file": ".ctdd/stories/ST-250/02_da.md"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "seal": {
+        "commit": "701a35d1b6887734617f48e362819f1c1d1e1abb",
+        "sha256": {
+          "crates/agents/src/handoff.rs": "e31dd89b8eab0d382e12dfb08b403494fbb126f88a78b01156659f91983da480",
+          "crates/cli/examples/vibe_handoff.rs": "05028714e1ecb6076c8f857c6f0d2c0a2d9a4172ca8e1220537e0e52226d6438"
+        }
+      },
+      "note": "5 red tests observed at the stubs across the skeleton commits. SHA-256 from the last test module's cfg attribute through EOF."
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "Integrated candidate 189ce345. Original seals verified."
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-250/03_review.md",
+      "note": "Independent review passed after corrections. Delegated acceptance.",
+      "regression": {
+        "commit": "74b1cb69d73641b9c501c9f40418da66c3efa511",
+        "sha256": {
+          "crates/cli/examples/vibe_handoff/regressions.rs": "6dffc487b8647dc4cb9c413b896f66335e97e3d97da061a752637b8442130918"
+        }
+      }
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "Orchestrator required branch, process and artifact checks",
+      "started": "2026-12-29T13:57:24+01:00",
+      "at": "2026-12-29T13:57:24+01:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "Five original red cases witnessed before implementation.",
+      "started": "2026-12-29T13:57:24+01:00",
+      "at": "2026-12-29T13:58:43+01:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "Implement against sealed tests",
+      "at": "2026-12-30T10:43:16+01:00",
+      "started": "2026-12-29T22:18:13+01:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "Independent second pass accepted the fixes.",
+      "started": "2026-12-30T10:23:20+01:00",
+      "at": "2026-12-30T10:43:16+01:00"
+    }
+  }
+}

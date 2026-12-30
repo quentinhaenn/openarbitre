@@ -7,17 +7,15 @@ use anvil_core::{
     ActionError, Author, Clock, Context, ForgeObject, ForgeState, ModuleStore, Output, Store,
     Value, decode, enabled_from, state_record,
 };
-use anvil_diff::merge::{self, Bound, Cycle, Level, Override, Read, Reviewed, Row};
-use anvil_diff::request::{self, Target};
+use anvil_diff::gate;
+pub(crate) use anvil_diff::gate::Live;
+use anvil_diff::merge::{self, Cycle, Level, Override, Read, Row};
 use anvil_diff::verdict as old_review;
-use anvil_diff::zones::{Zone, zone_of};
-use anvil_diff::{analyzers, comparison, stored};
 use anvil_prs::{PullForge, Token};
 use anvil_sqlite::SqliteStore;
 
 use super::{
-    Analysis, Facts, OVERRIDE, diff_current, head_of, load, locked, need, no, outstanding, pr_of,
-    record, s, texts,
+    Facts, OVERRIDE, diff_current, head_of, load, locked, need, no, pr_of, record, s, texts,
 };
 use crate::clock::SystemClock;
 use crate::modules::foundation::{object, text};
@@ -31,17 +29,6 @@ pub(crate) const BODY_HASH: &str = "judged_body_hash";
 
 /// Longest a read of the forge may take.
 const READ_MS: u64 = 5_000;
-
-/// What the forge says of the pull request now.
-#[derive(Debug, Clone)]
-pub(crate) struct Live {
-    pub head: String,
-    pub base_ref: String,
-    pub base_oid: String,
-    pub body_hash: String,
-    /// The head branch, empty for a fork.
-    pub branch: String,
-}
 
 /// The verdict on one pull request.
 pub(crate) struct Judged {
@@ -100,162 +87,6 @@ pub(crate) fn rows_value(rows: &[Row]) -> Value {
         ])
     };
     Value::List(rows.iter().map(row).collect())
-}
-
-fn short(sha: &str) -> &str {
-    sha.get(..8).unwrap_or(sha)
-}
-
-// ---- the facts
-
-/// Why the report is not the one to merge, in words; `Err` when it cannot be told.
-fn outdated(
-    f: &Facts,
-    live: &Read<Live>,
-    asked: Option<&str>,
-    a: Option<&Result<Analysis, String>>,
-) -> Read<Vec<String>> {
-    let Some((_, st)) = &f.current else {
-        return Ok(vec!["There is no report of this pull request.".into()]);
-    };
-    let live = live.as_ref().map_err(Clone::clone)?;
-    let known = [&live.head, &live.base_ref, &live.base_oid, &live.body_hash];
-    if known.iter().any(|x| x.is_empty()) {
-        return Err("the forge did not give the head, the base and the description".into());
-    }
-    let r = &st.report;
-    let mut why = Vec::new();
-    if let Some(h) = asked.filter(|h| *h != live.head) {
-        let now = short(&live.head);
-        why.push(format!(
-            "The pull request is at {now}, not at {}.",
-            short(h)
-        ));
-    }
-    if r.head != live.head {
-        let (was, now) = (short(&r.head), short(&live.head));
-        why.push(format!(
-            "The report is of {was}; the pull request is at {now}."
-        ));
-    }
-    if stored::branch(&r.base.requested_ref) != live.base_ref {
-        why.push(format!(
-            "The pull request now merges into {}.",
-            live.base_ref
-        ));
-    }
-    if r.base.requested_oid != live.base_oid {
-        why.push("The base branch moved since the report.".into());
-    }
-    match st.body.as_deref() {
-        Some(b) if b == live.body_hash => {}
-        Some(_) => why.push("The description changed since the report.".into()),
-        None => why.push("The report does not say which description it was made for.".into()),
-    }
-    if let Some(a) = a {
-        let a = a.as_ref().map_err(Clone::clone)?;
-        if stored::base_key(&a.inputs(), &a.pr) != st.base_key {
-            why.push("The base or the declared sources changed since the report.".into());
-        }
-        let all = analyzers::all();
-        let refs: Vec<&dyn comparison::Analyzer> = all.iter().map(|x| x.as_ref()).collect();
-        let versions = comparison::Versions::of(&refs);
-        if comparison::key(&versions, &r.base.requested_oid, &r.head) != r.comparison {
-            why.push("The analyzers changed since the report.".into());
-        }
-    }
-    Ok(why)
-}
-
-fn analysis(f: &Facts) -> Read<merge::Analysis> {
-    let Some((_, st)) = &f.current else {
-        return Err("there is no report".into());
-    };
-    let why = || {
-        st.report
-            .reason
-            .clone()
-            .unwrap_or_else(|| "no reason given".into())
-    };
-    match st.report.status.as_str() {
-        "complete" => Ok(merge::Analysis::Complete),
-        "partial" => Ok(merge::Analysis::Partial(why())),
-        "unavailable" => Ok(merge::Analysis::Unavailable(why())),
-        other => Err(format!("the report has the status {other}")),
-    }
-}
-
-/// The decisions with their state, and the questions on lines still waiting.
-fn review(f: &Facts) -> Read<(Vec<Reviewed>, usize)> {
-    if let Some(why) = &f.unreadable {
-        return Err(why.clone());
-    }
-    let Some(now) = f.now() else {
-        return Err("there is no report".into());
-    };
-    let reviewed = |d: &anvil_diff::model::Decision| {
-        let (_, state) = now.decisions.get(&d.id)?;
-        Some(Reviewed {
-            id: d.id.clone(),
-            importance: d.importance.clone(),
-            state: *state,
-        })
-    };
-    let decisions = f.live().iter().filter_map(reviewed).collect();
-    let open = request::open(&f.requests, &f.answers, |t| f.applies(t));
-    let on_lines = open
-        .iter()
-        .filter(|r| matches!(r.target, Target::Lines { .. }));
-    Ok((decisions, on_lines.count()))
-}
-
-/// Lines and facts nobody explains: in a `Full` zone, then elsewhere. A zones file makes `Full` what
-/// it does not cover; without one no zone is known.
-fn residuals(f: &Facts, a: Option<&Result<Analysis, String>>) -> Read<(u32, u32)> {
-    let Some((_, st)) = &f.current else {
-        return Err("there is no report".into());
-    };
-    // an unavailable report has no analysis: its rows say so
-    let Some(a) = a else {
-        return Ok((0, 0));
-    };
-    let i = a.as_ref().map_err(Clone::clone)?.inputs();
-    let mut count = (0u32, 0u32);
-    let mut add = |path: &str, n: usize| {
-        let n = u32::try_from(n).unwrap_or(u32::MAX);
-        if i.zones.declared() && zone_of(path, i.zones) == Zone::Full {
-            count.0 = count.0.saturating_add(n);
-        } else {
-            count.1 = count.1.saturating_add(n);
-        }
-    };
-    let cited = &st.report.attributions.fragments;
-    for b in i
-        .comparison
-        .blocks
-        .iter()
-        .filter(|b| b.mechanical.is_none())
-    {
-        add(
-            &b.path,
-            b.fragments
-                .iter()
-                .filter(|x| !cited.contains_key(&x.id))
-                .count(),
-        );
-    }
-    for id in &st.report.unaddressed {
-        let first = i.comparison.observations.iter().find(|o| &o.id == id);
-        let first = first.and_then(|o| o.fragments.first());
-        let block = first.and_then(|g| {
-            i.comparison
-                .blocks
-                .iter()
-                .find(|b| b.fragments.iter().any(|x| &x.id == g))
-        });
-        add(block.map_or("", |b| b.path.as_str()), 1);
-    }
-    Ok(count)
 }
 
 /// The names of the violated, then of the weakened invariants at `head`.
@@ -397,38 +228,13 @@ async fn judge_with<S: Store>(
         Some(h) => invariants(view, pr, &h).await,
         None => Err("the head is not known".into()),
     };
-    let parts = merge::Facts {
-        cycle,
-        outdated: outdated(f, &live, asked, a.as_ref()),
-        rejections: outstanding(f),
-        invariants,
-        laws: Ok(vec![]),
-        tests: Ok(vec![]),
-        analysis: analysis(f),
-        review: review(f),
-        residuals: residuals(f, a.as_ref()),
-    };
-    let raw = merge::merge_verdict(&parts);
-    let mut rows = raw.clone();
-    let mut used = Vec::new();
-    if let Some((id, st)) = current {
-        let now = Bound {
-            head: st.report.head.clone(),
-            report: id.clone(),
-            version: f.version,
-        };
-        let refused = |rows: &[Row]| {
-            let all = rows.iter().flat_map(|r| &r.reasons);
-            all.filter(|r| r.level == Level::Refused).count()
-        };
-        for (_, o) in f.overrides.iter().filter(|(_, o)| o.bound == now) {
-            let before = refused(&rows);
-            rows = merge::lift(rows, Some(o), &now);
-            if refused(&rows) < before {
-                used.push(o.clone());
-            }
-        }
-    }
+    let inputs = a.as_ref().map(|result| {
+        result
+            .as_ref()
+            .map(|analysis| (analysis.inputs(), &analysis.pr))
+            .map_err(Clone::clone)
+    });
+    let gate::Verdict { raw, rows, used } = gate::judge(f, &live, asked, cycle, invariants, inputs);
     Ok(Judged {
         raw,
         rows,
@@ -590,7 +396,11 @@ fn trailers(message: &str, used: &[Override]) -> String {
 
 /// `prs.merge`: the verdict on the pull request as the forge gives it now, for the report and the
 /// version the pilot saw (RG-22). The input, with the overrides in the commit message.
-fn merging(input: Value, store: &SqliteStore, clock: &dyn Clock) -> Result<Value, ActionError> {
+pub(crate) fn merging(
+    input: Value,
+    store: &SqliteStore,
+    clock: &dyn Clock,
+) -> Result<Value, ActionError> {
     let t = |k: &str| text(&input, k).unwrap_or_default();
     let (env, locator) = (t("environment"), t("locator"));
     let Some(pr) = diff_current::pr_key(locator) else {
@@ -693,19 +503,11 @@ pub(crate) fn gesture(
     Ok(used)
 }
 
-/// The check `call::execute` makes before `prs.merge` and `agents.gesture.grant`; the input to run.
-pub(crate) fn guard(
-    name: &str,
+pub(crate) fn granting(
     input: Value,
     store: &SqliteStore,
     clock: &dyn Clock,
 ) -> Result<Value, ActionError> {
-    match name {
-        "prs.merge" => merging(input, store, clock),
-        "agents.gesture.grant" => {
-            let id = text(&input, "id").unwrap_or_default().to_string();
-            gesture(&id, store, clock).map(|_| input)
-        }
-        _ => Ok(input),
-    }
+    let id = text(&input, "id").unwrap_or_default();
+    gesture(id, store, clock).map(|_| input)
 }

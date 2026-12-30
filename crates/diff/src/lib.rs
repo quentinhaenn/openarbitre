@@ -17,6 +17,7 @@ pub mod eval;
 pub mod evidence;
 pub mod extract;
 pub mod facts;
+pub mod gate;
 pub mod hook;
 pub mod interpret;
 pub mod invariants;

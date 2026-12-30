@@ -140,3 +140,37 @@ pub fn verify(lock: &Lock, now: &[Sealed]) -> Vec<Violation> {
     out.sort();
     out
 }
+
+/// Stories of `locks` holding a file of `domain`.
+pub fn locked_by(locks: &[(String, Vec<String>)], domain: &str) -> Vec<String> {
+    let held = [alloc::format!("laws/{domain}.law"), spec_path(domain)];
+    locks
+        .iter()
+        .filter(|(_, files)| files.iter().any(|f| held.contains(f)))
+        .map(|(story, _)| story.clone())
+        .collect()
+}
+
+pub fn spec_path(domain: &str) -> String {
+    alloc::format!("laws/{domain}.spec")
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn both_files_hold_once_and_similar_domains_do_not_hold() {
+        let locks = [
+            (
+                "ST-1".into(),
+                vec!["laws/review.law".into(), "laws/review.spec".into()],
+            ),
+            ("ST-2".into(), vec!["laws/review2.spec".into()]),
+            ("ST-3".into(), vec!["laws/review.spec".into()]),
+            ("ST-4".into(), vec!["laws/review.law".into()]),
+        ];
+        assert_eq!(locked_by(&locks, "review"), ["ST-1", "ST-3", "ST-4"]);
+    }
+}

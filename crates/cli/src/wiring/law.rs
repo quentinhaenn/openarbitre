@@ -15,6 +15,7 @@ use anvil_ctdd::check::{Exploration, Severity, explore};
 use anvil_ctdd::diag::{Pos, Range, Source};
 use anvil_ctdd::examples::Mark;
 use anvil_ctdd::facts::{Explored, RuleFacts, draft, explored, mismatch, rule_facts};
+use anvil_ctdd::lock::{locked_by, spec_path};
 use anvil_ctdd::revision::{Revision, Row, VerdictRecord, sha256_hex, stale};
 use anvil_ctdd::sort::Sorts;
 use anvil_ctdd::spec::{Spec, build, outdated, parse as parse_spec, print};
@@ -490,16 +491,6 @@ fn story_locks(root: &Path) -> Result<Vec<(String, Vec<String>)>, ActionError> {
     Ok(out)
 }
 
-/// Stories of `locks` holding a file of `domain`.
-fn locked_by(locks: &[(String, Vec<String>)], domain: &str) -> Vec<String> {
-    let held = [format!("laws/{domain}.law"), spec_path(domain)];
-    locks
-        .iter()
-        .filter(|(_, files)| files.iter().any(|f| held.contains(f)))
-        .map(|(story, _)| story.clone())
-        .collect()
-}
-
 fn pos_value(p: Pos) -> Value {
     object([
         ("line", Value::Int(i64::from(p.line))),
@@ -956,10 +947,6 @@ fn law_features(toml: &str) -> Vec<String> {
         }
     }
     Vec::new()
-}
-
-fn spec_path(domain: &str) -> String {
-    format!("laws/{domain}.spec")
 }
 
 /// Findings of the story sheet against the laws of its copy: a rule new or changed since `base_spec(domain)` that no task cites, a cited id that is no rule.

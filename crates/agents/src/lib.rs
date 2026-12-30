@@ -2,6 +2,7 @@ pub mod adapters {
     pub mod claude_code;
     pub mod docker;
 }
+pub mod app;
 pub mod card;
 pub mod change;
 pub mod chantier;
@@ -10,6 +11,8 @@ pub mod delivery;
 pub mod exec;
 pub mod forecast;
 pub mod gesture;
+pub mod handoff;
+pub mod identity;
 pub mod key;
 pub mod launcher;
 pub mod lease;

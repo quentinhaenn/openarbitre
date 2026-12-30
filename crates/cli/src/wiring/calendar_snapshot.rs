@@ -21,8 +21,6 @@ use crate::store::{block_on, wait};
 pub const REFRESH: &str = "plan.calendar.refresh";
 pub const VERSION: &str = "plan.calendar.version";
 
-const DEFAULT_MAX_AGE: u64 = 120_000;
-
 /// The plan module with the calendar snapshot actions; `agenda` is the one `plan` reads.
 pub struct PlanCalendar {
     plan: Plan,
@@ -60,13 +58,13 @@ impl PlanCalendar {
                 ("status", Value::Str("none".into())),
             ]));
         };
-        let max_age = match input {
+        let max_age = calsnap::max_age(match input {
             Value::Object(o) => match o.get("max_age") {
-                Some(Value::Int(n)) if *n >= 0 => *n as u64,
-                _ => DEFAULT_MAX_AGE,
+                Some(Value::Int(n)) => Some(*n),
+                _ => None,
             },
-            _ => DEFAULT_MAX_AGE,
-        };
+            _ => None,
+        });
         let account = agenda.account();
         let req = Req {
             action: REFRESH,

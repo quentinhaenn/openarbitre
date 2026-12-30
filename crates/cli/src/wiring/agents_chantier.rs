@@ -6,6 +6,8 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use anvil_agents::app::observe::{self, Gathered, ScopedSession};
+use anvil_agents::app::submit::{self, Checked, cited_of, precheck_failed, strictest_zone};
 use anvil_agents::change::{
     Change as AChange, LineMove, NOT_REQUIRED_YET, PrChange, cycle_gate, patch_differs,
     validated_change, validated_entry,
@@ -20,26 +22,19 @@ use anvil_agents::delivery::concerned;
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
-use anvil_agents::precheck::{
-    Changed, CodeInput, Finding, Outcome, cycle_docs_in_repo, precheck_code, precheck_sheet,
-    tasks_not_done,
-};
+use anvil_agents::precheck::{Changed, Finding};
 use anvil_agents::reconcile::{
-    Class, Held, HeldRec, Prereq, StoredRefusal, class_of, decision_check, resume_sessions,
+    Class, Held, HeldRec, StoredRefusal, class_of, decision_check, resume_sessions,
 };
 use anvil_agents::refusal::{
-    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, DOC_CHANGED, INPUT_INVALID, LAUNCH_EXISTS,
+    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
     PATCH_UNREADABLE, PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED,
-    PHASE_WAITING, PR_PATCH_CHANGED, PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal,
-    SESSION_FENCED, SESSION_LOST,
+    PHASE_WAITING, PR_PATCH_CHANGED, REV_STALE, REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
-use anvil_agents::view::{
-    Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, Since, View,
-    view,
-};
+use anvil_agents::view::{Facts as ViewFacts, PrState, Since, View, view};
 use anvil_agents::wake::{PushKind, push_text};
 use anvil_agents::work::{DocKind, TaskStatus};
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
@@ -859,10 +854,7 @@ fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
     })
 }
 
-/// RG-216-6: `launch_refused` as served, `None` while not valid for the current attempt.
-fn served_refusal(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> Option<Value> {
-    let mine = mine_of(all, reg, st);
-    let r = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine)?;
+fn served_refusal(r: &StoredRefusal) -> Value {
     let text = |v: &str| Value::Str(v.into());
     let class = match class_of(&r.id) {
         Class::Transient => "transient",
@@ -879,7 +871,7 @@ fn served_refusal(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> Option
     o.extend(r.not_before.map(|n| ("not_before", Value::Int(n as i64))));
     o.extend((!r.cause.is_empty()).then(|| ("cause", text(&r.cause))));
     o.extend((!r.after.is_empty()).then(|| ("after", text(&r.after))));
-    Some(object(o))
+    object(o)
 }
 
 /// The problem a stored record of `category` raises, if it no longer decodes.
@@ -1061,17 +1053,6 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
 /// RG-217-29: the clock budget of the forge reads of one `list` call.
 const LIST_FORGE_BUDGET_MS: u64 = 10_000;
 
-/// What the wiring reads for one item besides its record (RG-217-26): the session records of its
-/// `(project, name)`, the valid stored refusal, the prerequisites it names, the stored limit.
-#[derive(Default)]
-pub(super) struct Gathered {
-    pub(super) records: Vec<RecordFact>,
-    pub(super) refusal: Option<RefusalFact>,
-    pub(super) prerequisites: Vec<PrereqFact>,
-    pub(super) limit: Option<LimitFact>,
-    pub(super) question_open: bool,
-}
-
 /// What one `show` or `list` call reads once, for every item (RG-217-26).
 struct Seen {
     all: Vec<Rec>,
@@ -1183,95 +1164,36 @@ fn change_value(
     object(o)
 }
 
-/// The stored refusal while it holds for the current attempt (RG-216-6).
-fn valid_refusal<'a>(
-    r: Option<&'a StoredRefusal>,
-    rec: &Chantier,
-    mine: &[&Rec],
-) -> Option<&'a StoredRefusal> {
-    let holders: Vec<Option<u32>> = mine.iter().map(|x| x.attempt).collect();
-    let lost = mine.iter().any(|x| x.lifecycle() == Lifecycle::Lost);
-    r.filter(|r| r.valid_for(rec.attempt(), &holders, lost))
-}
-
-/// The facts of one item out of what the call read (RG-217-26, 36, 37).
-fn gather(st: &Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered {
+fn gather<'a>(st: &'a Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered<'a> {
     let mine = mine_of(&seen.all, reg, st);
-    let fact = |r: &&Rec| {
-        let life = match r.lifecycle() {
-            Lifecycle::Reserved => Life::Reserved,
-            Lifecycle::Running => Life::Running,
-            Lifecycle::Ended(_) => Life::Ended,
-            Lifecycle::Lost => Life::Lost,
-            Lifecycle::Released => Life::Released,
-        };
-        RecordFact {
-            id: r.id.clone(),
-            attempt: r.attempt,
-            life,
-            started_at: r.started_at,
-            lost_since: r.lost_at,
-            observation_since: seen.since.filter(|_| life == Life::Running),
-            has_ref: r.tool_ref.is_some(),
-            adopted: r.adopted,
-        }
-    };
-    let stored = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine);
-    let kind = |cause: &str| match cause {
-        "prerequisite_open" => Some(Prereq::Open),
-        "prerequisite_abandoned" => Some(Prereq::Abandoned),
-        "prerequisite_not_started" => Some(Prereq::NotStarted),
-        _ => None,
-    };
-    // ponytail: the latest limit of any kept record; per-attempt matching if windows overlap
-    let limit = mine
-        .iter()
-        .filter(|r| !r.released)
-        .filter_map(|r| seen.limits.get(&r.id))
-        .map(|(_, until)| *until)
-        .max()
-        .map(|until| LimitFact { until, since: None });
-    Gathered {
-        records: mine.iter().map(fact).collect(),
-        refusal: stored.map(|r| RefusalFact {
-            id: r.id.clone(),
-            transient: class_of(&r.id) == Class::Transient,
-            at: r.at,
-            not_before: r.not_before,
-        }),
-        prerequisites: stored
-            .filter(|r| r.id == "story_blocked")
-            .and_then(|r| {
-                Some(PrereqFact {
-                    story: r.after.clone(),
-                    kind: kind(&r.cause)?,
-                })
-            })
-            .into_iter()
-            .collect(),
-        limit,
-        question_open: !close_item(&seen.items, &st.question).is_empty(),
-    }
+    let sessions = mine.iter().map(|r| ScopedSession {
+        id: &r.id,
+        attempt: r.attempt,
+        lifecycle: r.lifecycle(),
+        started_at: r.started_at,
+        lost_at: r.lost_at,
+        has_ref: r.tool_ref.is_some(),
+        adopted: r.adopted,
+        limit_until: seen.limits.get(&r.id).map(|(_, until)| *until),
+    });
+    observe::gather(
+        &st.rec,
+        st.launch_refused.as_ref(),
+        sessions,
+        seen.since,
+        !close_item(&seen.items, &st.question).is_empty(),
+    )
 }
 
-/// The view's facts for one item (RG-217-26): later stories' facts stay at their absent value
-/// through `Facts::later_absent` (RG-217-16).
 fn collect<'a>(
     name: &'a str,
     st: &'a Stored,
-    g: &'a Gathered,
+    g: &'a Gathered<'_>,
     pr: PrState,
     digest: &'a str,
     now: u64,
 ) -> ViewFacts<'a> {
-    ViewFacts {
-        refusal: g.refusal.clone(),
-        pr,
-        limit: g.limit.clone(),
-        prerequisites: g.prerequisites.clone(),
-        question_open: g.question_open,
-        ..ViewFacts::later_absent(name, &st.rec, &g.records, now, digest)
-    }
+    g.collect(name, &st.rec, pr, digest, now)
 }
 
 fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
@@ -1668,18 +1590,6 @@ pub(super) struct Pass {
     pub(super) pilot_stop: bool,
 }
 
-/// Strictest zone of the sheet's files: a file with no zone, or in the Full-paths list counts `Full`; none gives `None`.
-fn strictest_zone(files: &[FileFact]) -> Option<Zone> {
-    let rank = |f: &FileFact| match f.zone {
-        Some(_) if f.full_path => 2,
-        Some(Zone::Gen) => 0,
-        Some(Zone::Std) => 1,
-        Some(Zone::Full) | None => 2,
-    };
-    let top = files.iter().map(rank).max()?;
-    Some([Zone::Gen, Zone::Std, Zone::Full][top])
-}
-
 /// Distinct crates among `callers`: nearest enclosing dir of `cargo_dirs` (`crates/a/`), else its own crate `""`.
 fn fan_in_of(callers: &[String], cargo_dirs: &[String]) -> u32 {
     let own = |c: &String| {
@@ -1741,16 +1651,6 @@ pub(super) async fn raise_cap<S: Store>(
         .await
         .map_err(map_apply)
         .map(drop)
-}
-
-/// What step 1 of a submit found (ST-197 RG-197-23, RG-197-26).
-struct CheckedSubmit {
-    head: String,
-    warnings: Vec<String>,
-    /// The lock a skeleton submit sealed.
-    lock: Option<anvil_ctdd::lock::Lock>,
-    /// The strongest zone of a sheet submit.
-    zone: Option<&'static str>,
 }
 
 /// What the router and the code pack read at the validated bases of `rec`: the sheet's text and the story's lock.
@@ -1999,22 +1899,12 @@ pub(super) fn story_of(name: &str) -> Option<(String, String)> {
         .then(|| (name.to_uppercase(), n.into()))
 }
 
-/// The strictest zone (`full`, `std`, `gen`) `zones` gives `files`; `""` when it covers none (ST-197 RG-197-23).
 fn strongest_zone(files: &[String], zones: &zones::Zones) -> &'static str {
-    if files
-        .iter()
-        .all(|f| zones::covered_zone(f, zones).is_none())
-    {
-        return "";
-    }
-    let has = |z| files.iter().any(|f| zones::zone_of(f, zones) == z);
-    if has(zones::Zone::Full) {
-        "full"
-    } else if has(zones::Zone::Std) {
-        "std"
-    } else {
-        "gen"
-    }
+    submit::sheet_zone(
+        files,
+        |f| zones::covered_zone(f, zones).is_some(),
+        |f| zone_of(zones::zone_of(f, zones)),
+    )
 }
 
 /// The `lock` field of a `story_lock` record: `{tests, files}` (ST-197 RG-197-1).
@@ -2025,18 +1915,6 @@ fn lock_json(lock: &anvil_ctdd::lock::Lock) -> String {
         .map(|s| serde_json::json!({"symbol": s.symbol, "body_hash": s.body_hash}))
         .collect();
     serde_json::json!({"tests": tests, "files": lock.files}).to_string()
-}
-
-/// The rule ids the tasks of the sheet `text` cite, sorted, once each.
-fn cited_of(text: &str, num: &str) -> Vec<String> {
-    let mut cited: Vec<String> = parse_sheet(text, num)
-        .tasks
-        .iter()
-        .flat_map(|t| t.rules.clone().unwrap_or_default())
-        .collect();
-    cited.sort();
-    cited.dedup();
-    cited
 }
 
 /// `Zone` of the cycle rules from the diff crate's.
@@ -2083,14 +1961,6 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
         });
     }
     Facts { size, files }
-}
-
-fn precheck_failed(why: String) -> ActionError {
-    to_error(Refusal::new(PRECHECK_FAILED, "phase", why))
-}
-
-fn show(f: &Finding) -> String {
-    format!("{} {}:{}", f.rule, f.file, f.line)
 }
 
 /// Id and status of the tasks of the work item `name`.
@@ -2469,7 +2339,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let read = now.as_ref().and_then(|(_, r)| r.as_ref().ok());
         let differs = now.as_ref().and_then(|_| patch_differs(&st.rec, read));
         let mut out = show_of(name, st, &sheet);
-        let served = served_refusal(st, &seen.all, &reg);
+        let g = gather(st, &seen, &reg);
+        let served = g.refusal.map(served_refusal);
         let open = !close_item(&seen.items, &st.decision).is_empty();
         let warn = decision_check(&st.rec, &st.decision, open).id().map(|id| {
             let message = Value::Str(warning_message(id).into());
@@ -2483,7 +2354,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             o.insert("merged_outside".into(), Value::Bool(pr == PrState::Merged));
             o.extend(served.map(|v| ("launch_refused".to_string(), v)));
         }
-        let g = gather(st, &seen, &reg);
         let digest = digest_of(&st.rec, &sheet.docs);
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
@@ -2514,9 +2384,6 @@ impl<R: anvil_core::Repo> Agents<R> {
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
             let text = |v: &str| Value::Str(v.into());
             let stored = stored_from(&row.key, &row.state).ok().flatten();
-            let served = stored
-                .as_ref()
-                .and_then(|st| served_refusal(st, &seen.all, &reg));
             let mut fields = vec![
                 ("chantier", text(&row.name)),
                 ("project", text(&row.project)),
@@ -2548,6 +2415,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     self.review_facts(ctx, st, &mut facts).await?;
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
+                    fields.extend(g.refusal.map(|r| ("launch_refused", served_refusal(r))));
                 }
                 None => fields.extend([
                     ("current", text("unreadable")),
@@ -2559,7 +2427,6 @@ impl<R: anvil_core::Repo> Agents<R> {
                     ("digest", text("")),
                 ]),
             }
-            fields.extend(served.map(|v| ("launch_refused", v)));
             fields.extend(view_part);
             out.push(object(fields));
             loaded.extend(stored);
@@ -3209,12 +3076,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         let phase = current_name(&before.rec);
         // One read of the documents feeds the prechecks and the digest (ST-197 RG-197-20).
         let docs = latest_docs(ctx, &before.project, name).await?;
-        let CheckedSubmit {
+        let (
             head,
-            warnings,
-            lock: sealed,
-            zone,
-        } = self
+            Checked {
+                warnings,
+                lock: sealed,
+                zone,
+            },
+        ) = self
             .check_submit(by, name, &before, &phase, &docs, ctx)
             .await?;
         let digest = digest_text(&head, &docs_digest(&docs));
@@ -3227,66 +3096,73 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         self.seam("prechecked");
         let data = self.data()?;
-        let _lock = lock(&data)?;
-        let st = write_stored(ctx, name, "")
-            .await?
-            .ok_or_else(unknown_chantier)?;
-        let by = fence_under_lock(ctx, &st, by).await?;
-        // A task write does not move `rev`: the gate reads the tasks again (ST-197 RG-197-10).
-        if phase == "code" && !by.copy.is_empty() && story_of(name).is_some() {
-            let open = tasks_not_done(&task_states(ctx, &st.project, name).await?);
-            if !open.is_empty() {
-                let all: Vec<_> = open.iter().map(show).collect();
-                return Err(precheck_failed(all.join("; ")));
-            }
-        }
-        let who = Submitter {
-            role: &by.role,
-            id: &by.id,
-            attempt: by.attempt,
-            released: by.released,
+        let ready = submit::Ready {
+            phase: &phase,
+            story: story_of(name).is_some(),
+            docs: docs.into_iter().map(|r| r.doc).collect(),
+            submission: Submission {
+                expected_rev: rev0,
+                head: &head,
+                digest: &digest,
+                warnings: &warnings,
+                change: change.as_ref(),
+            },
+            clock: ctx.clock,
         };
-        let sub = Submission {
-            expected_rev: rev0,
-            head: &head,
-            digest: &digest,
-            warnings: &warnings,
-            change: change.as_ref(),
-        };
-        let now = ctx.clock.now();
-        let step = st.rec.submit_as(&who, &sub, now).map_err(to_error)?;
-        let new = latest_docs(ctx, &st.project, name).await?;
-        let of = |docs: &[Revision], kind| {
-            let doc = docs.iter().find(|r| r.doc.kind == kind);
-            doc.map(|r| r.doc.digest.clone())
-        };
-        if let Some(k) = DocKind::ALL
-            .into_iter()
-            .find(|k| of(&docs, *k) != of(&new, *k))
-        {
-            let why = "a document changed since the prechecks: submit again";
-            return Err(to_error(Refusal::new(DOC_CHANGED, k.word(), why)));
-        }
-        let key = push_key(&st.key, "handover", &step.next.rev().to_string());
-        let body = push_text(&PushKind::Handover, &key);
-        let mut extra = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
-        // Lock and zone go in the entry's batch (ST-197 RG-197-23, RG-197-26).
-        let story = |category: &str, field: &str, value: String| {
-            let fields = vec![
-                (field, value),
-                ("story", name.to_string()),
-                ("project", st.project.clone()),
-            ];
-            record(category, &key::scoped(&st.project, name), fields)
-        };
-        if let Some(l) = &sealed {
-            extra.extend(story("story_lock", "lock", lock_json(l)));
-        }
-        if let Some(z) = zone {
-            extra.extend(story("story_plan", "zone", z.to_string()));
-        }
-        self.write_step_with(ctx, name, &data, &st, &step, extra)
-            .await?;
+        let step = submit::submit_by(
+            ready,
+            || lock(&data),
+            async || {
+                let st = write_stored(ctx, name, "")
+                    .await?
+                    .ok_or_else(unknown_chantier)?;
+                let by = fence_under_lock(ctx, &st, by).await?;
+                Ok((st, by))
+            },
+            |(st, by): &(Stored, Rec)| submit::Current {
+                item: &st.rec,
+                project: &st.project,
+                has_copy: !by.copy.is_empty(),
+                by: Submitter {
+                    role: &by.role,
+                    id: &by.id,
+                    attempt: by.attempt,
+                    released: by.released,
+                },
+            },
+            async |project: &str| task_states(ctx, project, name).await,
+            async |project: &str| {
+                Ok(latest_docs(ctx, project, name)
+                    .await?
+                    .into_iter()
+                    .map(|r| r.doc)
+                    .collect())
+            },
+            async |pair: &(Stored, Rec), step: &Step, now: u64| {
+                let (st, by) = pair;
+                let key = push_key(&st.key, "handover", &step.next.rev().to_string());
+                let body = push_text(&PushKind::Handover, &key);
+                let mut extra = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
+                // Lock and zone go in the entry's batch (ST-197 RG-197-23, RG-197-26).
+                let story = |category: &str, field: &str, value: String| {
+                    let fields = vec![
+                        (field, value),
+                        ("story", name.to_string()),
+                        ("project", st.project.clone()),
+                    ];
+                    record(category, &key::scoped(&st.project, name), fields)
+                };
+                if let Some(l) = &sealed {
+                    extra.extend(story("story_lock", "lock", lock_json(l)));
+                }
+                if let Some(z) = zone {
+                    extra.extend(story("story_plan", "zone", z.to_string()));
+                }
+                self.write_step_with(ctx, name, &data, st, step, extra)
+                    .await
+            },
+        )
+        .await?;
         let next = step.next;
         let state = next
             .phases
@@ -3301,9 +3177,6 @@ impl<R: anvil_core::Repo> Agents<R> {
         ]))
     }
 
-    /// The head the next copy starts at, and the prechecks of RG-76-5 for a story's `sheet` and
-    /// `code`: a finding refuses the submit (`precheck_failed`), a warning is returned. `docs`
-    /// are the latest documents; a session with no copy has no head (empty) and only their check.
     /// The change `head` brings to the target of the work item's pull request, read from the
     /// forge now, or to the default branch without one (T-a).
     async fn change_of(&self, st: &Stored, copy: &str, head: &str) -> Result<AChange, String> {
@@ -3326,140 +3199,73 @@ impl<R: anvil_core::Repo> Agents<R> {
         phase: &str,
         docs: &[Revision],
         ctx: &Context<'_, S>,
-    ) -> Result<CheckedSubmit, ActionError> {
-        let checked = |head: String, warnings: Vec<String>| CheckedSubmit {
-            head,
-            warnings,
-            lock: None,
-            zone: None,
-        };
-        // The document the phase hands over must exist (ST-197 RG-197-20).
-        let needed = match phase {
-            "sheet" | "skeleton" | "code" => Some(("sheet_missing", DocKind::Sheet)),
-            "da" => Some(("document_missing", DocKind::Da)),
-            "review" => Some(("document_missing", DocKind::Review)),
-            _ => None,
-        };
-        // `da` and `review` are written in the attempt that hands them over.
-        let start = (st.rec.attempt() as usize).checked_sub(1);
-        let start = start
-            .and_then(|i| st.rec.history.get(i))
-            .map_or(0, |e| e.at);
-        let has = |kind| {
-            let fresh = |r: &&Revision| kind == DocKind::Sheet || r.at >= start;
-            docs.iter().filter(fresh).any(|r| r.doc.kind == kind)
-        };
-        if let Some((rule, kind)) = needed.filter(|_| story_of(name).is_some())
-            && !has(kind)
-        {
-            return Err(precheck_failed(show(&Finding {
-                rule,
-                file: kind.word().into(),
-                line: 0,
-            })));
-        }
+    ) -> Result<(String, Checked<anvil_ctdd::lock::Lock>), ActionError> {
+        let story = story_of(name);
+        submit::require_document(
+            &st.rec,
+            story.is_some(),
+            phase,
+            docs.iter().map(|r| (r.doc.kind, r.at)),
+        )?;
         if by.copy.is_empty() {
-            return Ok(checked(String::new(), Vec::new()));
+            return Ok((String::new(), Checked::default()));
         }
-        let fail = precheck_failed;
-        let head = self.repo.head(&by.copy).await;
-        let head = head.map_err(|_| fail("the copy's head cannot be read".into()))?;
-        let (Some((story, num)), "sheet" | "skeleton" | "code") = (story_of(name), phase) else {
-            return Ok(checked(head, Vec::new()));
+        let head = self
+            .repo
+            .head(&by.copy)
+            .await
+            .map_err(|_| precheck_failed("the copy's head cannot be read".into()))?;
+        let (Some((story, num)), "sheet" | "skeleton" | "code") = (story, phase) else {
+            return Ok((head, Checked::default()));
         };
         let copy = Path::new(&by.copy);
         let sheet = sheet_of(docs).unwrap_or_default();
-        let named: Vec<String> = parse_sheet(sheet, &num)
-            .files()
-            .iter()
-            .map(|f| f.to_string())
-            .collect();
-        let at = |sha: &str, file: &str| {
-            let path = format!(".ctdd/stories/{story}/{file}");
-            checkout::blob_at(copy, sha, &path)
-        };
         let root = Path::new(&st.repo);
         let on_base = checkout::default_base(root)
             .and_then(|b| checkout::zone_files(root, &b).ok())
             .and_then(|f| zones::parse(&f).ok());
-        let mut lock = None;
-        let mut zone = None;
-        let outcome = if phase == "sheet" {
-            let own = at(&head, "zones.toml").ok().flatten();
-            let own = own.and_then(|t| zones::parse(&[("zones.toml", t)]).ok());
-            let has = |f: &str| {
-                let known = |z: &Option<zones::Zones>| {
-                    z.as_ref()
-                        .is_some_and(|z| zones::covered_zone(f, z).is_some())
-                };
-                known(&on_base) || known(&own)
-            };
-            zone = Some(own.as_ref().map_or("", |z| strongest_zone(&named, z)));
-            let mut findings = precheck_sheet(sheet, &num, has);
-            findings.extend(law_findings(copy, &head, &by.base, sheet, &num).map_err(fail)?);
-            let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
-            findings.extend(cycle_docs_in_repo(&story, &changed));
-            Outcome {
-                findings,
-                warnings: Vec::new(),
-            }
-        } else if phase == "skeleton" {
-            let cited = cited_of(sheet, &num);
-            let mut findings = Vec::new();
-            // No rule cited: an empty lock replaces the record of an earlier pass.
-            if cited.is_empty() {
-                lock = Some(anvil_ctdd::lock::Lock::default());
-            } else {
-                match seal_skeleton(copy, &head, &cited, &run_sealed) {
-                    Ok(sealed) => lock = Some(sealed),
-                    Err(v) => findings = violation_findings(v),
-                }
-            }
-            Outcome {
-                findings,
-                warnings: Vec::new(),
-            }
+        let own = if phase == "sheet" {
+            let path = format!(".ctdd/stories/{story}/zones.toml");
+            checkout::blob_at(copy, &head, &path)
+                .ok()
+                .flatten()
+                .and_then(|t| zones::parse(&[("zones.toml", t)]).ok())
         } else {
-            let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
-            let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
-            let tasks = task_states(ctx, &st.project, name).await?;
-            let input = CodeInput {
-                story_id: &story,
-                tasks: &tasks,
-                named: &named,
-                changed: &changed,
-                light: phases("sheet") && !phases("skeleton"),
-                lightened: !st.lightened.is_empty(),
-            };
-            let full = |p: &str| {
-                on_base
-                    .as_ref()
-                    .is_none_or(|z| zones::zone_of(p, z) == zones::Zone::Full)
-            };
-            let mut outcome = precheck_code(&input, full);
-            // Recomputed at the skeleton base, never read from the store (ST-197 RG-197-26).
-            if let Some(base) = st.rec.handed_over("skeleton") {
-                // Bounds follow the cited rules: an empty lock of a cited rule still bounds.
-                let cited = cited_of(sheet, &num);
-                if !cited.is_empty() {
-                    let lock = seal_at(copy, base, &cited).map_err(fail)?;
-                    let v = code_violations(copy, &story, &lock, (&by.base, &head), &named)
-                        .map_err(fail)?;
-                    outcome.findings.extend(violation_findings(v));
-                }
-            }
-            outcome
+            None
         };
-        if !outcome.findings.is_empty() {
-            let all: Vec<String> = outcome.findings.iter().take(20).map(show).collect();
-            return Err(fail(all.join("; ")));
-        }
-        let warned = outcome.warnings.iter().map(show).collect();
-        Ok(CheckedSubmit {
-            lock,
-            zone,
-            ..checked(head, warned)
-        })
+        let checked = submit::check_submit(
+            submit::Check {
+                item: &st.rec,
+                phase,
+                story: &story,
+                num: &num,
+                sheet,
+                lightened: !st.lightened.is_empty(),
+                has_zone: &|path| {
+                    on_base
+                        .iter()
+                        .chain(own.iter())
+                        .any(|z| zones::covered_zone(path, z).is_some())
+                },
+                is_full: &|path| {
+                    on_base
+                        .as_ref()
+                        .is_none_or(|z| zones::zone_of(path, z) == zones::Zone::Full)
+                },
+                sheet_zone: &|files| own.as_ref().map_or("", |z| strongest_zone(files, z)),
+            },
+            || added_lines(copy, &by.base, &head),
+            || law_findings(copy, &head, &by.base, sheet, &num),
+            |cited| seal_skeleton(copy, &head, cited, &run_sealed).map_err(violation_findings),
+            async || task_states(ctx, &st.project, name).await,
+            |base, cited, named| {
+                let lock = seal_at(copy, base, cited)?;
+                code_violations(copy, &story, &lock, (&by.base, &head), named)
+                    .map(violation_findings)
+            },
+        )
+        .await?;
+        Ok((head, checked))
     }
 
     /// RG-ST39-2.3: a session sets the main review once, the pilot may change it (with `rev`,

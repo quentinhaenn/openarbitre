@@ -13,12 +13,13 @@ use anvil_core::{
 };
 use anvil_diff::carry::Fate;
 use anvil_diff::lineage::{
-    self, Carrier, Lineage, Objection, Outstanding, Resolution, Resolved, objections,
+    Carrier, Lineage, Objection, Outstanding, Resolution, Resolved, objections,
 };
 use anvil_diff::merge::{Bound, Override};
-use anvil_diff::model::{Decision, Fields, parse_fragment_id};
+use anvil_diff::model::{Decision, Fields};
 use anvil_diff::request::{self, Answer, Body, Pointed, Request, Target};
-use anvil_diff::review::{self, Entry, State, Verdict};
+use anvil_diff::review::{self, Entry, Logged, State, Verdict};
+pub(crate) use anvil_diff::review::{Facts, outstanding};
 use anvil_diff::stored::{self, Stored};
 use anvil_diff::{revision, verdict as old_review};
 
@@ -83,12 +84,6 @@ fn record(category: &str, id: String, body: Value) -> RecordWrite {
 }
 
 // ---- codecs: strict, an unknown or missing key does not decode ----
-
-struct Logged {
-    entry: Entry,
-    reason: Option<String>,
-    snapshot: BTreeMap<String, Value>,
-}
 
 enum Record {
     Log(Logged),
@@ -261,30 +256,6 @@ pub(super) fn unreadable(category: &str, body: Option<&str>) -> bool {
 
 // ---- what the rules read of one pull request ----
 
-#[derive(Default)]
-pub(crate) struct Facts {
-    pr: String,
-    current: Option<(String, Stored)>,
-    /// The last report with a decision list, when the current one has none.
-    decided: Option<(String, Stored)>,
-    log: Vec<Logged>,
-    lineages: Vec<Lineage>,
-    requests: Vec<Request>,
-    answers: Vec<Answer>,
-    resolutions: Vec<Resolution>,
-    /// The overrides, by time.
-    overrides: Vec<(i64, Override)>,
-    /// The `diff.review` records, id and body.
-    old: Vec<(String, Vec<u8>)>,
-    /// Content of the block each question on lines was asked on, by report and block.
-    asked: BTreeMap<(String, String), String>,
-    /// Why one record of the pull request cannot be read.
-    pub(crate) unreadable: Option<String>,
-    pub(crate) version: i64,
-    /// The latest `at` of the records.
-    latest: i64,
-}
-
 /// Everything the rules read of the pull request `pr` (lower case key).
 pub(crate) async fn load<S: Store>(
     view: &ModuleStore<'_, S>,
@@ -415,7 +386,7 @@ pub(crate) async fn delivered<S: Store>(
     };
     let summary = |d: &Decision| (d.id.clone(), d.after.text.clone());
     Ok(OfPr {
-        asked: open.into_iter().map(|r| f.asked_of(r)).collect(),
+        asked: open.into_iter().map(|r| asked_of(&f, r)).collect(),
         replies: replies.collect(),
         known: f.requests.iter().map(|r| r.id.clone()).collect(),
         rejections,
@@ -428,230 +399,57 @@ pub(crate) async fn delivered<S: Store>(
     })
 }
 
-/// The rejections still owed, or why they are unknown (RG-10).
-pub(crate) fn outstanding(f: &Facts) -> Outstanding {
-    let carriers = f.unreadable.clone().map_or_else(|| Ok(f.carriers()), Err);
-    lineage::outstanding(carriers, objections(&f.old, &f.resolutions))
+/// What to deliver to the agent for a question.
+fn asked_of(f: &Facts, r: &Request) -> Asked {
+    let about = match &r.target {
+        Target::Decision { decision, .. } => format!("decision {decision}"),
+        Target::Lines { block, .. } => format!("lines of {block}"),
+    };
+    Asked {
+        pr: f.pr.clone(),
+        id: r.id.clone(),
+        question: r.question.clone(),
+        about,
+        files: f.files(&r.target).into_iter().map(String::from).collect(),
+        at: u64::try_from(r.at).unwrap_or(0),
+    }
 }
 
-fn path_of(occurrence: &str) -> &str {
-    occurrence.rsplit_once('#').map_or(occurrence, |x| x.0)
+/// The analysis of the base report, when the clone can still give it.
+async fn analysis<S: Store>(f: &Facts, view: &ModuleStore<'_, S>) -> Option<Analysis> {
+    let (id, base) = f.base()?;
+    diff_current::analysis_of(view, id, base).await.ok()
 }
 
-impl Facts {
-    /// The question `r` with what it points at and the files it touches.
-    fn asked_of(&self, r: &Request) -> Asked {
-        let (about, files): (String, BTreeSet<&str>) = match &r.target {
-            Target::Decision { decision, .. } => {
-                let cited = self.live().iter().filter(|d| &d.id == decision);
-                let cited = cited.flat_map(|d| &d.fragments);
-                let cited = cited.filter_map(|f| parse_fragment_id(f));
-                let files = cited.map(|x| path_of(x.0)).collect();
-                (format!("decision {decision}"), files)
-            }
-            Target::Lines { block, .. } => (format!("lines of {block}"), [path_of(block)].into()),
-        };
-        Asked {
-            pr: self.pr.clone(),
-            id: r.id.clone(),
-            question: r.question.clone(),
-            about,
-            files: files.into_iter().map(String::from).collect(),
-            at: u64::try_from(r.at).unwrap_or(0),
-        }
-    }
-
-    /// When the first of the refusals `ids` was made.
-    fn first_refusal(&self, ids: &BTreeSet<String>) -> Option<u64> {
-        let logged = self.log.iter().map(|x| &x.entry);
-        let logged = logged
-            .filter(|e| e.verdict == Verdict::Rejected && ids.contains(&e.decision))
-            .map(|e| e.at);
-        let old = objections(&self.old, &self.resolutions).unwrap_or_default();
-        let old = old.iter().filter(|o| ids.contains(&o.id)).map(|o| o.at);
-        logged
-            .chain(old)
-            .min()
-            .and_then(|at| u64::try_from(at).ok())
-    }
-
-    /// The report whose decisions carry: the current one, else the last with a list.
-    fn base(&self) -> Option<&(String, Stored)> {
-        let current = self.current.as_ref();
-        current
-            .filter(|c| c.1.report.decisions.is_some())
-            .or(self.decided.as_ref())
-    }
-
-    fn analysed(&self) -> bool {
-        let current = self.current.as_ref();
-        current.is_some_and(|c| c.1.report.decisions.is_some())
-    }
-
-    fn live(&self) -> &[Decision] {
-        let decisions = self.base().and_then(|b| b.1.report.decisions.as_deref());
-        decisions.unwrap_or_default()
-    }
-
-    fn revisions(&self) -> BTreeMap<String, String> {
-        let Some((_, base)) = self.base() else {
-            return BTreeMap::new();
-        };
-        let of = |d: &Decision| (d.id.clone(), base.review_revision(d));
-        self.live().iter().map(of).collect()
-    }
-
-    fn contents(&self) -> BTreeMap<String, String> {
-        let held = self.base().and_then(|b| b.1.contents.clone());
-        held.unwrap_or_default()
-    }
-
-    fn entries(&self) -> Vec<Entry> {
-        self.log.iter().map(|x| x.entry.clone()).collect()
-    }
-
-    fn carriers(&self) -> Vec<Carrier> {
-        lineage::carriers(
-            self.live(),
-            &self.revisions(),
-            &self.contents(),
-            &self.entries(),
-            &self.lineages,
-        )
-    }
-
-    fn revision_of(&self, id: &str) -> String {
-        let live = self.revisions().remove(id);
-        live.unwrap_or_else(|| lineage::last_revision(id, &self.entries(), &self.lineages))
-    }
-
-    fn latest_on(&self, id: &str) -> Option<&Logged> {
-        self.log.iter().rev().find(|x| x.entry.decision == id)
-    }
-
-    /// The current report as `allowed_actions` needs it.
-    fn now(&self) -> Option<request::Now> {
-        let (_, current) = self.current.as_ref()?;
-        let analysed = self.analysed();
-        let (carriers, entries) = (self.carriers(), self.entries());
-        let state = |id: &str, revision: &str| {
-            let answered = request::answered(id, revision, &self.requests, &self.answers);
-            let state = review::state(id, revision, &entries, answered);
-            let owes = carriers.contains(&Carrier::Decision(id.into()));
-            // owes only through a refused content (RG-26)
-            if state == State::Accepted && owes {
-                State::Stale
-            } else {
-                state
-            }
-        };
-        let decisions = self.revisions().into_iter().filter(|_| analysed);
-        let decisions = decisions.map(|(id, r)| {
-            let state = state(&id, &r);
-            (id, (r, state))
-        });
-        let owed = carriers.iter().filter_map(|c| match c {
-            Carrier::Withdrawn(id) => Some(id),
-            Carrier::Decision(id) if !analysed => Some(id),
-            _ => None,
-        });
-        Some(request::Now {
-            head: current.report.head.clone(),
-            analysed,
-            decisions: decisions.collect(),
-            owed: owed.map(|id| (id.clone(), self.revision_of(id))).collect(),
-            blocks: current.report.block_states.clone(),
-        })
-    }
-
-    /// What became of the block a question was asked on.
-    fn fate(&self, report: &str, block: &str) -> Fate {
-        let Some((id, current)) = &self.current else {
-            return Fate::Unmapped;
-        };
-        let Some(now) = current.contents.as_ref().filter(|_| self.analysed()) else {
-            return Fate::Unmapped;
-        };
-        if id == report && now.contains_key(block) {
-            return Fate::Followed(vec![block.into()]);
-        }
-        let Some(was) = self.asked.get(&(report.into(), block.into())) else {
-            return Fate::Unmapped;
-        };
-        if now.values().any(|c| c == was) {
-            Fate::Followed(vec![])
-        } else if now.keys().any(|o| path_of(o) == path_of(block)) {
-            // ponytail: any block in the same file keeps the question open; follow lines if it nags.
-            Fate::Unmapped
-        } else {
-            Fate::Gone
-        }
-    }
-
-    fn applies(&self, target: &Target) -> bool {
-        let fates = match target {
-            Target::Lines { report, block, .. } => {
-                BTreeMap::from([(block.clone(), self.fate(report, block))])
-            }
-            Target::Decision { .. } => BTreeMap::new(),
-        };
-        request::applies(target, &self.revisions(), &fates)
-    }
-
-    /// The time of the next record: two records never tie.
-    fn at(&self, clock: u64) -> i64 {
-        let clock = i64::try_from(clock).unwrap_or(i64::MAX);
-        clock.max(self.latest.saturating_add(1))
-    }
-
-    /// The analysis of the base report, when the clone can still give it.
-    async fn analysis<S: Store>(&self, view: &ModuleStore<'_, S>) -> Option<Analysis> {
-        let (id, base) = self.base()?;
-        diff_current::analysis_of(view, id, base).await.ok()
-    }
-
-    /// The log record of a verdict on `decision`, as shown now.
-    async fn log_write<S: Store>(
-        &self,
-        view: &ModuleStore<'_, S>,
-        decision: &str,
-        (verdict, reason): (Verdict, Option<&str>),
-        review_revision: &str,
-        at: i64,
-    ) -> RecordWrite {
-        let shown = self.live().iter().find(|d| d.id == decision);
-        let snapshot = match shown {
-            Some(d) => snapshot_of(d, self.analysis(view).await.as_ref()),
-            None => BTreeMap::new(),
-        };
-        let held = self.contents();
-        let cited = shown.into_iter().flat_map(|d| &d.fragments);
-        let cited = cited.filter_map(|f| held.get(parse_fragment_id(f)?.0));
-        let mut contents: BTreeSet<&String> = BTreeSet::new();
-        // an acknowledgement clears its own rejections, and what it cites when not analysed
-        if verdict == Verdict::Acknowledged {
-            let own = self.log.iter().map(|x| &x.entry);
-            let own = own.filter(|e| e.decision == decision && e.verdict == Verdict::Rejected);
-            contents.extend(own.flat_map(|e| &e.contents));
-        }
-        if verdict != Verdict::Acknowledged || !self.analysed() {
-            contents.extend(cited);
-        }
-        let current = self.current.as_ref();
-        let mut body = vec![
-            ("decision", s(decision)),
-            ("verdict", s(verdict_word(verdict))),
-            ("head", s(current.map_or("", |c| &c.1.report.head))),
-            ("report", s(current.map_or("", |c| &c.0))),
-            ("review_revision", s(review_revision)),
-            ("snapshot", Value::Object(snapshot)),
-            ("contents", texts(contents)),
-            ("at", Value::Int(at)),
-        ];
-        body.extend(reason.map(|r| ("reason", s(r))));
-        let id = format!("{}/{decision}/{at}", self.pr);
-        record(LOG, id, object(body))
-    }
+/// The log record of a verdict on `decision`, as shown now.
+async fn log_write<S: Store>(
+    f: &Facts,
+    view: &ModuleStore<'_, S>,
+    decision: &str,
+    (verdict, reason): (Verdict, Option<&str>),
+    review_revision: &str,
+    at: i64,
+) -> RecordWrite {
+    let shown = f.live().iter().find(|d| d.id == decision);
+    let snapshot = match shown {
+        Some(d) => snapshot_of(d, analysis(f, view).await.as_ref()),
+        None => BTreeMap::new(),
+    };
+    let contents = f.contents_for(decision, verdict);
+    let current = f.current.as_ref();
+    let mut body = vec![
+        ("decision", s(decision)),
+        ("verdict", s(verdict_word(verdict))),
+        ("head", s(current.map_or("", |c| &c.1.report.head))),
+        ("report", s(current.map_or("", |c| &c.0))),
+        ("review_revision", s(review_revision)),
+        ("snapshot", Value::Object(snapshot)),
+        ("contents", texts(contents)),
+        ("at", Value::Int(at)),
+    ];
+    body.extend(reason.map(|r| ("reason", s(r))));
+    let id = format!("{}/{decision}/{at}", f.pr);
+    record(LOG, id, object(body))
 }
 
 fn snapshot_of(d: &Decision, analysis: Option<&Analysis>) -> BTreeMap<String, Value> {
@@ -806,7 +604,7 @@ pub(super) async fn verdict<S: Store>(
         return Err(no("review_reason_invalid"));
     }
     let at = f.at(ctx.clock.now());
-    let write = f.log_write(view, id, (v, reason), revision, at).await;
+    let write = log_write(&f, view, id, (v, reason), revision, at).await;
     view.apply(&[write]).await.map_err(map_apply)?;
     Ok(object([
         ("decision", s(id)),
@@ -922,7 +720,14 @@ pub(super) async fn ask<S: Store>(
     } = &target
     {
         let asked = (Verdict::ClarificationRequested, None);
-        let log = f.log_write(view, decision, asked, review_revision, at.saturating_add(1));
+        let log = log_write(
+            &f,
+            view,
+            decision,
+            asked,
+            review_revision,
+            at.saturating_add(1),
+        );
         writes.push(log.await);
     }
     let version = f.version + i64::try_from(writes.len()).unwrap_or(0);
@@ -1050,21 +855,8 @@ pub(super) async fn resolve_objection<S: Store>(
     let (_lock, f) = locked(view, &diff_current::data_dir(input)?, &pr).await?;
     let open: Vec<Objection> =
         objections(&f.old, &f.resolutions).map_err(|why| refusal("review_unreadable", why))?;
-    let (carriers, entries) = (f.carriers(), f.entries());
-    let rejected = |d: &str| {
-        let carries = carriers
-            .iter()
-            .any(|c| matches!(c, Carrier::Decision(x) | Carrier::Withdrawn(x) if x == d));
-        let acts = [Verdict::Accepted, Verdict::Rejected, Verdict::Acknowledged];
-        let mut on = entries.iter().rev().filter(|e| e.decision == d);
-        let last = on.find(|e| acts.contains(&e.verdict));
-        carries
-            && last.is_some_and(|e| {
-                e.verdict == Verdict::Rejected && e.review_revision == f.revision_of(d)
-            })
-    };
     let reason = text(input, "reason").unwrap_or_default();
-    let done = lineage::resolve(&open, id, outcome, reason, rejected).map_err(no)?;
+    let done = f.resolve(&open, id, outcome, reason).map_err(no)?;
     let at = f.at(ctx.clock.now());
     let mut body = vec![
         ("objection", s(&done.objection)),
@@ -1105,7 +897,7 @@ async fn decision_rows<S: Store>(
     let Some(n) = now.filter(|n| n.analysed) else {
         return vec![];
     };
-    let analysis = f.analysis(view).await;
+    let analysis = analysis(f, view).await;
     let mut rows = Vec::new();
     for d in f.live() {
         let Some((revision, state)) = n.decisions.get(&d.id) else {

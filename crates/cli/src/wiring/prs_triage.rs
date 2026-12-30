@@ -17,14 +17,12 @@ type Row = BTreeMap<String, Value>;
 /// Before its go, a merge gesture of `agents.gesture.show` gets `target_branch`, `head` and the
 /// derived `command` from the last `prs.refresh` (ST-208 T-f). No forge call; unknown stays absent.
 pub(crate) fn with_merge(
-    name: &str,
     mut r: Outcome,
     store: &SqliteStore,
     author: Author,
     clock: &dyn Clock,
 ) -> Outcome {
-    if name == "agents.gesture.show"
-        && let Ok(Value::Object(out)) = &mut r
+    if let Ok(Value::Object(out)) = &mut r
         && text(out, "scope") == "merge"
         && !out.contains_key("head")
         && text(out, "status") == "active"
@@ -85,14 +83,12 @@ fn listed_pull(
 /// Adds `group, zone, impact, decisions, difficulty, crates_touched` to the rows of `prs.list` and
 /// sorts them; any other action or a failure passes through. Local git reads only.
 pub(crate) fn with_triage(
-    name: &str,
     mut r: Outcome,
     store: &SqliteStore,
     author: Author,
     clock: &dyn Clock,
 ) -> Outcome {
-    if name == "prs.list"
-        && let Ok(Value::Object(out)) = &mut r
+    if let Ok(Value::Object(out)) = &mut r
         && let Some(Value::List(rows)) = out.get_mut("prs")
     {
         let view = ModuleStore::new(store, "diff", author, clock);

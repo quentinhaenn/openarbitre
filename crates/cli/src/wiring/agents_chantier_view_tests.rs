@@ -719,6 +719,7 @@ fn counted(tag: &str) -> Counted {
     repo.add("/r", "main", "h0");
     f.agents = Agents::new(repo, RcForge(forge.clone()))
         .with_launcher(f.sim.clone())
+        .with_reviews(fixture_reviews(&f.store))
         .with_data(f.dir.clone());
     Counted { f, forge, clock }
 }
@@ -974,6 +975,7 @@ fn list_groups_records_by_project_and_name() {
     }
     f.agents = Agents::new(repo, Shared(f.forge.clone()))
         .with_launcher(f.sim.clone())
+        .with_reviews(fixture_reviews(&f.store))
         .with_data(f.dir.clone());
     f.projects = [("p1", "/r1"), ("p2", "/r2")]
         .map(|(n, r)| anvil_core::ProjectRef {
