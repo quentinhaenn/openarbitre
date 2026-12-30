@@ -283,13 +283,16 @@ fn answer_line(text: &str) -> String {
     )
 }
 
-fn expected_mcp_servers() -> serde_json::Value {
+/// `cwd` is the session's copy: Vibe caches the tools of a server under its command, arguments
+/// and folder, never its token (ST-252, docs/decisions/vibe-headless.md).
+fn expected_mcp_servers(copy: &str) -> serde_json::Value {
     json!([{
         "name": "anvil",
         "transport": "stdio",
         "command": "/usr/bin/anvil",
         "args": ["mcp", "serve"],
         "env": {"ANVIL_SESSION_TOKEN": "session-token-1"},
+        "cwd": copy,
         "tool_timeout_sec": 1800
     }])
 }
@@ -1027,7 +1030,7 @@ fn the_rights_of_a_read_write_launch_reach_the_run() {
     assert_vibe_settings(&env);
     let mcp: serde_json::Value =
         serde_json::from_str(env.get("VIBE_MCP_SERVERS").expect("VIBE_MCP_SERVERS")).unwrap();
-    assert_eq!(mcp, expected_mcp_servers());
+    assert_eq!(mcp, expected_mcp_servers(&copy));
 }
 
 #[test]
@@ -1132,7 +1135,7 @@ fn ambient_child() {
     assert!(env.contains_key("PATH"));
     let mcp: serde_json::Value =
         serde_json::from_str(env.get("VIBE_MCP_SERVERS").expect("VIBE_MCP_SERVERS")).unwrap();
-    assert_eq!(mcp, expected_mcp_servers());
+    assert_eq!(mcp, expected_mcp_servers(&copy));
 }
 
 // --- RG-3: the observation -------------------------------------------------------------------

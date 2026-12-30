@@ -1232,17 +1232,21 @@ mod tests {
             "env": {"ANVIL_SESSION_TOKEN": "tok"}
         }}});
         assert_eq!(
-            mcp_servers(&mcp),
+            mcp_servers(&mcp, "/w/copy"),
             json!([{
                 "name": "anvil",
                 "transport": "stdio",
                 "command": "/usr/bin/anvil",
                 "args": ["mcp", "serve"],
                 "env": {"ANVIL_SESSION_TOKEN": "tok"},
+                "cwd": "/w/copy",
                 "tool_timeout_sec": 1800
             }])
         );
-        assert_eq!(mcp_servers(&json!({"mcpServers": {}})), json!([]));
+        assert_eq!(
+            mcp_servers(&json!({"mcpServers": {}}), "/w/copy"),
+            json!([])
+        );
     }
 
     #[test]
