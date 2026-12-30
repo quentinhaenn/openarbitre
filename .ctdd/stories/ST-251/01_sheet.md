@@ -1,0 +1,83 @@
+# ST-251 · Run a real Mistral Vibe session from Anvil
+
+Hand-run Full at 54b658d3. The pilot delegated technical decisions and reviews for this work on
+2026-12-30 and allowed the repository's code, tests and docs to be sent to Mistral through Vibe
+(no secrets, credentials, personal data, documents outside the repository, or real store content).
+
+**Need.** `agents.session.launch` starts Claude Code only. The pilot wants to pick a Mistral model
+and get a fresh session in its own working copy, with its mandate, its rights, its observed state,
+its result and its consumption, without copying anything between terminals.
+
+**Transport.** Headless `vibe -p`, not ACP: [decision](../../../docs/decisions/vibe-headless.md).
+
+## Rules
+
+- RG-1 Provider. `provider::provider_of(model)` is `Vibe` for a model that starts with `mistral-`,
+  else `ClaudeCode`. `adapters::providers::Providers` implements `Launcher` over both tools: `launch`
+  goes by `spec.model`, `stop`, `resume`, `effective_model`, `last_sign`, `limit_event` and `report` by
+  reference (`vibe-` prefix), `read` is the union and fails when either read fails. A refused or failed
+  launch never falls back to the other tool. `capabilities` are Claude Code's; Vibe refuses by itself
+  what it lacks.
+- RG-2 Choice. `agents.session.launch` takes an optional `model`; with `effort` it overrides the role's
+  declaration for this launch (`ModelSource::Launch`, word `launch`). Without it nothing changes. The
+  session record's `tool` is `vibe` or `claude`. The Claude quota gate does not hold a launch whose
+  explicit or declared model is Vibe's.
+- RG-3 Launch. Files of a session live in `<data>/sessions/<id>/vibe/` (0700; files 0600), created
+  once: a second launch of the same id is refused and starts nothing. The process is detached, in its
+  own group, holds the kernel lease on `run.log` (`lease::take`, `Taken::launch`), and is reaped by its
+  parent when the parent lives. `state.json` is written before the start (a crash in between leaves a
+  known session) and again with the group id. Reference: `vibe-<id>`, also the conversation id.
+- RG-4 Command. `--session-id <uuid v4>` (or `--resume <uuid>`), `--model`, `--thinking <effort>`,
+  `--workdir <copy>`, `--trust`, `--output streaming`, `--output-dir <run dir>`, `--prompt-file`,
+  `--time-limit 3600`, `--max-tokens 5000000`, `--max-price <budget, default 0>` (0 = no paid call).
+  The mandate starts with the absolute working copy and says a denied call cannot be approved;
+  `mcp__anvil__` reads `mcp_anvil.` in it.
+- RG-5 Rights, fail closed. Approval policy `accept-edits`, or `ask` without the edit tools when
+  `spec.read_only` (roles `devil-advocate`, `reviewer`, `orchestrator`, `my-agent`:
+  `card::read_only`). Headless Vibe denies whatever would need an approval. Tools are a closed list:
+  `read_file`, `bash`, `todo`, `anvil_*`, plus `write_file` and `edit` unless read-only. Bash runs a
+  fixed prefix list (read, git read, checks; git add/commit/mv/rm and mkdir unless read-only), each git
+  prefix also as `git -C <copy> …`. The session's `settings.json` gives the rest: each `mcp__anvil__X`
+  becomes `anvil_X = always`, each `Bash(P:*)` denial becomes the prefix `P`; `git push` is always denied.
+  Outside the copy: denied. Connectors, subagents, telemetry, update checks, kept processes: off.
+  Refused before any start: `spec.sandbox`, `spec.tools` (confined roles), a copy holding `.vibe`.
+- RG-6 Environment. Only a fixed list of variables passes (home, path, locale, shell, cargo homes,
+  proxies, certificates), then the `VIBE_*` settings. No token of the caller. The session identity
+  reaches only the Anvil tool server, read from `mcp.json`.
+- RG-7 End of a run, `provider::RunEnd`, from the lease and this run's `export.json`:
+
+  | Fact | End | Session state |
+  |---|---|---|
+  | lease held | `working` | active |
+  | `finished`, exit 0, no error, same session | `finished` | inactive |
+  | stopped by Anvil, `terminated`, `aborted` | `interrupted` | stopped |
+  | `turn_limit`, `token_limit`, `price_limit`, `deadline`, `length` | `budget` | stopped |
+  | any other end with error code `usage_limit` or `model_billing_denied` | `quota` | stopped |
+  | `usage_error`, `config_error`, `infrastructure_failure`, `refusal` | `failed` | stopped |
+  | lease free and no readable export, another session's, an unknown word | `undetermined` | unknown |
+
+  A finished run says nothing of the mandate: `agents.session.result` says apart whether the session
+  handed something over.
+- RG-8 Report. `Launcher::report(ref)` gives `RunReport { end, detail, answer, model, runs, tokens,
+  cost_usd, ran_ms, denied }`: last assistant message, sums over the session's runs, absent stays absent
+  (`None`, never 0). Default for a launcher without reports: `Read::Unread`.
+- RG-9 Stop. `SIGTERM` to the group, grace, `SIGKILL` (`lease::stop_group`), never on a free lease;
+  then the session reads `stopped`. A group that survives is an error. Stopping an undetermined session
+  settles it.
+- RG-10 Resume. Same conversation, copy, model and rights, new run directory; refused while the lease is
+  held. The next run's end replaces the previous one; consumption adds up.
+- RG-11 Result. `agents.session.result {id}` (read only): `id`, `tool`, `end`, `detail`, `answer`,
+  `model`, `runs`, `tokens_in`, `tokens_out`, `tokens_cached`, `cost_usd` (text), `ran_ms`, `denied`,
+  `handed_over`, `copy`, `branch`, `base`, `head`, `clean`. Absent facts are absent. For a tool without
+  reports `end` is `unread`. `agents.session.list` rows gain `run_end` (empty when unread).
+
+Out of scope: chaining phases (ST-252), routing and stored consumption history (ST-253), a dedicated
+Vibe home, confined roles, projects whose checks are not in the prefix list.
+
+## Tasks
+
+- T-1 `provider.rs` (RG-1, 7, 8 types), `Launcher::report`, `LaunchSpec::read_only`, `card::read_only`.
+- T-2 `adapters/vibe.rs`: command, rights, environment (pure functions), export reading, launcher.
+- T-3 `adapters/providers.rs`.
+- T-4 Wiring: `Agents::new`, `model` input, `tool`, quota gate, `agents.session.result`, `run_end`.
+- T-5 Contract and decision documents; live test against the real tool, ignored by default.
