@@ -22,6 +22,8 @@ pub enum ModelSource {
     ToolDefault,
     /// Chosen by the difficulty router (ST-137).
     Router,
+    /// Given at the launch, with `effort` (ST-251 RG-2).
+    Launch,
 }
 
 impl ModelSource {
@@ -30,6 +32,7 @@ impl ModelSource {
             ModelSource::Role => "role",
             ModelSource::ToolDefault => "tool_default",
             ModelSource::Router => "router",
+            ModelSource::Launch => "launch",
         }
     }
 
@@ -38,9 +41,10 @@ impl ModelSource {
             ModelSource::Role,
             ModelSource::ToolDefault,
             ModelSource::Router,
+            ModelSource::Launch,
         ]
         .into_iter()
-        .find(|m| m.as_str() == s)
+        .find(|x| x.as_str() == s)
     }
 }
 
@@ -129,4 +133,15 @@ pub fn gap(source: Option<ModelSource>, assigned: &str, effective: Option<&str>)
     source != Some(ModelSource::ToolDefault)
         && !assigned.is_empty()
         && effective.is_some_and(|e| !model_matches(assigned, e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ModelSource;
+
+    #[test]
+    fn the_launch_source_word() {
+        assert_eq!(ModelSource::Launch.as_str(), "launch");
+        assert_eq!(ModelSource::parse("launch"), Some(ModelSource::Launch));
+    }
 }

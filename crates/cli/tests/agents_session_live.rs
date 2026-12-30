@@ -12,20 +12,10 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use anvil_sqlite::{Options, SqliteStore};
+use anvil_core::Change;
 use serde_json::Value as Json;
+use support::agents::{Live, declare, run_untimed};
 use support::*;
-
-/// No 10 s limit: a real launch takes as long as the tool does.
-fn run_untimed(c: &mut Command) -> Run {
-    let out = c.output().unwrap();
-    Run {
-        code: out.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-    }
-}
 
 fn sh(dir: &Path, program: &str, args: &[&str]) {
     let out = Command::new(program)
@@ -36,8 +26,6 @@ fn sh(dir: &Path, program: &str, args: &[&str]) {
         .unwrap();
     assert!(out.status.success(), "{program} {args:?}: {out:?}");
 }
-
-type Live<'a> = &'a dyn Fn(&[&str]) -> (i32, Json);
 
 #[test]
 #[ignore = "ST-38a: local, needs Claude Code login"]
@@ -92,23 +80,6 @@ fn scratch(run: fn(Live, &Path, &str)) {
     if let Err(e) = result {
         std::panic::resume_unwind(e);
     }
-}
-
-fn declare(store: &Path, role: &str, model: &str, effort: &str) {
-    let s = SqliteStore::open(store, &Options::default()).unwrap();
-    let lcs: Vec<LocalChange> = [("model", model), ("effort", effort), ("set_at", "1")]
-        .iter()
-        .map(|(k, v)| LocalChange {
-            record: RecordId {
-                module: "agents".into(),
-                category: "role".into(),
-                id: role.into(),
-            },
-            change: Change::field(k, v.as_bytes()),
-            author: Author::System,
-        })
-        .collect();
-    ready(s.apply_local(1, &lcs)).expect("role");
 }
 
 fn run_live(live: &dyn Fn(&[&str]) -> (i32, Json), store: &Path, repo: &str) {

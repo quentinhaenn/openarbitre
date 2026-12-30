@@ -1,0 +1,101 @@
+{
+  "feature": "ST-251 · Launch a real Mistral Vibe session from Anvil and get its result",
+  "current_phase": "8_review",
+  "phases": {
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-251/01_sheet.md",
+      "by": "delegated orchestrator"
+    },
+    "5_da": {
+      "status": "done",
+      "by": "delegated orchestrator",
+      "file": ".ctdd/stories/ST-251/02_da.md"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "seal": {
+        "commit": "affffba9accb503bb9d1bd147df7d13dfc0ca161",
+        "sha256": {
+          "crates/agents/tests/adapter_vibe.rs": "9848b6b9cc14b0da414e0a38b0ee1bb45d73bb0ed4ae0d5f822ef023240b7eb6",
+          "crates/agents/src/adapters/vibe.rs": "d14fd13f2c051209676d5cea887d839b12e76d37a6fec3fa97e06c9718262826",
+          "crates/agents/src/adapters/providers.rs": "78d6a21d2c3e92a8d290748f565953014f7cf97e1796d51ffaeb93449334ab3d",
+          "crates/agents/src/provider.rs": "4a75170439564d2f3bdcac082c341aad9c7b9542eea0747155cd6fec2d401887",
+          "crates/agents/src/card.rs": "23b7cc7607c60a637c16e1de3bf1b3718b5df0c9567cc88c36ac67fa34b52dc9",
+          "crates/agents/src/role.rs": "0b816671408d154e7565dc9715645853fd59371225aa72da322227d0ff608797",
+          "crates/cli/src/wiring/agents_run_tests.rs": "cf704ee53bc0b5fa2d533161bee044c2cdbb76068d500e327c9e782c1a91959e",
+          "crates/cli/tests/agents_session.rs": "8b38f008ffa7e1702df40179a2ea91990003bdfccdb111183531b738c95443ab"
+        }
+      },
+      "note": "58 red tests observed by the orchestrator: 46 in anvil-agents, 12 in anvil. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file. Two Mistral Flash sessions wrote them; both were cut by their token limit, the first committed after a resume, the second's files were committed unchanged by the orchestrator. The resume test was contested by the orchestrator and corrected by its author before any implementation.",
+      "reseal": {
+        "commit": "e578637ac6249c827527ff7dc2d79fc581e24a17",
+        "sha256": {
+          "crates/agents/tests/adapter_vibe.rs": "af54aec423bd25f16a9cb8f657d658118d2197dd67c115d453dcbc191ff37c1e",
+          "crates/agents/src/adapters/vibe.rs": "0c49a8696507f71eede404f26aa788ec2d583ca74b6805361a550e0aebba51a3",
+          "crates/agents/src/adapters/providers.rs": "78d6a21d2c3e92a8d290748f565953014f7cf97e1796d51ffaeb93449334ab3d",
+          "crates/agents/src/provider.rs": "4a75170439564d2f3bdcac082c341aad9c7b9542eea0747155cd6fec2d401887",
+          "crates/agents/src/card.rs": "23b7cc7607c60a637c16e1de3bf1b3718b5df0c9567cc88c36ac67fa34b52dc9",
+          "crates/agents/src/role.rs": "0b816671408d154e7565dc9715645853fd59371225aa72da322227d0ff608797",
+          "crates/cli/src/wiring/agents_run_tests.rs": "892ad631f377fc0b590dc716a02b02456799040b349008c926a416659ae8f955",
+          "crates/cli/tests/agents_session.rs": "8b38f008ffa7e1702df40179a2ea91990003bdfccdb111183531b738c95443ab"
+        },
+        "note": "After the first implementation: a release test contested by the coder (outer result of block_on), and facts from the review and real runs. Amended by a test author session cut by its token limit; the orchestrator corrected the tool words of one test (its own wrong premise) and committed. Five red before the fixes."
+      }
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "Five fresh Mistral Nano sessions (launcher, wiring, review fixes, model rule, next run). Seals verified by the orchestrator after each."
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-251/03_review.md",
+      "note": "Two independent reviews, findings arbitrated. Delegated acceptance.",
+      "regression": {
+        "commit": "4b156f9924f3ce896bb2ad333f18f984a8c66d71",
+        "sha256": {
+          "crates/agents/tests/adapter_vibe.rs": "af54aec423bd25f16a9cb8f657d658118d2197dd67c115d453dcbc191ff37c1e",
+          "crates/agents/src/adapters/vibe.rs": "0f0514d71f67d3329df22a734f1dbe8b12b1bbf5440cd117d5aa7b7987f34947",
+          "crates/agents/src/adapters/providers.rs": "78d6a21d2c3e92a8d290748f565953014f7cf97e1796d51ffaeb93449334ab3d",
+          "crates/agents/src/provider.rs": "4a75170439564d2f3bdcac082c341aad9c7b9542eea0747155cd6fec2d401887",
+          "crates/agents/src/card.rs": "23b7cc7607c60a637c16e1de3bf1b3718b5df0c9567cc88c36ac67fa34b52dc9",
+          "crates/agents/src/role.rs": "0b816671408d154e7565dc9715645853fd59371225aa72da322227d0ff608797",
+          "crates/cli/src/wiring/agents_run_tests.rs": "3e809d9f8dfe8e16e9bd3db73ac44388b0f27ede6e52b4fbc3fd3f8735282a8b",
+          "crates/cli/tests/agents_session.rs": "8b38f008ffa7e1702df40179a2ea91990003bdfccdb111183531b738c95443ab"
+        }
+      }
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "Pure rules",
+      "started": "2026-12-30T12:06:37+01:00",
+      "at": "2026-12-30T14:08:43+01:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "Vibe launcher",
+      "started": "2026-12-30T12:06:37+01:00",
+      "at": "2026-12-30T14:08:43+01:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "Two providers behind one port",
+      "started": "2026-12-30T12:06:37+01:00",
+      "at": "2026-12-30T14:08:43+01:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "Launch, list, result, release",
+      "started": "2026-12-30T12:26:47+01:00",
+      "at": "2026-12-30T14:08:43+01:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "Contract and live run",
+      "started": "2026-12-30T13:47:19+01:00",
+      "at": "2026-12-30T14:08:43+01:00"
+    }
+  }
+}

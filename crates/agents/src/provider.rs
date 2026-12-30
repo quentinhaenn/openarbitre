@@ -1,0 +1,176 @@
+//! The model providers and the end of a run (ST-251 RG-1, 7, 8). Pure: no store, no tool.
+//! Rules: `.ctdd/stories/ST-251/01_sheet.md`.
+
+/// The tool a model runs on (RG-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    ClaudeCode,
+    Vibe,
+}
+
+impl Provider {
+    /// The word of the provider in a session record (`claude` or `vibe`, RG-2).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Provider::ClaudeCode => "claude",
+            Provider::Vibe => "vibe",
+        }
+    }
+}
+
+/// The provider of a model: `Vibe` for a model that starts with `mistral-`, else `ClaudeCode`
+/// (RG-1).
+pub fn provider_of(model: &str) -> Provider {
+    if model.starts_with("mistral-") {
+        Provider::Vibe
+    } else {
+        Provider::ClaudeCode
+    }
+}
+
+/// How a run ended (RG-7), read from the lease and the run's `export.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunEnd {
+    Working,
+    Finished,
+    Interrupted,
+    Budget,
+    Quota,
+    Failed,
+    Undetermined,
+}
+
+impl RunEnd {
+    /// The lower-case word of the end (RG-7), as the observation and the report spell it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RunEnd::Working => "working",
+            RunEnd::Finished => "finished",
+            RunEnd::Interrupted => "interrupted",
+            RunEnd::Budget => "budget",
+            RunEnd::Quota => "quota",
+            RunEnd::Failed => "failed",
+            RunEnd::Undetermined => "undetermined",
+        }
+    }
+}
+
+/// The consumption of the runs of a session (RG-8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tokens {
+    pub input: u64,
+    pub output: u64,
+    pub cached: u64,
+}
+
+/// What a launcher reports of a session (RG-8). Absent facts stay `None`, never 0.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunReport {
+    pub end: RunEnd,
+    /// The export's error message, else its stop reason, else empty.
+    pub detail: String,
+    /// The last run's last assistant message of the run log.
+    pub answer: String,
+    /// The export's `config.active_model`, else the model the launch asked for.
+    pub model: String,
+    /// How many runs the session has had.
+    pub runs: u32,
+    pub tokens: Option<Tokens>,
+    pub cost_usd: Option<f64>,
+    /// Summed over the runs, from their `started_at`/`ended_at`.
+    pub ran_ms: Option<u64>,
+    /// The warnings that start with `Tool call denied`, in run order (RG-8).
+    pub denied: Vec<String>,
+}
+
+/// The end of a run whose lease is free, from the export's outcome word and error code: the
+/// RG-7 rows after the lease. The adapter calls it only when the export is readable and of the
+/// same session, and passes an unknown word when a `finished` export has a non-zero exit code.
+pub fn end_of(outcome: &str, error_code: Option<&str>) -> RunEnd {
+    // RG-7: the quota row precedes every other row, whatever the outcome word.
+    if matches!(error_code, Some("usage_limit" | "model_billing_denied")) {
+        return RunEnd::Quota;
+    }
+    match outcome {
+        "finished" if error_code.is_none() => RunEnd::Finished,
+        "terminated" | "aborted" => RunEnd::Interrupted,
+        "turn_limit" | "token_limit" | "price_limit" | "deadline" | "length" => RunEnd::Budget,
+        "usage_error" | "config_error" | "infrastructure_failure" | "refusal" => RunEnd::Failed,
+        _ => RunEnd::Undetermined,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_of_models() {
+        assert_eq!(provider_of("mistral-5-0-nano"), Provider::Vibe);
+        assert_eq!(provider_of("mistral-"), Provider::Vibe);
+        assert_eq!(provider_of("mistral"), Provider::ClaudeCode);
+        assert_eq!(provider_of("Mistral-large"), Provider::ClaudeCode);
+        assert_eq!(provider_of("claude-sonnet-4"), Provider::ClaudeCode);
+        assert_eq!(provider_of(""), Provider::ClaudeCode);
+    }
+
+    #[test]
+    fn provider_words() {
+        assert_eq!(Provider::ClaudeCode.as_str(), "claude");
+        assert_eq!(Provider::Vibe.as_str(), "vibe");
+    }
+
+    #[test]
+    fn run_end_words() {
+        assert_eq!(RunEnd::Working.as_str(), "working");
+        assert_eq!(RunEnd::Finished.as_str(), "finished");
+        assert_eq!(RunEnd::Interrupted.as_str(), "interrupted");
+        assert_eq!(RunEnd::Budget.as_str(), "budget");
+        assert_eq!(RunEnd::Quota.as_str(), "quota");
+        assert_eq!(RunEnd::Failed.as_str(), "failed");
+        assert_eq!(RunEnd::Undetermined.as_str(), "undetermined");
+    }
+
+    #[test]
+    fn end_of_the_rg7_rows() {
+        // finished, exit 0, no error (the adapter checks the exit code and the session)
+        assert_eq!(end_of("finished", None), RunEnd::Finished);
+        // a finished export with an error code is not the clean finish
+        assert_eq!(end_of("finished", Some("usage_limit")), RunEnd::Quota);
+        assert_eq!(end_of("finished", Some("boom")), RunEnd::Undetermined);
+        // stopped by Anvil, terminated, aborted
+        assert_eq!(end_of("terminated", None), RunEnd::Interrupted);
+        assert_eq!(end_of("aborted", None), RunEnd::Interrupted);
+        // budget words
+        for word in [
+            "turn_limit",
+            "token_limit",
+            "price_limit",
+            "deadline",
+            "length",
+        ] {
+            assert_eq!(end_of(word, None), RunEnd::Budget, "{word}");
+        }
+        // any other end with a quota error code; the quota row precedes the failed row
+        assert_eq!(end_of("error", Some("usage_limit")), RunEnd::Quota);
+        assert_eq!(end_of("error", Some("model_billing_denied")), RunEnd::Quota);
+        assert_eq!(end_of("usage_error", Some("usage_limit")), RunEnd::Quota);
+        assert_eq!(
+            end_of("infrastructure_failure", Some("usage_limit")),
+            RunEnd::Quota
+        );
+        // failed words, without a quota code
+        for word in [
+            "usage_error",
+            "config_error",
+            "infrastructure_failure",
+            "refusal",
+        ] {
+            assert_eq!(end_of(word, None), RunEnd::Failed, "{word}");
+        }
+        // an unknown word
+        assert_eq!(end_of("error", None), RunEnd::Undetermined);
+        assert_eq!(end_of("mystery", None), RunEnd::Undetermined);
+        assert_eq!(end_of("", None), RunEnd::Undetermined);
+    }
+}

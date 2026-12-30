@@ -19,6 +19,9 @@ anvil-ctdd = { version = "0.1.0", path = "../ctdd", features = ["rt"] }
 name = "all"
 
 [[test]]
+name = "adapter_vibe"
+
+[[test]]
 name = "agents_law"
 
 [[test]]

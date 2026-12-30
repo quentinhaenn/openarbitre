@@ -414,6 +414,12 @@ pub(super) async fn release_session<S: Store>(
     id: &str,
 ) -> Result<(), ()> {
     let dir = data.join("sessions").join(id);
+    // RG-3: a Vibe run still holds its run.log; only a free or missing file lets go.
+    if anvil_agents::lease::probe(&dir.join("vibe").join("run.log"))
+        != anvil_agents::exec::Probe::Free
+    {
+        return Err(());
+    }
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

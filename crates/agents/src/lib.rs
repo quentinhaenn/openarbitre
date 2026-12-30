@@ -1,6 +1,8 @@
 pub mod adapters {
     pub mod claude_code;
     pub mod docker;
+    pub mod providers;
+    pub mod vibe;
 }
 pub mod app;
 pub mod card;
@@ -23,6 +25,7 @@ pub mod orchestrator;
 pub mod pack;
 pub mod pilot;
 pub mod precheck;
+pub mod provider;
 pub mod reconcile;
 pub mod refusal;
 pub mod reply;

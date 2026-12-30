@@ -34,6 +34,37 @@ pub fn git(dir: &std::path::Path, args: &[&str]) {
     assert!(out.status.success(), "{args:?}: {out:?}");
 }
 
+/// The live closure of the hand-run tests: `(exit code, data or error document)` of one call.
+pub type Live<'a> = &'a dyn Fn(&[&str]) -> (i32, Json);
+
+/// `run` without the hang limit: a real launch takes as long as the tool does.
+pub fn run_untimed(c: &mut Command) -> Run {
+    let out = c.output().unwrap();
+    Run {
+        code: out.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    }
+}
+
+/// The pilot's declaration of a role's model and effort, written directly (ST-38b).
+pub fn declare(store: &std::path::Path, role: &str, model: &str, effort: &str) {
+    let s = SqliteStore::open(store, &Options::default()).unwrap();
+    let lcs: Vec<LocalChange> = [("model", model), ("effort", effort), ("set_at", "1")]
+        .iter()
+        .map(|(k, v)| LocalChange {
+            record: RecordId {
+                module: "agents".into(),
+                category: "role".into(),
+                id: role.into(),
+            },
+            change: Change::field(k, v.as_bytes()),
+            author: Author::System,
+        })
+        .collect();
+    ready(s.apply_local(1, &lcs)).expect("role");
+}
+
 /// The pilot's acceptance of a card for `project`, as `agents.card.accept` records it
 /// (ST-192 RG-192-9): the fields of `agents/card/<scoped(project, role)>`.
 /// The card stamp a session of `role` carries when launched with the current card.
@@ -138,15 +169,26 @@ pub fn settings_token(argv_log: &str, session: &str) -> String {
         .to_string()
 }
 
+/// Project `p` owns `repo` (ST-134: records belong to the project of their repo).
+pub fn own_repo(store: &std::path::Path, repo: &str) {
+    use anvil_memory::ops::{self, Ctx as MemCtx};
+    let clock = SimClock::new(1_800_000_000_000);
+    let ctx = MemCtx::new(&clock, Author::UiUser, "declare");
+    let s = SqliteStore::open(store, &Options::default()).unwrap();
+    ready(ops::set_project(
+        &s,
+        &ctx,
+        "p",
+        "employer",
+        &[repo.to_string()],
+    ))
+    .unwrap();
+}
+
 impl Ctx {
     /// Project `p` owns the test repository (ST-134: records belong to the project of their repo).
     pub fn own_repo(&self) {
-        use anvil_memory::ops::{self, Ctx as MemCtx};
-        let clock = SimClock::new(1_800_000_000_000);
-        let ctx = MemCtx::new(&clock, Author::UiUser, "declare");
-        let s = SqliteStore::open(&self.store, &Options::default()).unwrap();
-        let repos = [self.copy()];
-        ready(ops::set_project(&s, &ctx, "p", "employer", &repos)).unwrap();
+        own_repo(&self.store, &self.copy());
     }
 
     pub fn cmd(&self, args: &[&str], vars: &[(&str, &str)]) -> Command {
