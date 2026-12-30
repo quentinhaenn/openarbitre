@@ -18,6 +18,7 @@ use anvil_agents::chantier::{
     decode_specs, encode_specs, validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
+use anvil_agents::delegation::After;
 use anvil_agents::delivery::concerned;
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
@@ -2570,6 +2571,15 @@ impl<R: anvil_core::Repo> Agents<R> {
         let digest = digest_of(&st.rec, &sheet.docs);
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
+        // RG-252-9: what follows the ended run of the held session, before the view is computed
+        if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
+            facts.after = Some(ended.after);
+            if let After::Hold(word) = ended.after
+                && let Value::Object(o) = &mut out
+            {
+                o.insert("hold".into(), Value::Str(word.into()));
+            }
+        }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
             facts.rebind = read;
@@ -2628,6 +2638,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let g = gather(st, &seen, &reg);
                     let mut facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
                     self.review_facts(ctx, st, &mut facts).await?;
+                    // RG-252-9: the hold of an ended run, before the view is computed
+                    if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
+                        facts.after = Some(ended.after);
+                        if let After::Hold(word) = ended.after {
+                            fields.push(("hold", text(word)));
+                        }
+                    }
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
                     fields.extend(g.refusal.map(|r| ("launch_refused", served_refusal(r))));
@@ -3531,18 +3548,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             {
                 let lock = seal_at(copy, skel, &cited).map_err(precheck_failed)?;
                 // a sealed test that cannot run here is `not_run`: it refuses the hand-over
-                let tests = lock.tests.clone();
-                if !tests.is_empty() {
-                    let lock = anvil_ctdd::lock::Lock {
-                        tests,
-                        files: lock.files,
-                    };
-                    let bad = anvil_ctdd::lock::check_green(&lock, &run_sealed(copy, &lock.tests));
-                    if !bad.is_empty() {
-                        let what: Vec<_> = bad.iter().map(|v| v.subject.as_str()).collect();
-                        let why = format!("sealed tests not green: {}", what.join(", "));
-                        return Err(ActionError::refusal(bad[0].kind.name(), why));
-                    }
+                let bad = anvil_ctdd::lock::check_green(&lock, &run_sealed(copy, &lock.tests));
+                if !bad.is_empty() {
+                    let what: Vec<_> = bad.iter().map(|v| v.subject.as_str()).collect();
+                    let why = format!("sealed tests not green: {}", what.join(", "));
+                    return Err(ActionError::refusal(bad[0].kind.name(), why));
                 }
             }
         }

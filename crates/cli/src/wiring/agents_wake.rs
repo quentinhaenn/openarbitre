@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
-use anvil_agents::launcher::{Capability, LaunchError, Resumed};
+use anvil_agents::delegation::continue_run;
+use anvil_agents::launcher::{Capability, LaunchError, Read, Resumed};
 use anvil_agents::pilot::{Extension, Facts};
 use anvil_agents::reply::{CopyCheck, State as Answer, reading};
 use anvil_agents::resource::same_path;
@@ -877,6 +878,23 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ctx.store.apply(&w).await.map_err(map_apply)?;
                 continue;
             };
+            // RG-252-8: a continue push queued for a run the session has left behind is stale
+            if p.kind == "continue"
+                && let Some(tool_ref) = &rec.tool_ref
+                && let Read::Seen(run) = self.launcher.report(tool_ref)
+                && Some(run.runs) != continue_run(&p.id)
+            {
+                let w = record(
+                    PUSH,
+                    &p.id,
+                    vec![
+                        ("state", "skipped".into()),
+                        ("error", "run already started".into()),
+                    ],
+                );
+                ctx.store.apply(&w).await.map_err(map_apply)?;
+                continue;
+            }
             let plan = plan_delivery(state_now(rec.state, at, now, cfg.a_session_ms));
             let expected = match plan {
                 Delivery::Wait(_) => continue,
