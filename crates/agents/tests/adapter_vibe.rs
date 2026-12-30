@@ -289,7 +289,8 @@ fn expected_mcp_servers() -> serde_json::Value {
         "transport": "stdio",
         "command": "/usr/bin/anvil",
         "args": ["mcp", "serve"],
-        "env": {"ANVIL_SESSION_TOKEN": "session-token-1"}
+        "env": {"ANVIL_SESSION_TOKEN": "session-token-1"},
+        "tool_timeout_sec": 1800
     }])
 }
 
@@ -967,6 +968,7 @@ fn assert_vibe_settings(env: &HashMap<String, String>) {
     );
 }
 
+// CTDD: RG-252-12
 #[test]
 fn the_rights_of_a_read_write_launch_reach_the_run() {
     let f = Fake::new("rights-rw", "exit 0");
@@ -1071,6 +1073,7 @@ fn the_rights_of_a_read_only_launch_reach_the_run() {
     assert_vibe_settings(&env);
 }
 
+// CTDD: RG-252-12
 #[test]
 fn ambient_tokens_never_reach_the_run() {
     if std::env::var("ANVIL_ST251_AMBIENT_CHILD").is_ok() {

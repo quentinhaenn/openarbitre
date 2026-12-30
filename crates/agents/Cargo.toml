@@ -64,6 +64,9 @@ name = "transition"
 name = "view"
 
 [[test]]
+name = "view_props"
+
+[[test]]
 name = "work_doc"
 
 [[test]]

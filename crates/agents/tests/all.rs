@@ -51,8 +51,6 @@ mod router;
 mod session;
 #[path = "session_verbs.rs"]
 mod session_verbs;
-#[path = "view_props.rs"]
-mod view_props;
 #[path = "view_ties.rs"]
 mod view_ties;
 #[path = "wake.rs"]

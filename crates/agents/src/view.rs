@@ -755,6 +755,7 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
             base(),
         ));
     }
+    // ST-252 RG-252-1: the `delegate`/`undelegate` row is pushed here, just before `abandon`.
     if ok(PilotEvent::Abandon) {
         rows.push(verb(
             "abandon",

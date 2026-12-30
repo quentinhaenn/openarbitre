@@ -52,7 +52,8 @@ fn at_of_reads_the_row_of_the_record() {
 }
 
 /// RG-208-11 read literally (`Back` is `back-q`, admitted on `to_validate` only: RG-208-12).
-/// `Delegate` (RG-252-1) is refused on every row until the coder admits it.
+/// `Delegate` states its RG-252-1 final cells: admitted in progress and to validate, refused
+/// on all validated, `chantier_ended` on final.
 // CTDD: TR-04, RG-208-11
 #[test]
 fn table_cells_match_rg_208_11() {
@@ -61,11 +62,11 @@ fn table_cells_match_rg_208_11() {
     let rows: [(RecordRow, [Cell; 11]); 4] = [
         (
             RecordRow::InProgress,
-            [O, ptr, O, ptr, O, O, ptr, O, O, O, ptr],
+            [O, ptr, O, ptr, O, O, ptr, O, O, O, O],
         ),
         (
             RecordRow::ToValidate,
-            [ptr, O, O, O, O, O, ptr, O, O, R(PHASE_WAITING), ptr],
+            [ptr, O, O, O, O, O, ptr, O, O, R(PHASE_WAITING), O],
         ),
         (
             RecordRow::AllValidated,

@@ -1221,6 +1221,7 @@ mod tests {
         }
     }
 
+    // CTDD: RG-252-12
     #[test]
     fn mcp_servers_of_anvil() {
         let mcp = json!({"mcpServers": {"anvil": {
@@ -1235,7 +1236,8 @@ mod tests {
                 "transport": "stdio",
                 "command": "/usr/bin/anvil",
                 "args": ["mcp", "serve"],
-                "env": {"ANVIL_SESSION_TOKEN": "tok"}
+                "env": {"ANVIL_SESSION_TOKEN": "tok"},
+                "tool_timeout_sec": 1800
             }])
         );
         assert_eq!(mcp_servers(&json!({"mcpServers": {}})), json!([]));

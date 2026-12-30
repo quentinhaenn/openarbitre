@@ -668,20 +668,23 @@ fn waiting_pilot_is_in_raised_for_to_validate() {
 
 // ---- T-4: actions = the dry-run set ----
 
-const BUSY: [&str; 6] = [
+const BUSY: [&str; 7] = [
     "reopen-sheet",
     "reopen-da",
     "reopen-skeleton",
     "reopen-code",
     "amend",
+    "delegate",
     "abandon",
 ];
 
+// CTDD: RG-252-1
 #[test]
 fn at10_code_busy_holder() {
     assert_eq!(s0().actions(), ids(&BUSY));
 }
 
+// CTDD: RG-252-1
 #[test]
 fn at10_code_no_record_adds_resume_first() {
     let mut want = vec!["resume"];
@@ -689,6 +692,7 @@ fn at10_code_no_record_adds_resume_first() {
     assert_eq!(Scene::of(at10_code_in_progress()).actions(), ids(&want));
 }
 
+// CTDD: RG-252-1
 #[test]
 fn lost_holder_has_no_resume() {
     let s =
@@ -696,16 +700,25 @@ fn lost_holder_has_no_resume() {
     assert_eq!(s.actions(), ids(&BUSY));
 }
 
+// CTDD: RG-252-1
 #[test]
 fn list_at12_sheet_to_validate() {
     let mut s = Scene::of(at12_sheet_to_validate());
     s.name = "at-12".into();
     assert_eq!(
         s.actions(),
-        ids(&["validate", "resume", "reopen-sheet", "amend", "abandon"])
+        ids(&[
+            "validate",
+            "resume",
+            "reopen-sheet",
+            "amend",
+            "delegate",
+            "abandon"
+        ])
     );
 }
 
+// CTDD: RG-252-1
 #[test]
 fn list_at10_code_to_validate() {
     let s = Scene::of(at10_code_to_validate());
@@ -722,6 +735,7 @@ fn list_at10_code_to_validate() {
             "reopen-skeleton",
             "reopen-code",
             "amend",
+            "delegate",
             "abandon"
         ])
     );
@@ -768,6 +782,7 @@ fn rebind_is_listed_with_the_head_the_base_and_the_target_read_now() {
     assert!(!s.actions().contains(&"rebind".to_string()));
 }
 
+// CTDD: RG-252-1
 #[test]
 fn end_rows() {
     let tail = |s: &Scene| s.actions().last().cloned().unwrap();
@@ -810,6 +825,7 @@ fn end_rows() {
             "reopen-code",
             "amend",
             "end",
+            "delegate",
             "abandon"
         ])
     );
