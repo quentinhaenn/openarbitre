@@ -75,7 +75,15 @@ fn grant(f: &Fx, c: &str) {
 /// A planted session `id` of `c` at the current attempt, in `role`, on `tool`, its record in
 /// `state`, the tool listing `an-<id>` as `words`; returns its tool reference. No copy field: the
 /// prechecks that read a copy do not run.
-fn plant(f: &Fx, id: &str, c: &str, role: &str, tool: &str, words: (&str, &str, &str), state: &str) -> String {
+fn plant(
+    f: &Fx,
+    id: &str,
+    c: &str,
+    role: &str,
+    tool: &str,
+    words: (&str, &str, &str),
+    state: &str,
+) -> String {
     let name = format!("an-{id}");
     let copy = f.dir.join("copy").join(id);
     std::fs::create_dir_all(&copy).unwrap();
@@ -238,7 +246,9 @@ fn blocking(v: &Value) -> (String, String, Vec<String>) {
 /// The `list` row of `c`.
 fn list_row(f: &Fx, c: &str) -> Value {
     let out = f.run(LIST, &[], &[]).expect("list");
-    let Value::Object(o) = &out else { panic!("{out:?}") };
+    let Value::Object(o) = &out else {
+        panic!("{out:?}")
+    };
     let Some(Value::List(rows)) = o.get("chantiers") else {
         panic!("{out:?}")
     };
@@ -250,7 +260,9 @@ fn list_row(f: &Fx, c: &str) -> Value {
 
 /// `(chantier, session, attempt)` of every launched row of a reconcile report.
 fn launched(out: &Value) -> Vec<(String, String, String)> {
-    let Value::Object(o) = out else { panic!("{out:?}") };
+    let Value::Object(o) = out else {
+        panic!("{out:?}")
+    };
     let Some(Value::List(rows)) = o.get("launched") else {
         panic!("{out:?}")
     };
@@ -300,7 +312,10 @@ fn hand_over(f: &Fx, sid: &str, c: &str, extra: &[(&str, &str)]) -> Value {
 /// the action's own write would close it.
 fn pilot_validates_sheet(f: &Fx, c: &str) {
     let decision = f.field("chantier", c, "decision");
-    let step = f.get(c).decide("validate", f.clock.now()).expect("validated");
+    let step = f
+        .get(c)
+        .decide("validate", f.clock.now())
+        .expect("validated");
     f.put(c, &step.next);
     if !decision.is_empty() {
         f.put_field("chantier", c, "decision", "");
@@ -323,7 +338,15 @@ fn an_ended_run_is_continued_once_per_run_then_held() {
     let f = world("cont-once");
     f.up_to(C, 3); // code in progress, attempt 4
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     let launched_before = f.sim.launched().len();
 
@@ -371,7 +394,15 @@ fn a_quota_run_holds_and_show_serves_the_word() {
     let f = world("cont-quota");
     f.up_to(C, 3);
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
     f.sim.set_report("an-s-1", report(RunEnd::Quota, 1));
     reconcile(&f);
     assert_eq!(
@@ -389,7 +420,15 @@ fn a_run_stopped_by_the_pilot_holds() {
     let f = world("cont-stopped");
     f.up_to(C, 3);
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
     f.put_field("session", "s-1", "stopped_by", "pilot");
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     reconcile(&f);
@@ -408,7 +447,15 @@ fn a_waiting_question_queues_no_continuation() {
     let f = world("cont-question");
     f.up_to(C, 3);
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     // control: with nothing waiting, the ended run is continued (red until RG-252-8 is written)
     reconcile(&f);
@@ -430,7 +477,15 @@ fn a_waiting_question_queues_no_continuation() {
 fn an_item_without_a_delegation_is_left_as_today() {
     let f = world("cont-nodeleg");
     f.up_to(C, 3);
-    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     reconcile(&f);
     assert_eq!(
@@ -441,7 +496,11 @@ fn an_item_without_a_delegation_is_left_as_today() {
     // control: once the delegation is granted, the same ended run is continued
     grant(&f, C);
     reconcile(&f);
-    assert_eq!(pushes(&f, "s-1").len(), 1, "the delegated twin is continued");
+    assert_eq!(
+        pushes(&f, "s-1").len(),
+        1,
+        "the delegated twin is continued"
+    );
 }
 
 // CTDD: RG-252-8
@@ -450,7 +509,15 @@ fn a_claude_session_without_a_report_is_left_as_today() {
     let f = world("cont-claude");
     f.up_to(C, 3);
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "claude", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "claude",
+        ("", "stopped", ""),
+        "stopped",
+    );
     // no report scripted: a Claude session gives none (RG-252-8)
     reconcile(&f);
     assert_eq!(
@@ -473,13 +540,24 @@ fn a_hold_raises_no_live_session_even_while_the_record_runs() {
     let f = world("show-hold");
     f.up_to(C, 3);
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "vibe", ("busy", "blocked", ""), "active");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("busy", "blocked", ""),
+        "active",
+    );
     f.sim.set_report("an-s-1", report(RunEnd::Quota, 1));
     let shown = show(&f, C);
     assert_eq!(bool_of(&shown, "delegated"), Some(true));
     assert_eq!(txt(&shown, "hold"), "quota");
     let (cond, owner, detail) = blocking(&shown);
-    assert_eq!((cond.as_str(), owner.as_str()), ("no_live_session", "pilot"));
+    assert_eq!(
+        (cond.as_str(), owner.as_str()),
+        ("no_live_session", "pilot")
+    );
     assert!(!detail.iter().any(|c| c == "working"), "{detail:?}");
     // `list` serves the same words
     let row = list_row(&f, C);
@@ -493,16 +571,24 @@ fn a_due_continuation_raises_launch_pending_not_no_live_session() {
     let f = world("show-due");
     f.up_to(C, 3);
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     let shown = show(&f, C);
     assert_eq!(txt(&shown, "hold"), "", "a due continuation is not a hold");
     let (cond, owner, detail) = blocking(&shown);
-    assert_eq!((cond.as_str(), owner.as_str()), ("launch_pending", "system"));
-    assert!(
-        !detail.iter().any(|c| c == "no_live_session"),
-        "{detail:?}"
+    assert_eq!(
+        (cond.as_str(), owner.as_str()),
+        ("launch_pending", "system")
     );
+    assert!(!detail.iter().any(|c| c == "no_live_session"), "{detail:?}");
 }
 
 // CTDD: RG-252-8
@@ -511,7 +597,15 @@ fn a_continue_push_for_a_run_already_past_is_skipped_and_starts_nothing() {
     let f = world("cont-stale");
     f.up_to(C, 3);
     grant(&f, C);
-    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     let launched_before = f.sim.launched().len();
     reconcile(&f);
@@ -582,7 +676,13 @@ fn an_undetermined_run_is_stopped_once_then_continued() {
 #[test]
 fn a_delegated_item_runs_its_whole_cycle_without_the_pilot() {
     let f = world("full-cycle");
-    for role in ["planner", "devil-advocate", "skeleton", "codeur", "reviewer"] {
+    for role in [
+        "planner",
+        "devil-advocate",
+        "skeleton",
+        "codeur",
+        "reviewer",
+    ] {
         f.run(
             "agents.role.set",
             &[("role", role), ("model", "mistral-large-2"), ("effort", "")],
@@ -596,7 +696,11 @@ fn a_delegated_item_runs_its_whole_cycle_without_the_pilot() {
     // attempt 1, the sheet: started by the System reconciliation, handed over by its session
     let s1 = started(&f, 1);
     let out = hand_over(&f, &s1, C, &[]);
-    assert_eq!(txt(&out, "state"), "to_validate", "the sheet is the pilot's");
+    assert_eq!(
+        txt(&out, "state"),
+        "to_validate",
+        "the sheet is the pilot's"
+    );
     assert_eq!(open_decisions(&f), 1, "the sheet waits for the pilot");
     pilot_validates_sheet(&f, C);
 
@@ -613,7 +717,11 @@ fn a_delegated_item_runs_its_whole_cycle_without_the_pilot() {
             "validated",
             "{phase} is decided by the system in the same write"
         );
-        assert_eq!(open_decisions(&f), 0, "no decision item on the way ({phase})");
+        assert_eq!(
+            open_decisions(&f),
+            0,
+            "no decision item on the way ({phase})"
+        );
         sessions.push(sid);
     }
 
@@ -667,7 +775,15 @@ fn a_review_sent_back_to_code_starts_code_again_with_the_note_in_its_prompt() {
     let f = world("back-code");
     f.up_to(C, 4); // review in progress, attempt 9
     grant(&f, C);
-    plant(&f, "s-r", C, "reviewer", "vibe", ("busy", "blocked", ""), "active");
+    plant(
+        &f,
+        "s-r",
+        C,
+        "reviewer",
+        "vibe",
+        ("busy", "blocked", ""),
+        "active",
+    );
     prove(&f, "s-r");
     const NOTE: &str = "fix the edge case";
     f.run_as(
@@ -686,12 +802,19 @@ fn a_review_sent_back_to_code_starts_code_again_with_the_note_in_its_prompt() {
         ("reopened", "code", "system"),
         "the system reopens code in the same write"
     );
-    assert_eq!(last.note, NOTE, "the reopened entry carries the verdict's note");
+    assert_eq!(
+        last.note, NOTE,
+        "the reopened entry carries the verdict's note"
+    );
     let submitted = &rec.history[rec.history.len() - 2];
     assert_eq!(submitted.kind, "submitted");
     assert_eq!(submitted.verdict, "back-code");
     assert_eq!(submitted.note, NOTE);
-    assert_eq!(open_decisions(&f), 0, "the system decides: no decision item");
+    assert_eq!(
+        open_decisions(&f),
+        0,
+        "the system decides: no decision item"
+    );
     // code starts again on the owed launch of the next reconciliation, the note in its prompt
     let out = reconcile(&f);
     let rows = launched(&out);
@@ -758,7 +881,11 @@ fn a_crash_right_after_a_submits_write_loses_nothing_and_repeats_nothing() {
         (last.kind.as_str(), last.phase.as_str(), last.by.as_str()),
         ("validated", "da", "system")
     );
-    assert_eq!(open_decisions(&f), 0, "the system decides: no decision item");
+    assert_eq!(
+        open_decisions(&f),
+        0,
+        "the system decides: no decision item"
+    );
     assert_eq!(
         f.session_ids().len(),
         1,
@@ -787,8 +914,24 @@ fn an_accepted_hand_over_queues_no_push_for_a_vibe_session_and_one_for_a_claude_
     let f = world("handover-push");
     f.up_to(C, 3);
     f.up_to("d", 3);
-    plant(&f, "s-v", C, "codeur", "vibe", ("busy", "blocked", ""), "active");
-    plant(&f, "s-c", "d", "codeur", "claude", ("busy", "blocked", ""), "active");
+    plant(
+        &f,
+        "s-v",
+        C,
+        "codeur",
+        "vibe",
+        ("busy", "blocked", ""),
+        "active",
+    );
+    plant(
+        &f,
+        "s-c",
+        "d",
+        "codeur",
+        "claude",
+        ("busy", "blocked", ""),
+        "active",
+    );
     prove(&f, "s-v");
     prove(&f, "s-c");
     let out = f
