@@ -1,0 +1,44 @@
+# ST-2531 zones: format in CONTRIBUTING.md and docs/ci.md. A file not listed gets Full.
+# Always Full by scripts/full-paths.toml: crates/agents/src/{chantier,launcher}.rs,
+# crates/cli/src/wiring/{agents_session,agents_chantier,agents_wake}.rs.
+# Full here: the item record and its budget, the hold and gate decisions, the run
+# limits and the kept figures (money), the pilot-only list.
+Full = [
+  "crates/agents/src/chantier.rs",
+  "crates/agents/src/launcher.rs",
+  "crates/agents/src/delegation.rs",
+  "crates/agents/src/reconcile.rs",
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/settings.rs",
+  "crates/agents/src/provider.rs",
+  "crates/agents/src/cost.rs",
+  "crates/agents/src/adapters/vibe.rs",
+  "crates/cli/src/wiring/agents_session.rs",
+  "crates/cli/src/wiring/agents_chantier.rs",
+  "crates/cli/src/wiring/agents_wake.rs",
+  "crates/cli/src/wiring/agents_delegation.rs",
+  "crates/cli/src/wiring/agents_reconcile.rs",
+  "crates/cli/src/wiring/agents_end.rs",
+  "crates/cli/tests/pilot_only/ST-253.txt",
+]
+Std = [
+  "crates/agents/src/adapters/providers.rs",
+  "crates/agents/src/adapters/claude_code.rs",
+  "crates/cli/src/wiring/agents_run.rs",
+  "crates/agents/tests/adapter_vibe.rs",
+  "crates/agents/tests/delegation.rs",
+  "crates/agents/tests/chantier.rs",
+  "crates/agents/tests/cost.rs",
+  "crates/cli/src/wiring/agents_chantier_tests.rs",
+  "crates/cli/src/wiring/agents_delegation_tests.rs",
+  "crates/cli/src/wiring/agents_bound_tests.rs",
+  "crates/cli/src/wiring/agents_run_tests.rs",
+  "crates/cli/tests/agents_session.rs",
+  "crates/cli/tests/agents_wake.rs",
+  "crates/cli/tests/agents_chantier.rs",
+]
+Gen = [
+  "crates/agents/src/lib.rs",
+  "docs/contract/ST-253.md",
+  ".ctdd/stories/ST-2531/**",
+]
