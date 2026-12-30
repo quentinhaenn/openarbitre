@@ -15,9 +15,10 @@
     "6_skeleton": {
       "status": "done",
       "seal": {
-        "commit": "b0406dd0cb3bc43056e9d3373ba610f205c446d9",
+        "commit": "6f8c5b579d3802ebb2dadbe2503dc2e95888de40",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
+          "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
           "crates/agents/src/chantier.rs": "36c079eb32673970e8d80bceb21bd1076955d840e2ada9ef74669ac125ce3f53",
           "crates/agents/src/machine.rs": "aa8ad66325400824556ba8c21db5efcc66e8ef3e0901c3cc13ac1e30dac557d5",
           "crates/agents/tests/adapter_vibe.rs": "984cbde6fe23a7522209ed82d6a8fa43954f1d956e86c7030700951a10c40dfa",
@@ -30,16 +31,17 @@
           "crates/agents/tests/view_props.rs": "5e57c557733804071d4b0525e3a3ebd77405a24caad3377bc1ee97b55720c3ed",
           "crates/cli/src/wiring/agents_chantier_tests.rs": "ae90ceee5d852e6b06d4229d8ee4410c22216ac618cdb0ae0bb63f2bfb073a14",
           "crates/cli/src/wiring/agents_delegation_cycle_tests.rs": "0cf83d56a9a8fbc4e186bdbb1a6f0a8669394a65a9a91ca7ef57d9ccbb8933b7",
-          "crates/cli/src/wiring/agents_delegation_tests.rs": "1ad83ce0a0e0b8eeaba3c995a6b4ec0f2e698103187a681af34df25179b1337f",
+          "crates/cli/src/wiring/agents_delegation_tests.rs": "79da67e54b12d7a647500124c65dde6e6caf53f7abb545784fa55db709213d3f",
+          "crates/cli/src/wiring/agents_gate_tests.rs": "8b62d2d882020e1bee63e686b94c7a0f00637cd55234e089840486b613f44393",
           "crates/ctdd/tests/all.rs": "8e8abc7cb7e43d41f1a2e762a436e16b1001294436b6dbd9c892103cdb853b47",
           "crates/ctdd/tests/lock.rs": "a50022717099cb536e6639da2220ffa74be1fb9f8d5e4d16cb6e876bc7dcd8a6"
         }
       },
-      "note": "Domain half: 46 red tests observed by the orchestrator (1063 run), written by one Mistral Flash session cut once by its token limit and continued. After the coder's hand-over the orchestrator sent row 2 back to its author (it asked for a decision refused today) with three new cases (auto phases, the skeleton's base), then one wrong attempt value; resealed. Wiring half: 15 red tests of the actions and of the proof, then 14 of the cycle, 1 of show and 26 of the served view, observed by the orchestrator; two Mistral Flash sessions, each cut by the token limit and continued. The contested-test case was sent back once (no delegation in its record). The 25 golden files gain the delegate row by a script of the orchestrator, computed from the sheet, not from the output. The call-recipe test showed that the rows must serve no option: expectation corrected by its author. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file."
+      "note": "Domain half: 46 red tests observed by the orchestrator (1063 run), written by one Mistral Flash session cut once by its token limit and continued. After the coder's hand-over the orchestrator sent row 2 back to its author (it asked for a decision refused today) with three new cases (auto phases, the skeleton's base), then one wrong attempt value; resealed. Wiring half: 15 red tests of the actions and of the proof, then 14 of the cycle, 1 of show and 26 of the served view, observed by the orchestrator; two Mistral Flash sessions, each cut by the token limit and continued. The contested-test case was sent back once (no delegation in its record). The 25 golden files gain the delegate row by a script of the orchestrator, computed from the sheet, not from the output. The call-recipe test showed that the rows must serve no option: expectation corrected by its author. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file. The first wiring coder skipped a sealed test whose package has no manifest, to please old fixtures: refused by the orchestrator. A fresh Mistral Flash author wrote the red test of that hole and gave the fixtures a real package; no assertion changed."
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "Domain half: one fresh Mistral Nano session. Its first version widened decide_with to please a wrong test and could panic on an auto last phase: both refused by the orchestrator and corrected."
+      "note": "Domain half: one fresh Mistral Nano session. Its first version widened decide_with to please a wrong test and could panic on an auto last phase: both refused by the orchestrator and corrected. Wiring half: three fresh Mistral Nano sessions (actions and proof; view and push; continuation, on a closed plan of the orchestrator)."
     }
   }
 }
