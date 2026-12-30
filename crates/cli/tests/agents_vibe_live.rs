@@ -169,7 +169,7 @@ fn run_live(live: Live, store: &Path, repo: &str) {
         "--id",
         &id,
         "--prompt",
-        "Answer with the content of hello.txt only.",
+        "Call the tool mcp__anvil__agents_report once with chantier `vibe-live` and done [\"live=hello read\"]. Then answer with the content of hello.txt only.",
     ]);
     assert_eq!(code, 0, "resume: {d}");
     println!("resume: {d}");
@@ -183,6 +183,9 @@ fn run_live(live: Live, store: &Path, repo: &str) {
         d["answer"].as_str().is_some_and(|a| a.contains("anvil")),
         "{d}"
     );
+
+    // the session reached Anvil's own tools with its identity: it returned something
+    assert_eq!(d["handed_over"].as_bool(), Some(true), "{d}");
 
     // 3. the stop: a second session interrupted mid-run, no child left
     let (code, d) = live(&[

@@ -387,6 +387,95 @@ fn at_95_percent_a_mistral_launch_passes_and_a_claude_one_is_refused() {
 }
 
 #[test]
+fn an_agent_may_name_a_mistral_model_only() {
+    let f = fixture("agent-model");
+    let agent = Some("s-agent");
+    // a Claude model named by an agent is refused `model_reserved`, nothing starts
+    let e = f
+        .call_as(
+            agent,
+            LAUNCH,
+            val(
+                &[
+                    ("chantier", "c1"),
+                    ("repo", "/r"),
+                    ("role", "story-writer"),
+                    ("model", "claude-sonnet-4"),
+                ],
+                &[],
+            ),
+        )
+        .expect_err("a refusal");
+    assert_eq!(e.id(), "model_reserved");
+    assert!(f.sim.launched().is_empty(), "no launch");
+    {
+        let ctx = f.ctx(None);
+        let n = block_on(ctx.store.records("session"))
+            .expect("ready")
+            .expect("loads")
+            .len();
+        assert_eq!(n, 0, "no session record");
+    }
+    // a Mistral model named by an agent starts
+    let out = f
+        .call_as(
+            agent,
+            LAUNCH,
+            val(
+                &[
+                    ("chantier", "c2"),
+                    ("repo", "/r"),
+                    ("role", "story-writer"),
+                    ("model", "mistral-large-2"),
+                ],
+                &[],
+            ),
+        )
+        .expect("the Mistral launch starts");
+    assert_eq!(txt(&out, "result"), "started");
+    // the pilot keeps the choice
+    let out = f
+        .launch(&[
+            ("chantier", "c3"),
+            ("repo", "/r"),
+            ("role", "story-writer"),
+            ("model", "claude-sonnet-4"),
+        ])
+        .expect("the pilot's launch starts");
+    assert_eq!(txt(&out, "result"), "started");
+}
+
+#[test]
+fn at_95_percent_a_role_declared_on_mistral_passes_without_a_model_input() {
+    let f = fixture("quota-declared");
+    f.call(
+        ROLE_SET,
+        &[("role", "story-writer"), ("model", "mistral-medium-3")],
+    )
+    .expect("declared");
+    for (k, v) in [
+        ("five_hour_pct", "95"),
+        ("five_hour_resets", "9000000000000"),
+        ("five_hour_at", "1000000"),
+    ] {
+        f.put("usage", "claude-code", vec![(k, v.into())]);
+    }
+    let out = f
+        .call_as(
+            Some("s-agent"),
+            LAUNCH,
+            val(
+                &[("chantier", "c"), ("repo", "/r"), ("role", "story-writer")],
+                &[],
+            ),
+        )
+        .expect("the declared Mistral model is known before the gate");
+    assert_eq!(txt(&out, "result"), "started");
+    let spec = f.sim.launched().pop().expect("a launch");
+    assert_eq!(spec.model.as_deref(), Some("mistral-medium-3"));
+}
+
+#[test]
 fn read_only_rights_follow_the_role_card() {
     // (role, phases of the built-in cycle validated before the launch, read_only)
     for (role, n, want) in [
