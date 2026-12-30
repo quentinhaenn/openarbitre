@@ -23,6 +23,7 @@ use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, Finding};
+use anvil_agents::provider::Provider;
 use anvil_agents::reconcile::{
     Class, Held, HeldRec, StoredRefusal, class_of, decision_check, resume_sessions,
 };
@@ -3377,9 +3378,13 @@ impl<R: anvil_core::Repo> Agents<R> {
             },
             async |pair: &(Stored, Rec), step: &Step, now: u64| {
                 let (st, by) = pair;
-                let key = push_key(&st.key, "handover", &step.next.rev().to_string());
-                let body = push_text(&PushKind::Handover, &key);
-                let mut extra = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
+                // RG-252-12: a Vibe session ends by itself after a hand-over: no closing push.
+                let mut extra = Vec::new();
+                if by.tool != Provider::Vibe.as_str() {
+                    let key = push_key(&st.key, "handover", &step.next.rev().to_string());
+                    let body = push_text(&PushKind::Handover, &key);
+                    extra = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
+                }
                 // Lock and zone go in the entry's batch (ST-197 RG-197-23, RG-197-26).
                 let story = |category: &str, field: &str, value: String| {
                     let fields = vec![
@@ -3400,6 +3405,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             },
         )
         .await?;
+        // RG-252-13: the seam right after the submit's write, before the output is returned.
+        self.seam("submitted");
         let next = step.next;
         let state = next
             .phases
@@ -3523,13 +3530,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 && let Some(skel) = st.rec.handed_over("skeleton")
             {
                 let lock = seal_at(copy, skel, &cited).map_err(precheck_failed)?;
-                // a sealed test whose package is not in the copy cannot run here: no finding
-                let tests: Vec<Sealed> = lock
-                    .tests
-                    .iter()
-                    .filter(|s| package_manifest(copy, &s.symbol).is_some())
-                    .cloned()
-                    .collect();
+                // a sealed test that cannot run here is `not_run`: it refuses the hand-over
+                let tests = lock.tests.clone();
                 if !tests.is_empty() {
                     let lock = anvil_ctdd::lock::Lock {
                         tests,
