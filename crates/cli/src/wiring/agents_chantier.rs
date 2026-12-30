@@ -3545,7 +3545,17 @@ impl<R: anvil_core::Repo> Agents<R> {
             && st.rec.delegated()
             && checked.lock.as_ref().is_some_and(|l| l.tests.is_empty())
         {
-            let why = format!("{name}: the skeleton seals no test of the cited rules");
+            let cited = cited_of(sheet, &num);
+            let rules = cited
+                .iter()
+                .take(20)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
+            let first = cited.first().cloned().unwrap_or_default();
+            let why = format!(
+                "{name}: the skeleton seals no test of the cited rules ({rules}): tag each test with its rule, `// CTDD: {first}`, on the line right above `#[test]`, not inside the function"
+            );
             return Err(ActionError::refusal(NOTHING_SEALED, why));
         }
         // RG-252-6: after the lock check, the sealed tests run in the copy and each must pass.

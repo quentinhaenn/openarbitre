@@ -162,7 +162,7 @@ pub async fn check_submit<L: Default>(
             if (!item.intent.is_empty() || item.delegated()) && cited_of(sheet, num).is_empty() {
                 outcome.findings.push(Finding {
                     rule: "no_rule_cited",
-                    file: "sheet".into(),
+                    file: format!("sheet: write each rule as **RG-{num}-<m> …** and each task as **T-<k> …** followed by - Rules:, - Files: and - Reuse:, each at the start of a line"),
                     line: 0,
                 });
             }

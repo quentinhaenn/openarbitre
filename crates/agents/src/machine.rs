@@ -175,7 +175,7 @@ fn mandate(phase: &str, intent: &str, story: &str) -> String {
     m.push_str(match phase {
         "sheet" => sheet.as_str(),
         "da" => "Read only, commit nothing. Give validate with amendments that correct, tighten or clarify; removing a rule or adding a file needs back-sheet.\n",
-        "skeleton" => "Produce the stubs and the red tests: every rule of the sheet needs a tagged test // CTDD: RG-<n>-<m> that fails before the code.\n",
+        "skeleton" => "Produce the stubs and the red tests: every rule of the sheet needs a tagged test // CTDD: RG-<n>-<m> on the line right above `#[test]` that fails before the code.\n",
         "code" => "Touch no sealed test. The sealed tests must pass at the hand-over and the working copy must be clean; to contest a sealed test, hand over with verdict back-skeleton.\n",
         "review" => "Read only, commit nothing. Check the diff against the sheet and the challenge, that the tests really fail when the code is wrong; write findings with file and line.\n",
         _ => "",
