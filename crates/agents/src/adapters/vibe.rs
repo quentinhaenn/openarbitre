@@ -346,6 +346,12 @@ impl SessionState {
             "mcp_config": self.mcp_config,
         })
     }
+
+    /// The state of the next run, before its start (RG-10).
+    #[allow(dead_code)]
+    fn next_run(&self) -> Self {
+        todo!("ST-251")
+    }
 }
 
 /// The state of a session; `None` when the file is unreadable or malformed.
@@ -1254,6 +1260,38 @@ mod tests {
              Run git alone in its shell call: another command after a commit is denied.\n\
              `mcp__anvil__` reads `mcp_anvil.` in this session.\n"
         );
+    }
+
+    #[test]
+    fn the_next_run_has_its_number_no_group_and_is_not_stopped() {
+        let state = SessionState {
+            name: "an-s-1".into(),
+            session_id: "uuid-1".into(),
+            group: Some(4242),
+            model: Some("mistral-large-latest".into()),
+            effort: Some("high".into()),
+            max_price: "12.5".into(),
+            copy: "/w/copy".into(),
+            read_only: true,
+            run: 3,
+            stopped: true,
+            settings_file: Some("/w/settings.json".into()),
+            mcp_config: Some("/w/mcp.json".into()),
+        };
+        let next = state.next_run();
+        assert_eq!(next.run, 4);
+        assert_eq!(next.group, None);
+        assert!(!next.stopped);
+        // Every other field is kept: the JSON of both, apart from the three keys.
+        let mut before = state.to_json();
+        let mut after = next.to_json();
+        for v in [&mut before, &mut after] {
+            let o = v.as_object_mut().expect("a state is a JSON object");
+            for k in ["run", "group", "stopped"] {
+                o.remove(k);
+            }
+        }
+        assert_eq!(before, after);
     }
 
     #[test]
