@@ -31,8 +31,19 @@ pub fn after_run(
     stopped_by_pilot: bool,
     waiting: bool,
 ) -> After {
-    let _ = (end, continued, stopped_by_pilot, waiting);
-    After::Nothing
+    if end == RunEnd::Working || waiting {
+        return After::Nothing;
+    }
+    if stopped_by_pilot {
+        return After::Hold("stopped");
+    }
+    if end == RunEnd::Quota {
+        return After::Hold("quota");
+    }
+    if continued.sent >= MAX_CONTINUED || (continued.sent > 0 && continued.last_lost) {
+        return After::Hold("runs");
+    }
+    After::Continue
 }
 
 /// The key of a continuation push: the session and its number of runs (RG-252-8).

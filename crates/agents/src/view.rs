@@ -333,12 +333,24 @@ fn cond(i: usize, f: &Facts) -> Option<Raised> {
         }),
         8 => {
             let atts: Vec<Option<u32>> = f.records.iter().map(|r| r.attempt).collect();
-            // owed_launch launches nothing at attempt 0 (RG-217-28)
-            (owed(rec, &atts).is_some_and(|a| a > 0) && f.refusal.is_none())
-                .then(|| rz(opened(), "system"))
+            match f.after {
+                // RG-252-9: a continuation due raises `launch_pending`, a hold leaves the pilot
+                Some(After::Continue) => Some(rz(opened(), "system")),
+                Some(After::Hold(_)) => None,
+                _ => {
+                    // owed_launch launches nothing at attempt 0 (RG-217-28)
+                    (owed(rec, &atts).is_some_and(|a| a > 0) && f.refusal.is_none())
+                        .then(|| rz(opened(), "system"))
+                }
+            }
         }
-        9 => (busy && held.is_some_and(|h| matches!(h.life, Life::Ended | Life::Released)))
-            .then(|| rz(None, "pilot")),
+        9 => match f.after {
+            // RG-252-9: a hold raises `no_live_session` even while the record still runs
+            Some(After::Hold(_)) => Some(rz(None, "pilot")),
+            Some(After::Continue) => None,
+            _ => (busy && held.is_some_and(|h| matches!(h.life, Life::Ended | Life::Released)))
+                .then(|| rz(None, "pilot")),
+        },
         10 => {
             let mut obs = f
                 .records
@@ -378,7 +390,10 @@ fn cond(i: usize, f: &Facts) -> Option<Raised> {
         }
         17 => f.law_changed_since_plan.then(|| rz(None, "pilot")),
         18 => held
-            .filter(|h| busy && matches!(h.life, Life::Reserved | Life::Running))
+            .filter(|h| {
+                busy && !matches!(f.after, Some(After::Hold(_) | After::Continue))
+                    && matches!(h.life, Life::Reserved | Life::Running)
+            })
             .map(|h| rz(h.started_at.or_else(opened), format!("session {}", h.id))),
         19 => f.wait.as_ref().map(|s| rz(s.since, "event")),
         _ => None,
@@ -756,6 +771,31 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
         ));
     }
     // ST-252 RG-252-1: the `delegate`/`undelegate` row is pushed here, just before `abandon`.
+    let on = !rec.delegated();
+    if ok(PilotEvent::Delegate { on }) {
+        let (action, label, option) = if on {
+            ("delegate", "Delegate".to_string(), "delegate")
+        } else {
+            (
+                "undelegate",
+                "Withdraw the delegation".to_string(),
+                "undelegate",
+            )
+        };
+        let expects = Expects {
+            on: Some(if on { "true".into() } else { "false".into() }),
+            ..base()
+        };
+        rows.push(verb(
+            action,
+            label,
+            "agents.chantier.delegate",
+            option,
+            false,
+            false,
+            expects,
+        ));
+    }
     if ok(PilotEvent::Abandon) {
         rows.push(verb(
             "abandon",

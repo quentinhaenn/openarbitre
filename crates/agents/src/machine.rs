@@ -39,6 +39,25 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     decided.then(|| owed_launch(c, name, story)).flatten()
 }
 
+/// RG-252-5: a `skeleton` session starts on the latest non-empty commit handed over by
+/// `sheet`, `da` or `skeleton` itself (a sheet revised later wins); every other phase on the tip.
+fn base_of(c: &Chantier, phase: &Phase) -> String {
+    if phase.name == "skeleton" {
+        return c
+            .history
+            .iter()
+            .rev()
+            .filter(|e| {
+                e.kind == "submitted" && matches!(e.phase.as_str(), "sheet" | "da" | "skeleton")
+            })
+            .map(|e| e.base.as_str())
+            .find(|b| !b.is_empty())
+            .unwrap_or_default()
+            .to_string();
+    }
+    tip(c).into()
+}
+
 /// RG-216-4: the launch the current attempt owes, whatever the last entry or its author.
 pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Launch> {
     c.live().ok()?;
@@ -50,8 +69,8 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     let start = c.history.get((c.attempt() as usize).checked_sub(1)?)?;
     let role = phase.roles.first()?.clone();
     let note = matches!(start.kind.as_str(), "resumed" | "reopened")
-        .then_some(start.note.as_str())
-        .filter(|n| !n.is_empty());
+        .then_some((start.note.as_str(), start.by.as_str()))
+        .filter(|(n, _)| !n.is_empty());
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
     // the documents handed over so far (ST-197 RG-197-25)
     let done = |k: &str| c.submitter(k).is_some() && c.phases.iter().any(|p| p.name == k);
@@ -59,10 +78,14 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
         .into_iter()
         .filter(|k| done(k))
         .collect();
-    let message = message(name, phase, &role, story, skeleton, &docs, note);
+    let mut message = message(name, phase, &role, story, skeleton, &docs, note);
+    // RG-252-11: an intention or a delegation mandates the phase, else byte for byte
+    if !c.intent.is_empty() || c.delegated() {
+        message.push_str(&mandate(phase.name.as_str(), &c.intent));
+    }
     Some(Launch {
         role,
-        base: tip(c).into(),
+        base: base_of(c, phase),
         message,
         attempt: c.attempt(),
     })
@@ -75,7 +98,7 @@ fn message(
     story: Option<&str>,
     skeleton: bool,
     docs: &[&str],
-    note: Option<&str>,
+    note: Option<(&str, &str)>,
 ) -> String {
     let (phase, round) = (phase.name.as_str(), phase.round + 1);
     let mut m = format!("Work item {name}, phase {phase}, round {round}, role {role}.\n");
@@ -104,9 +127,32 @@ fn message(
             _ => {}
         }
     }
-    if let Some(n) = note {
-        m.push_str(&format!("Pilot's note: {n}\n"));
+    if let Some((n, by)) = note {
+        if by == "pilot" {
+            m.push_str(&format!("Pilot's note: {n}\n"));
+        } else {
+            // RG-252-11: a note written by `system` is the session's, never the pilot's
+            m.push_str(&format!("Session's note: {n}\n"));
+        }
     }
+    m
+}
+
+/// RG-252-11: the mandate of the phase, for an item with an intention or a delegation.
+fn mandate(phase: &str, intent: &str) -> String {
+    let mut m = String::new();
+    if !intent.is_empty() {
+        m.push_str(&format!("Intention: {intent}\n"));
+    }
+    m.push_str(match phase {
+        "sheet" => "Produce the sheet: every rule as **RG-<n>-<m>**, every task as **T-<k>** with - Rules:, - Files:, - Reuse:, and commit zones.toml.\n",
+        "da" => "Read only, commit nothing. Give validate with amendments that correct, tighten or clarify; removing a rule or adding a file needs back-sheet.\n",
+        "skeleton" => "Produce the stubs and the red tests: every rule of the sheet needs a tagged test // CTDD: RG-<n>-<m> that fails before the code.\n",
+        "code" => "Touch no sealed test. The sealed tests must pass at the hand-over and the working copy must be clean; to contest a sealed test, hand over with verdict back-skeleton.\n",
+        "review" => "Read only, commit nothing. Check the diff against the sheet and the challenge, that the tests really fail when the code is wrong; write findings with file and line.\n",
+        _ => "",
+    });
+    m.push_str("Validating is not yours: hand over with agents.chantier.submit, verdict validate when the phase is complete, pilot when only the pilot can decide, back-<phase> to return it, with a note.\n");
     m
 }
 

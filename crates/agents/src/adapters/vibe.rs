@@ -253,6 +253,8 @@ pub fn mcp_servers(mcp: &Value) -> Value {
                         o.insert(k.into(), v.clone());
                     }
                 }
+                // ST-252 RG-252-12: a submit compiles, Vibe's default 60 s is too short
+                o.insert("tool_timeout_sec".into(), json!(1800));
                 Value::Object(o)
             })
             .collect(),
