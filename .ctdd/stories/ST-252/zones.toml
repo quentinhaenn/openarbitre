@@ -1,0 +1,14 @@
+# Full: authority, state machine, proofs. Everything not listed defaults to Full.
+Full = [
+  "crates/agents/src/chantier.rs",
+  "crates/agents/src/delegation.rs",
+  "crates/agents/src/transition.rs",
+  "crates/agents/src/reconcile.rs",
+  "crates/agents/src/machine.rs",
+  "crates/ctdd/src/lock.rs",
+  "crates/agents/src/app/submit.rs",
+  "crates/cli/src/wiring/agents_delegation.rs",
+  "crates/cli/src/wiring/agents_chantier.rs",
+  "crates/cli/src/wiring/agents_reconcile.rs",
+]
+Std = ["crates/web/ui/src/needs.ts", "crates/agents/src/view.rs"]

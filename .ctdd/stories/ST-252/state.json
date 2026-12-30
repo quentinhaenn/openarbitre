@@ -1,0 +1,8 @@
+{
+  "feature": "ST-252 · A work item runs its C-TDD cycle by itself",
+  "current_phase": "5_da",
+  "phases": {
+    "4_plan": {"status": "done", "by": "delegated orchestrator", "file": ".ctdd/stories/ST-252/01_sheet.md"},
+    "5_da": {"status": "in_progress"}
+  }
+}
