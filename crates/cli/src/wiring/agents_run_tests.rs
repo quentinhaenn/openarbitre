@@ -615,14 +615,34 @@ fn release_session_refuses_while_the_run_log_is_held_and_keeps_the_files() {
     );
     let held = anvil_agents::lease::take(&log).expect("the lease is free");
     let ctx = f.ctx(None);
-    let r = block_on(release_session(&f.dir, &ctx.store, id));
+    let r = block_on(release_session(&f.dir, &ctx.store, id)).expect("ready");
     assert!(r.is_err(), "held: the release is refused");
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "log line");
     assert!(dir.exists(), "the files stay");
     drop(held);
     let ctx = f.ctx(None);
-    let r = block_on(release_session(&f.dir, &ctx.store, id));
+    let r = block_on(release_session(&f.dir, &ctx.store, id)).expect("ready");
     assert!(r.is_ok(), "free: the release succeeds");
     assert!(!dir.exists(), "the files go");
     assert_eq!(f.field("session", id, "released"), "1");
+}
+
+#[test]
+fn a_quota_end_shows_its_own_alert_and_a_finished_one_the_ended_word() {
+    let f = fixture("run-alert");
+    // ended, nothing handed back: the tool shows no status, state `failed`
+    let copy = f.dir.join("work/c/s-a").display().to_string();
+    f.plant("s-a", "c", "vibe", &copy);
+    f.sim.script("an-s-a", 0, "", "failed", "");
+    f.sim.set_report("an-s-a", bare(RunEnd::Quota));
+    f.refresh();
+    // RG-7: the run ended on quota, so the alert is `run quota`, not the ended word
+    assert_eq!(txt(&f.row("s-a"), "alert"), "run quota");
+    // ended on `finished` (status `idle`): the ended-without-return word stays
+    let copy = f.dir.join("work/c/s-b").display().to_string();
+    f.plant("s-b", "c", "vibe", &copy);
+    f.sim.script("an-s-b", 0, "idle", "", "");
+    f.sim.set_report("an-s-b", bare(RunEnd::Finished));
+    f.refresh();
+    assert_eq!(txt(&f.row("s-b"), "alert"), "ended without returning");
 }

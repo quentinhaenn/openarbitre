@@ -1249,6 +1249,7 @@ mod tests {
             mandate("/w/copy", "do the thing"),
             "Working copy: /w/copy\n\
              A denied call cannot be approved: do not retry it, report it.\n\
+             Run git alone in its shell call: another command after a commit is denied.\n\
              `mcp__anvil__` reads `mcp_anvil.` in this session.\n\
              \n\
              do the thing\n"
@@ -1257,6 +1258,7 @@ mod tests {
             mandate("/w/copy", ""),
             "Working copy: /w/copy\n\
              A denied call cannot be approved: do not retry it, report it.\n\
+             Run git alone in its shell call: another command after a commit is denied.\n\
              `mcp__anvil__` reads `mcp_anvil.` in this session.\n"
         );
     }

@@ -75,7 +75,8 @@ its result and its consumption, without copying anything between terminals.
   A finished run says nothing of the mandate: `agents.session.result` says apart whether the session
   handed something over.
 - RG-8 Report. `Launcher::report(ref)` gives `RunReport { end, detail, answer, model, runs, tokens,
-  cost_usd, ran_ms, denied }`: last assistant message, sums over the session's runs, absent stays absent
+  cost_usd, ran_ms, denied }`: last assistant message, sums over the session's runs — consumption counts
+  every readable export of the session, whatever its end word —, absent stays absent
   (`None`, never 0); `denied` holds only the warnings that start with `Tool call denied`; `answer` is the last
   run's. Default for a launcher without reports: `Read::Unread`.
 - RG-9 Stop. `SIGTERM` to the group, grace, `SIGKILL` (`lease::stop_group`), never on a free lease;

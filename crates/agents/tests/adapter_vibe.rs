@@ -501,45 +501,76 @@ fn rg7_failed_usage_error() {
 #[test]
 fn rg7_undetermined_cases() {
     let f = Fake::new("rg7-undetermined", "exit 0");
-    // no readable export
+    // no readable export: counts for nothing
     f.craft(
         "s-1",
         &state_json(&f, "s-1", "UUID-1", Some(4242), 1, false),
         "--- run 1 ---\n",
         &[("1", None)],
     );
-    // a corrupt export
+    // a corrupt export: counts for nothing
     f.craft(
         "s-2",
         &state_json(&f, "s-2", "UUID-2", Some(4242), 1, false),
         "",
         &[("1", Some("this is not json".into()))],
     );
-    // an export of another session
+    // an export of another session: counts for nothing
     f.craft(
         "s-3",
         &state_json(&f, "s-3", "UUID-3", Some(4242), 1, false),
         "",
         &[("1", Some(base_export("UUID-OTHER").to_string()))],
     );
-    // an unknown outcome word
+    // an unknown outcome word of the same session: the end stays undetermined, the
+    // consumption still counts (RG-8)
     let mut e = base_export("UUID-4");
     e["outcome"] = json!("mystery");
+    e["warnings"] = json!([{"message": "Tool call denied: four", "source": "file_system.bash"}]);
     f.craft(
         "s-4",
         &state_json(&f, "s-4", "UUID-4", Some(4242), 1, false),
         "",
         &[("1", Some(e.to_string()))],
     );
-    for id in ["s-1", "s-2", "s-3", "s-4"] {
+    // a finished export with a non-zero exit code is not the clean finish (RG-7)
+    let mut e = base_export("UUID-5");
+    e["exit_code"] = json!(2);
+    f.craft(
+        "s-5",
+        &state_json(&f, "s-5", "UUID-5", Some(4242), 1, false),
+        "",
+        &[("1", Some(e.to_string()))],
+    );
+    for id in ["s-1", "s-2", "s-3", "s-4", "s-5"] {
         let (o, mapped, report) = observe(&f, id);
         assert_eq!(o.status.as_deref(), Some("undetermined"), "{id}");
         assert_eq!(o.state, None, "{id}");
         assert_eq!(mapped, (State::Unknown, true), "{id}");
         assert_eq!(report.end, RunEnd::Undetermined, "{id}");
-        assert_eq!(report.tokens, None, "{id}");
         assert_eq!(report.model, "mistral-test", "{id}");
     }
+    // no export, a corrupt one, another session's: nothing counts
+    for id in ["s-1", "s-2", "s-3"] {
+        let (_, _, report) = observe(&f, id);
+        assert_eq!(report.tokens, None, "{id}");
+        assert_eq!(report.cost_usd, None, "{id}");
+        assert_eq!(report.ran_ms, None, "{id}");
+        assert!(report.denied.is_empty(), "{id}");
+    }
+    // the unknown word of the same session still counts for the consumption (RG-8)
+    let (_, _, report) = observe(&f, "s-4");
+    assert_eq!(
+        report.tokens,
+        Some(Tokens {
+            input: 100,
+            output: 20,
+            cached: 60
+        })
+    );
+    assert_eq!(report.cost_usd, Some(0.5));
+    assert_eq!(report.ran_ms, Some(5000));
+    assert_eq!(report.denied, ["Tool call denied: four"]);
 }
 
 #[test]
@@ -755,6 +786,7 @@ fn the_mandate_file() {
     let expected = format!(
         "Working copy: {}\n\
          A denied call cannot be approved: do not retry it, report it.\n\
+         Run git alone in its shell call: another command after a commit is denied.\n\
          `mcp__anvil__` reads `mcp_anvil.` in this session.\n\
          \n\
          do the thing\n",
@@ -1151,6 +1183,38 @@ fn a_reference_that_is_not_a_file_name() {
     assert_eq!(adapter.effective_model("vibe-../x"), None);
 }
 
+#[test]
+fn limit_event_of_a_vibe_session_is_unread() {
+    let f = Fake::new("limit-event", "exit 0");
+    f.craft(
+        "s-1",
+        &state_json(&f, "s-1", "UUID-1", Some(4242), 1, false),
+        "",
+        &[("1", Some(base_export("UUID-1").to_string()))],
+    );
+    let adapter = f.adapter();
+    // Vibe's export says nothing of a window: never "no limit" (RG-8)
+    assert!(matches!(adapter.limit_event("vibe-s-1"), Read::Unread));
+}
+
+#[test]
+fn an_unreadable_state_is_listed_undetermined_and_its_report_unread() {
+    let f = Fake::new("bad-state", "exit 0");
+    let vibe = f.vibe_dir("s-9");
+    std::fs::create_dir_all(&vibe).unwrap();
+    std::fs::write(vibe.join("state.json"), "this is not json").unwrap();
+    let adapter = f.adapter();
+    let seen = adapter.read(Duration::ZERO).unwrap();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    let o = &seen[0];
+    assert_eq!(o.tool_ref, "vibe-s-9");
+    assert_eq!(o.name, "an-s-9");
+    assert_eq!(o.status.as_deref(), Some("undetermined"));
+    assert_eq!(o.state, None);
+    assert_eq!(o.cwd, None);
+    assert_eq!(adapter.report("vibe-s-9"), Read::Unread);
+}
+
 // --- RG-9: stop -------------------------------------------------------------------------------
 
 #[test]
@@ -1358,6 +1422,7 @@ exit 0
     let mandate = format!(
         "Working copy: {}\n\
          A denied call cannot be approved: do not retry it, report it.\n\
+         Run git alone in its shell call: another command after a commit is denied.\n\
          `mcp__anvil__` reads `mcp_anvil.` in this session.\n\
          \n\
          continue\n",
@@ -1453,4 +1518,31 @@ fn a_resume_that_cannot_write_its_state_starts_nothing() {
         assert_eq!(f.count(), 1, "a second process started");
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+#[test]
+fn a_resume_whose_program_is_missing_is_not_unconfirmed_and_keeps_the_previous_end() {
+    let body = format!("{WRITE_EXPORT}\nexit 0");
+    let f = Fake::new("resume-missing", &body);
+    f.set_export_template(base_export("__UUID__"));
+    let adapter = f.adapter();
+    adapter.launch(&f.spec()).unwrap();
+    wait_for("the export", || {
+        f.run_dir("s-1", 1).join("export.json").exists()
+    });
+    wait_lease_free(&f, "s-1");
+    // an adapter built on a program that does not exist
+    let gone = Vibe::new(
+        f.dir.join("no-such-vibe").display().to_string(),
+        f.sessions.clone(),
+    );
+    match gone.resume("vibe-s-1", Some("again")) {
+        Err(LaunchError::Unconfirmed(w)) => panic!("must not be Unconfirmed: {w}"),
+        Err(_) => {}
+        Ok(r) => panic!("expected an error, got {r:?}"),
+    }
+    // the session reads its previous end
+    let (_, _, report) = observe(&f, "s-1");
+    assert_eq!(report.end, RunEnd::Finished);
+    assert_eq!(report.runs, 1);
 }
