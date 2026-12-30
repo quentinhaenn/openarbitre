@@ -93,35 +93,8 @@ impl RunLimits {
 mod tests {
     use super::*;
 
-    // CTDD: RG-253-1
-    #[test]
-    fn run_limits_read_the_stored_values() {
-        // red against the stub: the stored values are ignored, the default returned
-        let l = RunLimits::from_texts(Some("1000"), Some("60"));
-        assert_eq!(
-            (l.max_tokens, l.time_limit_secs),
-            (1000, 60),
-            "the setting is read"
-        );
-    }
-
-    // CTDD: RG-253-1
-    #[test]
-    fn run_limits_default_on_absent_or_invalid_values() {
-        let d = RunLimits::default();
-        assert_eq!((d.max_tokens, d.time_limit_secs), (20_000_000, 3600));
-        for bad in [None, Some("0"), Some("-1"), Some("x"), Some(""), Some("1.5")] {
-            let l = RunLimits::from_texts(bad, bad);
-            assert_eq!(
-                (l.max_tokens, l.time_limit_secs),
-                (20_000_000, 3600),
-                "{bad:?}"
-            );
-        }
-        // one valid value, one invalid: each falls back on its own
-        let l = RunLimits::from_texts(Some("5"), Some("x"));
-        assert_eq!((l.max_tokens, l.time_limit_secs), (5, 3600));
-    }
+    // The RG-253-1 red tests of `RunLimits` live in `crates/agents/tests/cost.rs`, with the
+    // other tests of the story: the seal runs them in the integration target.
 
     #[test]
     fn session_settings_read_whole_values_and_fall_back_on_anything_else() {

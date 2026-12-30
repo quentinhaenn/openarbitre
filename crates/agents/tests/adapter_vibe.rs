@@ -1177,11 +1177,11 @@ fn a_reference_that_is_not_a_file_name() {
     assert!(adapter.stop("vibe-a/b").is_err());
     assert!(adapter.stop("vibe-nope").is_err());
     assert!(matches!(
-        adapter.resume("vibe-../x", None),
+        adapter.resume("vibe-../x", None, Default::default()),
         Err(LaunchError::Refused(_))
     ));
     assert!(matches!(
-        adapter.resume("vibe-nope", None),
+        adapter.resume("vibe-nope", None, Default::default()),
         Err(LaunchError::Refused(_))
     ));
     assert_eq!(adapter.report("vibe-a/b"), Read::Unread);
@@ -1350,7 +1350,7 @@ exit 0
     assert_eq!(report.runs, 1);
     assert_eq!(report.denied, ["Tool call denied: one"]);
 
-    let resumed = adapter.resume("vibe-s-1", Some("continue")).unwrap();
+    let resumed = adapter.resume("vibe-s-1", Some("continue"), Default::default()).unwrap();
     assert_eq!(
         resumed,
         Resumed {
@@ -1469,7 +1469,7 @@ fn resume_is_refused_while_the_lease_is_held() {
     adapter.launch(&f.spec()).unwrap();
     wait_for("the first process", || f.count() == 1);
     assert!(matches!(
-        adapter.resume("vibe-s-1", Some("again")),
+        adapter.resume("vibe-s-1", Some("again"), Default::default()),
         Err(LaunchError::Refused(_))
     ));
     let t0 = Instant::now();
@@ -1516,7 +1516,7 @@ fn a_resume_that_cannot_write_its_state_starts_nothing() {
     let vibe = f.vibe_dir("s-1");
     let _ro = ReadOnly::new(&vibe);
     assert!(matches!(
-        adapter.resume("vibe-s-1", Some("again")),
+        adapter.resume("vibe-s-1", Some("again"), Default::default()),
         Err(LaunchError::Refused(_))
     ));
     let t0 = Instant::now();
@@ -1542,7 +1542,7 @@ fn a_resume_whose_program_is_missing_is_not_unconfirmed_and_keeps_the_previous_e
         f.dir.join("no-such-vibe").display().to_string(),
         f.sessions.clone(),
     );
-    match gone.resume("vibe-s-1", Some("again")) {
+    match gone.resume("vibe-s-1", Some("again"), Default::default()) {
         Err(LaunchError::Unconfirmed(w)) => panic!("must not be Unconfirmed: {w}"),
         Err(_) => {}
         Ok(r) => panic!("expected an error, got {r:?}"),
@@ -1586,7 +1586,7 @@ fn the_launch_argues_the_limits_of_the_spec() {
     assert_eq!(at("--time-limit").as_deref(), Some("60"));
 }
 
-// CTDD: RG-253-1
+/// Green against the stub: an absent limit reads as today's constant (RG-253-1 plumbing).
 #[test]
 fn a_spec_without_limits_keeps_todays_constants() {
     // green against the stub: an absent limit reads as today's constant

@@ -383,8 +383,13 @@ impl Launcher for Hook {
     fn stop(&self, r: &str) -> Result<(), String> {
         self.inner.stop(r)
     }
-    fn resume(&self, r: &str, m: Option<&str>) -> Result<Resumed, LaunchError> {
-        self.inner.resume(r, m)
+    fn resume(
+        &self,
+        r: &str,
+        m: Option<&str>,
+        limits: anvil_agents::settings::RunLimits,
+    ) -> Result<Resumed, LaunchError> {
+        self.inner.resume(r, m, limits)
     }
     fn effective_model(&self, t: &str) -> Option<String> {
         self.inner.effective_model(t)
@@ -421,8 +426,13 @@ impl Launcher for OverCap {
     fn stop(&self, r: &str) -> Result<(), String> {
         self.inner.stop(r)
     }
-    fn resume(&self, r: &str, m: Option<&str>) -> Result<Resumed, LaunchError> {
-        self.inner.resume(r, m)
+    fn resume(
+        &self,
+        r: &str,
+        m: Option<&str>,
+        limits: anvil_agents::settings::RunLimits,
+    ) -> Result<Resumed, LaunchError> {
+        self.inner.resume(r, m, limits)
     }
     fn effective_model(&self, t: &str) -> Option<String> {
         self.inner.effective_model(t)

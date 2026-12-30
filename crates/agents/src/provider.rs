@@ -163,80 +163,8 @@ pub fn figures_of(r: &RunReport) -> Option<Figures> {
 mod tests {
     use super::*;
 
-    fn report(end: RunEnd) -> RunReport {
-        RunReport {
-            end,
-            detail: String::new(),
-            answer: String::new(),
-            model: String::new(),
-            runs: 3,
-            tokens: Some(Tokens {
-                input: 100,
-                output: 20,
-                cached: 60,
-            }),
-            cost_usd: Some(0.5),
-            ran_ms: Some(5000),
-            denied: Vec::new(),
-        }
-    }
-
-    // CTDD: RG-253-2
-    #[test]
-    fn an_ended_report_gives_its_figures_a_working_one_nothing() {
-        // red against the stub: no report gives figures yet
-        let f = figures_of(&report(RunEnd::Finished)).expect("an ended run gives figures");
-        assert_eq!(
-            f,
-            Figures {
-                runs: Some(3),
-                input: Some(100),
-                cached: Some(60),
-                output: Some(20),
-                cost_usd: Some(0.5),
-                ran_ms: Some(5000),
-            }
-        );
-        for end in [
-            RunEnd::Interrupted,
-            RunEnd::Budget,
-            RunEnd::Quota,
-            RunEnd::Failed,
-            RunEnd::Undetermined,
-        ] {
-            assert!(figures_of(&report(end)).is_some(), "{end:?}");
-        }
-        assert_eq!(figures_of(&report(RunEnd::Working)), None);
-    }
-
-    // CTDD: RG-253-2
-    #[test]
-    fn absent_facts_stay_absent_never_zero() {
-        // red against the stub: no report gives figures yet
-        let mut r = report(RunEnd::Finished);
-        r.tokens = None;
-        r.cost_usd = None;
-        r.ran_ms = None;
-        let f = figures_of(&r).expect("an ended run gives figures");
-        assert_eq!(
-            f,
-            Figures {
-                runs: Some(3),
-                input: None,
-                cached: None,
-                output: None,
-                cost_usd: None,
-                ran_ms: None,
-            }
-        );
-        // the fields of the record carry only what is present
-        let fields = f.fields();
-        assert_eq!(
-            fields,
-            vec![("runs", "3".to_string())],
-            "absent facts are absent, never 0: {fields:?}"
-        );
-    }
+    // The RG-253-2 red tests of `figures_of` live in `crates/agents/tests/cost.rs`, with the
+    // other tests of the story: the seal runs them in the integration target.
 
     /// Green against the stub: the record encoding roundtrips (RG-253-2 plumbing).
     #[test]

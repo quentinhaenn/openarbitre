@@ -255,7 +255,7 @@ fn an_ended_run_keeps_its_figures_at_the_continuation() {
     assert_eq!(f.field("session", "s-1", "ran_ms"), "5000");
 }
 
-// CTDD: RG-253-2
+/// Green against the stub: a working run writes nothing (RG-253-2 plumbing).
 #[test]
 fn a_working_run_keeps_nothing() {
     let f = world("rg253-keep-working");
@@ -402,7 +402,8 @@ fn a_spent_item_shows_the_budget_hold_and_raising_the_budget_clears_it() {
     assert_eq!(txt(&show(&f, C), "hold"), "");
 }
 
-// CTDD: RG-253-4
+/// Green against the stub: the stopped word precedes the budget (RG-253-4 plumbing,
+/// da amendment 2).
 #[test]
 fn a_pilot_stopped_item_shows_stopped_before_the_budget() {
     // green against the stub; guards the aligned display order (da amendment 2):
@@ -495,7 +496,7 @@ fn a_spent_item_plans_no_owed_launch() {
 
 // ---- RG-253-6: the cost read ----
 
-// CTDD: RG-253-6
+/// Green against the stub: the descriptor is plumbing (RG-253-6).
 #[test]
 fn the_cost_read_is_open_to_the_same_callers_as_show() {
     let f = world("rg253-cost-gate");

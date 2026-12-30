@@ -704,13 +704,13 @@ fn release_session_refuses_while_the_run_log_is_held_and_keeps_the_files() {
     );
     let held = anvil_agents::lease::take(&log).expect("the lease is free");
     let ctx = f.ctx(None);
-    let r = block_on(release_session(&f.dir, &ctx.store, id)).expect("ready");
+    let r = block_on(release_session(&f.dir, &ctx.store, id, None)).expect("ready");
     assert!(r.is_err(), "held: the release is refused");
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "log line");
     assert!(dir.exists(), "the files stay");
     drop(held);
     let ctx = f.ctx(None);
-    let r = block_on(release_session(&f.dir, &ctx.store, id)).expect("ready");
+    let r = block_on(release_session(&f.dir, &ctx.store, id, None)).expect("ready");
     assert!(r.is_ok(), "free: the release succeeds");
     assert!(!dir.exists(), "the files go");
     assert_eq!(f.field("session", id, "released"), "1");

@@ -1,8 +1,11 @@
-//! ST-253 T-3, T-5: the cost of a work item (RG-253-4, 6), pure. Red until the coder
-//! writes the rules of `anvil_agents::cost`; each test is tagged `// CTDD: RG-253-<n>` directly above `#[test]`.
+//! ST-253 T-1, T-3, T-5: the limits and the cost of a work item (RG-253-1, 2, 4, 6), pure.
+//! Red until the coder writes the rules; each test is tagged `// CTDD: RG-253-<n>` directly
+//! above `#[test]`. The RG-253-1 and RG-253-2 tests live here, in the integration target,
+//! rather than beside the stubs in `src/`.
 
 use anvil_agents::cost::{Lacking, Row, Sum, budget_hold, spent_of, sum_of};
-use anvil_agents::provider::Figures;
+use anvil_agents::provider::{Figures, RunEnd, RunReport, Tokens, figures_of};
+use anvil_agents::settings::RunLimits;
 
 fn row(id: &str, role: &str, figures: Figures) -> Row {
     Row {
@@ -137,4 +140,113 @@ fn a_group_where_none_reports_a_figure_serves_it_absent() {
     );
     // green against the stub: an empty group is all absent and lacks nothing
     assert_eq!(sum_of(&[]), Sum::default());
+}
+
+// ---- RG-253-1: the run limits ----
+
+// CTDD: RG-253-1
+#[test]
+fn run_limits_read_the_stored_values() {
+    // red against the stub: the stored values are ignored, the default returned
+    let l = RunLimits::from_texts(Some("1000"), Some("60"));
+    assert_eq!(
+        (l.max_tokens, l.time_limit_secs),
+        (1000, 60),
+        "the setting is read"
+    );
+}
+
+// CTDD: RG-253-1
+#[test]
+fn run_limits_default_on_absent_or_invalid_values() {
+    let d = RunLimits::default();
+    assert_eq!((d.max_tokens, d.time_limit_secs), (20_000_000, 3600));
+    for bad in [None, Some("0"), Some("-1"), Some("x"), Some(""), Some("1.5")] {
+        let l = RunLimits::from_texts(bad, bad);
+        assert_eq!(
+            (l.max_tokens, l.time_limit_secs),
+            (20_000_000, 3600),
+            "{bad:?}"
+        );
+    }
+    // one valid value, one invalid: each falls back on its own
+    let l = RunLimits::from_texts(Some("5"), Some("x"));
+    assert_eq!((l.max_tokens, l.time_limit_secs), (5, 3600));
+}
+
+// ---- RG-253-2: the figures a report gives ----
+
+fn report_of(end: RunEnd) -> RunReport {
+    RunReport {
+        end,
+        detail: String::new(),
+        answer: String::new(),
+        model: String::new(),
+        runs: 3,
+        tokens: Some(Tokens {
+            input: 100,
+            output: 20,
+            cached: 60,
+        }),
+        cost_usd: Some(0.5),
+        ran_ms: Some(5000),
+        denied: Vec::new(),
+    }
+}
+
+// CTDD: RG-253-2
+#[test]
+fn an_ended_report_gives_its_figures_a_working_one_nothing() {
+    // red against the stub: no report gives figures yet
+    let f = figures_of(&report_of(RunEnd::Finished)).expect("an ended run gives figures");
+    assert_eq!(
+        f,
+        Figures {
+            runs: Some(3),
+            input: Some(100),
+            cached: Some(60),
+            output: Some(20),
+            cost_usd: Some(0.5),
+            ran_ms: Some(5000),
+        }
+    );
+    for end in [
+        RunEnd::Interrupted,
+        RunEnd::Budget,
+        RunEnd::Quota,
+        RunEnd::Failed,
+        RunEnd::Undetermined,
+    ] {
+        assert!(figures_of(&report_of(end)).is_some(), "{end:?}");
+    }
+    assert_eq!(figures_of(&report_of(RunEnd::Working)), None);
+}
+
+// CTDD: RG-253-2
+#[test]
+fn absent_facts_stay_absent_never_zero() {
+    // red against the stub: no report gives figures yet
+    let mut r = report_of(RunEnd::Finished);
+    r.tokens = None;
+    r.cost_usd = None;
+    r.ran_ms = None;
+    let f = figures_of(&r).expect("an ended run gives figures");
+    assert_eq!(
+        f,
+        Figures {
+            runs: Some(3),
+            input: None,
+            cached: None,
+            output: None,
+            cost_usd: None,
+            ran_ms: None,
+        }
+    );
+    // the fields of the record carry only what is present
+    let fields = f.fields();
+    assert_eq!(
+        fields,
+        vec![("runs", "3".to_string())],
+        "absent facts are absent, never 0: {fields:?}"
+    );
 }

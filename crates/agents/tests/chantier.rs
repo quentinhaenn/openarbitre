@@ -909,7 +909,7 @@ fn a_budget_roundtrips_through_the_record_fields() {
     assert_eq!(back, c);
 }
 
-// CTDD: RG-253-3
+/// Green against the stub: an old record decodes with no budget (RG-253-3 plumbing).
 #[test]
 fn an_old_record_decodes_with_no_budget() {
     // green against the stub: the field is optional, an old record reads as no budget
