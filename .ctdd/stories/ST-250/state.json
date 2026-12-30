@@ -1,6 +1,6 @@
 {
   "feature": "ST-250 · One fresh Vibe handoff per manual DDD phase",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "4_plan": {
       "status": "done",
@@ -24,10 +24,19 @@
       "note": "5 red tests observed at the stubs across the skeleton commits. SHA-256 from the last test module's cfg attribute through EOF."
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done",
+      "note": "Integrated candidate 189ce345. Original seals verified."
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-250/03_review.md",
+      "note": "Independent review passed after corrections. Delegated acceptance.",
+      "regression": {
+        "commit": "74b1cb69d73641b9c501c9f40418da66c3efa511",
+        "sha256": {
+          "crates/cli/examples/vibe_handoff/regressions.rs": "6dffc487b8647dc4cb9c413b896f66335e97e3d97da061a752637b8442130918"
+        }
+      }
     }
   },
   "tasks": {
@@ -39,19 +48,21 @@
     },
     "T-2": {
       "status": "done",
-      "note": "Authored five tests against stubs. Red execution pending integration.",
+      "note": "Five original red cases witnessed before implementation.",
       "started": "2026-12-29T13:57:24+01:00",
       "at": "2026-12-29T13:58:43+01:00"
     },
     "T-3": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Implement against sealed tests",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "Independent review"
+      "status": "done",
+      "note": "Independent second pass accepted the fixes.",
+      "started": "2026-12-30T10:23:20+01:00",
+      "at": "2026-12-30T10:43:16+01:00"
     }
   }
 }

@@ -1,5 +1,6 @@
 # Full for the sensitive boundaries. Uncovered new modules default to Full.
 Full = [
+    "crates/cli/src/wiring/agents_end_close_tests.rs",
     "crates/agents/src/identity.rs",
     "crates/agents/src/app/submit.rs",
     "crates/agents/src/app/observe.rs",
@@ -14,4 +15,21 @@ Full = [
     "crates/cli/src/wiring/merge_verdict.rs",
     "crates/cli/src/wiring/agents_end.rs",
     "crates/cli/src/wiring/prs.rs",
+    "crates/agents/src/app/mod.rs",
+    "crates/agents/src/lib.rs",
+    "crates/cli/src/modules.rs",
+    "crates/cli/src/wiring/agents.rs",
+    "crates/cli/src/wiring/agents_chantier_view_tests.rs",
+    "crates/cli/src/wiring/agents_recovery_reconcile_tests.rs",
+    "crates/cli/src/wiring/calendar_snapshot.rs",
+    "crates/cli/src/wiring/diff_review.rs",
+    "crates/cli/src/wiring/kg.rs",
+    "crates/cli/src/wiring/law.rs",
+    "crates/cli/src/wiring/prs_triage.rs",
+    "crates/ctdd/src/lock.rs",
+    "crates/diff/src/lib.rs",
+    "crates/diff/src/review.rs",
+    "crates/memory/src/kg/mod.rs",
+    "crates/plan/src/calsnap.rs",
+    "crates/prs/src/lib.rs",
 ]

@@ -1,7 +1,7 @@
 {
   "feature": "ST-249 — Domain services and explicit action boundaries",
   "started_at": "2026-12-29T13:55:59+01:00",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "4_plan": {
       "status": "done",
@@ -34,53 +34,62 @@
       "note": "19 red tests observed at the stubs across the skeleton commits. SHA-256 from the last test module's cfg attribute through EOF."
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done",
+      "note": "Integrated candidate 189ce345. Original seals verified."
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-249/03_review.md",
+      "note": "Independent review passed after corrections. Delegated acceptance.",
+      "regression": {
+        "commit": "99133b2bf227c9e70c172e8d1bbf6a4810d24988",
+        "sha256": {
+          "crates/cli/src/wiring/agents_end_close_tests.rs": "2ffc68ecf1435bf08ba4dbe893dd0861b84ef51fd26173d2e017abbbecd9ed56"
+        }
+      }
     }
   },
   "tasks": {
     "T-1": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Session identity and role proof",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     },
     "T-2": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Review decisions and lineage",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     },
     "T-3": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Submission checks and atomic write",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     },
     "T-4": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Observation and blockers",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     },
     "T-5": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Explicit merge gate, reconciliation and closure",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     },
     "T-6": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Pilot gesture grant",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     },
     "T-7": {
-      "status": "in_progress",
+      "status": "done",
       "note": "Residual law, knowledge and calendar rules",
-      "at": "2026-12-29T22:18:13+01:00",
+      "at": "2026-12-30T10:43:16+01:00",
       "started": "2026-12-29T22:18:13+01:00"
     }
   }
