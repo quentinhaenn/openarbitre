@@ -879,21 +879,28 @@ impl<R: anvil_core::Repo> Agents<R> {
                 continue;
             };
             // RG-252-8: a continue push queued for a run the session has left behind is stale
-            if p.kind == "continue"
-                && let Some(tool_ref) = &rec.tool_ref
-                && let Read::Seen(run) = self.launcher.report(tool_ref)
-                && Some(run.runs) != continue_run(&p.id)
-            {
-                let w = record(
-                    PUSH,
-                    &p.id,
-                    vec![
-                        ("state", "skipped".into()),
-                        ("error", "run already started".into()),
-                    ],
-                );
-                ctx.store.apply(&w).await.map_err(map_apply)?;
-                continue;
+            if p.kind == "continue" {
+                // the run number is confirmed only by a read report; unread, the push waits
+                let report = rec.tool_ref.as_deref().map(|t| self.launcher.report(t));
+                let Some(Read::Seen(run)) = report else {
+                    continue;
+                };
+                let error = if rec.stopped_by == "pilot" {
+                    Some("stopped by the pilot")
+                } else if Some(run.runs) != continue_run(&p.id) {
+                    Some("run already started")
+                } else {
+                    None
+                };
+                if let Some(error) = error {
+                    let w = record(
+                        PUSH,
+                        &p.id,
+                        vec![("state", "skipped".into()), ("error", error.into())],
+                    );
+                    ctx.store.apply(&w).await.map_err(map_apply)?;
+                    continue;
+                }
             }
             let plan = plan_delivery(state_now(rec.state, at, now, cfg.a_session_ms));
             let expected = match plan {

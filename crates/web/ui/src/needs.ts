@@ -72,6 +72,17 @@ const CONDITION = new Map<string, Need>(Object.entries({
   observation_unavailable: need('intervention', 'Anvil cannot see its agent. Is it still working?', 'Check its terminal.', UNSEEN),
 }))
 
+/** `no_live_session` says why the agent is not working, by the served `hold` (RG-252-9). */
+const HOLD = new Map<string, Need>(Object.entries({
+  stopped: need('intervention', 'You stopped its agent. Start another one?', 'Resume starts a new agent.', 'Nobody works on it.'),
+  quota: need('intervention', 'Its agent reached the limit of its provider. Start another one?', 'Resume starts a new agent: wait for the limit to reset first.', 'Nobody works on it.'),
+  runs: need('intervention', 'Its agent ended three times without handing over. Start another one?', 'Resume starts a new agent.', 'Nobody works on it.'),
+}))
+
+/** The need of a blocking condition; `no_live_session` takes its words from the served hold. */
+const conditionNeed = (condition: string, hold: string | undefined): Need =>
+  (condition === 'no_live_session' ? HOLD.get(hold ?? '') : undefined) ?? CONDITION.get(condition) ?? need('intervention', conditionWords(condition).words)
+
 /** Why no agent started decides what the pilot can do about it. */
 function refusedNeed(r?: Refusal): Need {
   const story = r?.after ? `story ${r.after}` : 'another story'
@@ -100,7 +111,7 @@ function itemNeed(w: WorkRow, now: number): Need | null {
   const b = view?.blocking
   if (view && b) {
     if (!['you', 'trouble'].includes(bandOf(b)) && !asksDecision(w)) return null
-    const n = b.condition === 'waiting_pilot' ? phaseNeed(view.phase ?? '', view.pr, { lost: b.detail.includes('session_lost') }) : b.condition === 'launch_refused' ? refusedNeed(view.refusal) : (CONDITION.get(b.condition) ?? need('intervention', conditionWords(b.condition).words))
+    const n = b.condition === 'waiting_pilot' ? phaseNeed(view.phase ?? '', view.pr, { lost: b.detail.includes('session_lost') }) : b.condition === 'launch_refused' ? refusedNeed(view.refusal) : conditionNeed(b.condition, view.hold)
     return { ...n, fact: factOf(b, view, now) }
   }
   if (!story) return null

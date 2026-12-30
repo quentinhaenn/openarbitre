@@ -2051,9 +2051,12 @@ fn tests_at(
         };
         for s in anvil_codegraph::extract_rust(&text).symbols {
             if s.is_test {
+                // RG-252-6: the seal covers the attributes, the signature and the body
                 let sealed = Sealed {
                     symbol: format!("{p}#{}", s.symbol_id),
-                    body_hash: s.body_hash,
+                    body_hash: anvil_codegraph::rust::items::sha256_hex(
+                        format!("{}{}", s.signature_skeleton, s.body_hash).as_bytes(),
+                    ),
                 };
                 out.push((s.tags, sealed));
             }
@@ -2318,6 +2321,7 @@ fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
 /// one failure among the matching lines is `Failed`, `ignored` is not run.
 pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
     let mut ran = false;
+    let mut ignored = false;
     for line in stdout.lines() {
         let Some(rest) = line.strip_prefix("test ") else {
             continue;
@@ -2332,9 +2336,13 @@ pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
         }
         match result.trim() {
             "ok" => ran = true,
-            "ignored" => {}
+            "ignored" => ignored = true,
             _ => return Some(Ran::Failed),
         }
+    }
+    // RG-252-7: an ignored sealed test did not run; no same-named neighbour answers for it
+    if ignored {
+        return None;
     }
     if ran {
         return Some(Ran::Passed);

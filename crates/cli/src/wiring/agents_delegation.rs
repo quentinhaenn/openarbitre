@@ -286,14 +286,14 @@ impl<R: Repo> Agents<R> {
                 let Some(st) = load(&ctx.store, &row.key).await? else {
                     return Ok(());
                 };
-                let attempt = st.rec.attempt();
                 let Some(ended) = self.ended_of(ctx, &st, &all, &items).await? else {
                     return Ok(());
                 };
                 if ended.after != After::Continue {
                     return Ok(());
                 }
-                let key = continue_key(&ended.session, ended.run.runs);
+                let (session, runs) = (ended.session.clone(), ended.run.runs);
+                let key = continue_key(&session, runs);
                 if pushes(&ctx.store).await?.iter().any(|p| p.id == key) {
                     return Ok(());
                 }
@@ -305,15 +305,20 @@ impl<R: Repo> Agents<R> {
                 }
                 let data = self.data()?;
                 let _lock = lock(&data)?;
-                // the item may have moved while the tool was called: read it and the pushes again
+                // the item may have moved while the tool was called: read the records and the
+                // items again and ask `ended_of` anew, instead of hand-written checks
                 let Some(st) = load(&ctx.store, &row.key).await? else {
                     return Ok(());
                 };
-                let busy = st
-                    .rec
-                    .current()
-                    .is_some_and(|i| st.rec.phases[i].state == State::InProgress);
-                if !st.rec.delegated() || !busy || st.rec.attempt() != attempt {
+                let all = recs(&ctx.store).await?;
+                let (items, _) = ctx.store.items().await.map_err(map_store)?;
+                let Some(ended) = self.ended_of(ctx, &st, &all, &items).await? else {
+                    return Ok(());
+                };
+                if ended.after != After::Continue
+                    || ended.session != session
+                    || ended.run.runs != runs
+                {
                     return Ok(());
                 }
                 if pushes(&ctx.store).await?.iter().any(|p| p.id == key) {

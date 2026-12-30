@@ -68,7 +68,7 @@ const CONFIRM = new Map([
 /** What the pilot reads before the second act; never empty for a verb served with `confirm`. */
 export const confirmWords = (v: Verb): string => (v.confirm ? (CONFIRM.get(v.action) ?? `${v.label}: this cannot be undone from here.`) : '')
 
-const BEHIND = /^(back-|reopen-)|^(amend|abandon)$/
+const BEHIND = /^(back-|reopen-)|^(amend|delegate|undelegate|abandon)$/
 
 /** The verbs a row shows first, the others it can send, and those the engine refuses now. */
 export const groupVerbs = (vs: Verb[]): { main: Verb[]; more: Verb[]; off: Verb[] } => ({

@@ -66,11 +66,26 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     if phase.state != State::InProgress {
         return None;
     }
-    let start = c.history.get((c.attempt() as usize).checked_sub(1)?)?;
+    let start_at = (c.attempt() as usize).checked_sub(1)?;
+    let start = c.history.get(start_at)?;
     let role = phase.roles.first()?.clone();
+    // RG-252-11: a note not written by the pilot is the one of the session that submitted
+    // last before the entry that opened this attempt
     let note = matches!(start.kind.as_str(), "resumed" | "reopened")
         .then_some((start.note.as_str(), start.by.as_str()))
-        .filter(|(n, _)| !n.is_empty());
+        .filter(|(n, _)| !n.is_empty())
+        .map(|(n, by)| {
+            let of = if by == "pilot" {
+                None
+            } else {
+                c.history[..start_at]
+                    .iter()
+                    .rev()
+                    .find(|e| e.kind == "submitted")
+                    .map(|e| e.by.as_str())
+            };
+            (n, by, of)
+        });
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
     // the documents handed over so far (ST-197 RG-197-25)
     let done = |k: &str| c.submitter(k).is_some() && c.phases.iter().any(|p| p.name == k);
@@ -98,7 +113,7 @@ fn message(
     story: Option<&str>,
     skeleton: bool,
     docs: &[&str],
-    note: Option<(&str, &str)>,
+    note: Option<(&str, &str, Option<&str>)>,
 ) -> String {
     let (phase, round) = (phase.name.as_str(), phase.round + 1);
     let mut m = format!("Work item {name}, phase {phase}, round {round}, role {role}.\n");
@@ -127,11 +142,13 @@ fn message(
             _ => {}
         }
     }
-    if let Some((n, by)) = note {
+    if let Some((n, by, of)) = note {
         if by == "pilot" {
             m.push_str(&format!("Pilot's note: {n}\n"));
+        } else if let Some(id) = of {
+            // RG-252-11: a note not written by the pilot names the session that gave it
+            m.push_str(&format!("Note of session {id}: {n}\n"));
         } else {
-            // RG-252-11: a note written by `system` is the session's, never the pilot's
             m.push_str(&format!("Session's note: {n}\n"));
         }
     }
@@ -152,7 +169,14 @@ fn mandate(phase: &str, intent: &str) -> String {
         "review" => "Read only, commit nothing. Check the diff against the sheet and the challenge, that the tests really fail when the code is wrong; write findings with file and line.\n",
         _ => "",
     });
-    m.push_str("Validating is not yours: hand over with agents.chantier.submit, verdict validate when the phase is complete, pilot when only the pilot can decide, back-<phase> to return it, with a note.\n");
+    // RG-252-11: sheet, skeleton and code commit before the hand-over; da and review read only
+    let hand_over = match phase {
+        "sheet" | "skeleton" | "code" => "commit, then hand over with agents.chantier.submit",
+        _ => "hand over with agents.chantier.submit",
+    };
+    m.push_str(&format!(
+        "Validating is not yours: {hand_over}, verdict validate when the phase is complete, pilot when only the pilot can decide, back-<phase> to return it, with a note.\n"
+    ));
     m
 }
 
