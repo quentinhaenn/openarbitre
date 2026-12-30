@@ -41,7 +41,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 super::chantier::rev_input(),
                 prop(
                     "on",
-                    "True grants the delegation, false withdraws it.",
+                    "True grants the delegation; false, also when absent, withdraws it.",
                     true,
                     Schema::Boolean,
                 ),
