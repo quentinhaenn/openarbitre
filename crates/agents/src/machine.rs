@@ -96,7 +96,11 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     let mut message = message(name, phase, &role, story, skeleton, &docs, note);
     // RG-252-11: an intention or a delegation mandates the phase, else byte for byte
     if !c.intent.is_empty() || c.delegated() {
-        message.push_str(&mandate(phase.name.as_str(), &c.intent));
+        // RG-252-11: the zones path takes the story id in capitals, ST-<n> from the item name
+        let story = story
+            .map(str::to_uppercase)
+            .unwrap_or_else(|| name.to_uppercase());
+        message.push_str(&mandate(phase.name.as_str(), &c.intent, &story));
     }
     Some(Launch {
         role,
@@ -156,13 +160,20 @@ fn message(
 }
 
 /// RG-252-11: the mandate of the phase, for an item with an intention or a delegation.
-fn mandate(phase: &str, intent: &str) -> String {
+/// `story` is the story id in capitals (`ST-252`), for the zones path of the sheet.
+fn mandate(phase: &str, intent: &str, story: &str) -> String {
     let mut m = String::new();
     if !intent.is_empty() {
         m.push_str(&format!("Intention: {intent}\n"));
     }
+    // RG-252-11: on every phase, after the intention, decide alone and what a missing file means
+    m.push_str("A file or a section named here that the repository does not have is not needed. Decide yourself what can be undone and say it in the note. Ask the pilot only before an irreversible act, a spend or a contradiction of the intention.\n");
+    // RG-252-11: the sheet gives the zones path of the story and the form of the file lists
+    let sheet = format!(
+        "Produce the sheet: every rule as **RG-<n>-<m>**, every task as **T-<k>** with - Rules:, - Files:, - Reuse:, and commit .ctdd/stories/{story}/zones.toml, lists of the files of the tasks by how critical they are, with this form word for word: Full = [\"<file>\"], Std = [\"<file>\"], Gen = [\"<file>\"] (Full: authority, money, data that can be lost; Std: ordinary code; Gen: generated or trivial; a file not listed counts as Full).\n"
+    );
     m.push_str(match phase {
-        "sheet" => "Produce the sheet: every rule as **RG-<n>-<m>**, every task as **T-<k>** with - Rules:, - Files:, - Reuse:, and commit zones.toml.\n",
+        "sheet" => sheet.as_str(),
         "da" => "Read only, commit nothing. Give validate with amendments that correct, tighten or clarify; removing a rule or adding a file needs back-sheet.\n",
         "skeleton" => "Produce the stubs and the red tests: every rule of the sheet needs a tagged test // CTDD: RG-<n>-<m> that fails before the code.\n",
         "code" => "Touch no sealed test. The sealed tests must pass at the hand-over and the working copy must be clean; to contest a sealed test, hand over with verdict back-skeleton.\n",
