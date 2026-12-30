@@ -1006,7 +1006,7 @@ fn the_view_serves_the_delegate_verb() {
             action: "delegate".into(),
             label: "Delegate".into(),
             name: "agents.chantier.delegate",
-            option: "delegate".into(),
+            option: String::new(),
             enabled: true,
             reason: "",
             takes_note: false,
@@ -1035,7 +1035,7 @@ fn the_view_serves_the_delegate_verb() {
         row.map(|r| (r.label, r.option, r.expects.on, r.takes_note, r.confirm)),
         Some((
             "Withdraw the delegation".into(),
-            "undelegate".into(),
+            String::new(),
             Some("false".into()),
             false,
             false
