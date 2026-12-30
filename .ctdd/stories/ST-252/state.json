@@ -15,14 +15,14 @@
     "6_skeleton": {
       "status": "done",
       "seal": {
-        "commit": "c8fce8fc15b2af20dc7299bca00333a664487fa4",
+        "commit": "5cbc265486c296de2638bacf910d1c524118db8b",
         "sha256": {
-          "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
+          "crates/agents/src/adapters/vibe.rs": "e9425ede7854c57333304b8d525b19a24cfc34fb9d247a14955a0c0ad4a6a958",
           "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
           "crates/agents/src/chantier.rs": "36c079eb32673970e8d80bceb21bd1076955d840e2ada9ef74669ac125ce3f53",
           "crates/agents/src/machine.rs": "aa8ad66325400824556ba8c21db5efcc66e8ef3e0901c3cc13ac1e30dac557d5",
           "crates/agents/src/sheet.rs": "555b110c3053706adb988f6f98dfe3550de081f4f74fa9efaae3d46817704a56",
-          "crates/agents/tests/adapter_vibe.rs": "984cbde6fe23a7522209ed82d6a8fa43954f1d956e86c7030700951a10c40dfa",
+          "crates/agents/tests/adapter_vibe.rs": "80b9f06ffd6fe4997bb8b08e868858b4660b153c65e4557d9765fd8e782a1ef7",
           "crates/agents/tests/all.rs": "085d9830cd1c077d9caf2d4cab7f766f69739f66d13089c01c60d4337fa24db8",
           "crates/agents/tests/bound.rs": "5b936c59f9a61e7a234ebbe230f2c756881437b448409ea904e10f5edd8de411",
           "crates/agents/tests/delegation.rs": "f9e9a4a8bf14b695c02b34df8baa6128403f5234a787a72ad2cb159c0c18972c",
