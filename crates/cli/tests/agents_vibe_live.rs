@@ -169,7 +169,7 @@ fn run_live(live: Live, store: &Path, repo: &str) {
         "--id",
         &id,
         "--prompt",
-        "Call the tool mcp__anvil__agents_report once with chantier `vibe-live` and done [\"live=hello read\"]. Then answer with the content of hello.txt only.",
+        "Call the tool mcp__anvil__agents_report once with chantier `vibe-live` and point [\"live=hello read\"]. Then answer with the content of hello.txt only.",
     ]);
     assert_eq!(code, 0, "resume: {d}");
     println!("resume: {d}");
