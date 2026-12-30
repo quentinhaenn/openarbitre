@@ -132,6 +132,24 @@ Mentions RG-76-9 in passing.
         assert_eq!(parse_sheet("**RG-76-** none\n", "76").rules, []);
     }
 
+    // CTDD: RG-252-11
+    #[test]
+    fn rules_and_tasks_written_as_list_items_read_the_same() {
+        // the form a real planner gave (live run of 2026-12-30): list items, indented bullets
+        let s = parse_sheet(
+            "- **RG-1-2**: tiers.\n- **T-1**: x\n  - Rules: RG-1-2\n  - Files: a.rs, `b.rs`\n  - Reuse: none\n",
+            "1",
+        );
+        assert_eq!(s.rules, [("RG-1-2".to_string(), 1)]);
+        assert_eq!(s.tasks.len(), 1);
+        assert_eq!((s.tasks[0].id.as_str(), s.tasks[0].line), ("T-1", 2));
+        assert_eq!(s.tasks[0].rules, Some(vec!["RG-1-2".to_string()]));
+        assert_eq!(s.files(), ["a.rs", "b.rs"]);
+        assert!(s.tasks[0].reuse);
+        // a rule named inside a sentence is still no definition
+        assert_eq!(parse_sheet("See **RG-1-9**.\n", "1").rules, []);
+    }
+
     #[test]
     fn sheet_reads_law_ids() {
         let s = parse_sheet("**T-1 x**\n- Rules: REF-04, RG-9-1\n", "9");

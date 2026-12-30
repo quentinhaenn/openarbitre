@@ -620,6 +620,30 @@ fn doc_phase(tag: &str, phase: &str, role: &str) -> Fx {
     f
 }
 
+// CTDD: RG-252-11
+#[test]
+fn a_sheet_that_works_alone_and_cites_no_rule_is_refused_at_its_hand_over() {
+    // the forms are there but unreadable: no `**T-<k>` line, so no rule would ever be sealed
+    let f = fx_builtin("sheet-unread");
+    f.sheet_repo(STD_X);
+    f.sheet_doc("## Rules\nRG-9-1 x\n## Tasks\nT-1 y, rules RG-9-1\n");
+    let mut rec = f.get("st-9");
+    rec.intent = "Run the cycle alone".into();
+    f.put("st-9", &rec);
+    let e = f.submit_as("s-1").expect_err("a sheet nobody can read");
+    assert_eq!(e.id(), "precheck_failed");
+    assert!(e.message().contains("no_rule_cited"), "{}", e.message());
+    assert_eq!(
+        f.get("st-9").history.len(),
+        rec.history.len(),
+        "nothing moved"
+    );
+    // without an intention nor a delegation, as before
+    rec.intent = String::new();
+    f.put("st-9", &rec);
+    f.submit_as("s-1").expect("accepted as before");
+}
+
 // CTDD: RG-197-20
 #[test]
 fn the_sheet_submission_digest_binds_the_head_and_the_sheet_revision() {
