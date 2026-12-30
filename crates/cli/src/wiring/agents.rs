@@ -1124,6 +1124,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 limit::INGEST => limit::usage_ingest(&input, ctx).await,
                 limit::SHOW => self.limits_show(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
+        session::RUN_LIMITS => session::run_limits_set(&input, ctx).await,
                 session::TIER_SET => session::tier_set(&input, ctx).await,
                 reconcile::RECONCILE => self.reconcile(&input, ctx).await,
                 reconcile::DECLARE_ENDED => self.declare_ended(&input, ctx).await,

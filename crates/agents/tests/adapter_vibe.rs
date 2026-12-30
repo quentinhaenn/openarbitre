@@ -1562,3 +1562,68 @@ fn the_anvil_server_carries_a_long_tool_timeout() {
         expected_mcp_servers("/w/copy")
     );
 }
+
+// --- ST-253 RG-253-1: the run limits of a launch -------------------------------------------
+
+// CTDD: RG-253-1
+#[test]
+fn the_launch_argues_the_limits_of_the_spec() {
+    // red against the stub: the adapter argues the literals of tool_args whatever the spec
+    let f = Fake::new("rg253-limits", "exit 0");
+    let adapter = f.adapter();
+    let mut spec = f.spec();
+    spec.max_tokens = Some(1000);
+    spec.time_limit_secs = Some(60);
+    assert_eq!(adapter.launch(&spec), Ok("vibe-s-1".into()));
+    wait_for("the args dump", || f.dir.join("args-1.txt").exists());
+    let args = f.args(1);
+    let at = |flag: &str| {
+        args.iter()
+            .position(|a| a.as_str() == flag)
+            .map(|i| args[i + 1].clone())
+    };
+    assert_eq!(at("--max-tokens").as_deref(), Some("1000"));
+    assert_eq!(at("--time-limit").as_deref(), Some("60"));
+}
+
+// CTDD: RG-253-1
+#[test]
+fn a_spec_without_limits_keeps_todays_constants() {
+    // green against the stub: an absent limit reads as today's constant
+    let f = Fake::new("rg253-defaults", "exit 0");
+    let adapter = f.adapter();
+    assert_eq!(adapter.launch(&f.spec()), Ok("vibe-s-1".into()));
+    wait_for("the args dump", || f.dir.join("args-1.txt").exists());
+    let args = f.args(1);
+    let at = |flag: &str| {
+        args.iter()
+            .position(|a| a.as_str() == flag)
+            .map(|i| args[i + 1].clone())
+    };
+    assert_eq!(at("--max-tokens").as_deref(), Some("20000000"));
+    assert_eq!(at("--time-limit").as_deref(), Some("3600"));
+}
+
+// --- ST-253 RG-253-7: a stopped session leaves the cap -------------------------------------
+
+// CTDD: RG-253-7
+#[test]
+fn a_session_stopped_after_a_finished_run_reads_stopped() {
+    // red against the stub: a finished run reads idle whatever the stopped state says
+    let f = Fake::new("rg253-stopped-finished", "exit 0");
+    let e = base_export("UUID-1"); // outcome finished, exit code 0
+    f.craft(
+        "s-1",
+        &state_json(&f, "s-1", "UUID-1", Some(4242), 1, true),
+        "",
+        &[("1", Some(e.to_string()))],
+    );
+    let (o, mapped, report) = observe(&f, "s-1");
+    assert_eq!(o.status, None, "no status: the session is not idle");
+    assert_eq!(o.state.as_deref(), Some("stopped"));
+    assert_eq!(mapped, (State::Stopped, false));
+    assert!(!mapped.0.live(), "a stopped session does not count toward the cap");
+    // the report is unchanged: the result still says finished
+    assert_eq!(report.end, RunEnd::Finished);
+    // a resume makes the session live again: next_run clears stopped (RG-10, unchanged)
+}

@@ -100,9 +100,168 @@ pub fn end_of(outcome: &str, error_code: Option<&str>) -> RunEnd {
     }
 }
 
+/// The figures of a session kept in its record (ST-253 RG-253-2): what a report gives when
+/// its run has ended. Each fact is absent when the report gives none, never 0; an old record
+/// decodes with all absent.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Figures {
+    pub runs: Option<u32>,
+    pub input: Option<u64>,
+    pub cached: Option<u64>,
+    pub output: Option<u64>,
+    pub cost_usd: Option<f64>,
+    pub ran_ms: Option<u64>,
+}
+
+impl Figures {
+    /// The fields of the session record (RG-253-2): absent facts are absent, never 0.
+    pub fn fields(&self) -> Vec<(&'static str, String)> {
+        let mut out = Vec::new();
+        let num = |v: Option<u64>| v.map(|n| n.to_string());
+        if let Some(r) = self.runs {
+            out.push(("runs", r.to_string()));
+        }
+        for (k, v) in [
+            ("input", num(self.input)),
+            ("cached", num(self.cached)),
+            ("output", num(self.output)),
+            ("ran_ms", num(self.ran_ms)),
+        ] {
+            if let Some(v) = v {
+                out.push((k, v));
+            }
+        }
+        if let Some(c) = self.cost_usd {
+            out.push(("cost_usd", format!("{c}")));
+        }
+        out
+    }
+
+    /// From the record's texts; an absent or unparsable field reads as absent (RG-253-2).
+    pub fn of_texts(get: impl Fn(&str) -> Option<String>) -> Self {
+        let num = |k: &str| get(k).and_then(|t| t.parse::<u64>().ok());
+        Self {
+            runs: get("runs").and_then(|t| t.parse::<u32>().ok()),
+            input: num("input"),
+            cached: num("cached"),
+            output: num("output"),
+            cost_usd: get("cost_usd").and_then(|t| t.parse::<f64>().ok()),
+            ran_ms: num("ran_ms"),
+        }
+    }
+}
+
+/// What a report gives to keep in the session record (RG-253-2): `None` while the run works
+/// or the report is unread; a later ended run overwrites the figures with its own sums.
+/// Stub: the coder reads the report; `None` is returned whatever the report.
+pub fn figures_of(r: &RunReport) -> Option<Figures> {
+    let _ = r;
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn report(end: RunEnd) -> RunReport {
+        RunReport {
+            end,
+            detail: String::new(),
+            answer: String::new(),
+            model: String::new(),
+            runs: 3,
+            tokens: Some(Tokens {
+                input: 100,
+                output: 20,
+                cached: 60,
+            }),
+            cost_usd: Some(0.5),
+            ran_ms: Some(5000),
+            denied: Vec::new(),
+        }
+    }
+
+    // CTDD: RG-253-2
+    #[test]
+    fn an_ended_report_gives_its_figures_a_working_one_nothing() {
+        // red against the stub: no report gives figures yet
+        let f = figures_of(&report(RunEnd::Finished)).expect("an ended run gives figures");
+        assert_eq!(
+            f,
+            Figures {
+                runs: Some(3),
+                input: Some(100),
+                cached: Some(60),
+                output: Some(20),
+                cost_usd: Some(0.5),
+                ran_ms: Some(5000),
+            }
+        );
+        for end in [
+            RunEnd::Interrupted,
+            RunEnd::Budget,
+            RunEnd::Quota,
+            RunEnd::Failed,
+            RunEnd::Undetermined,
+        ] {
+            assert!(figures_of(&report(end)).is_some(), "{end:?}");
+        }
+        assert_eq!(figures_of(&report(RunEnd::Working)), None);
+    }
+
+    // CTDD: RG-253-2
+    #[test]
+    fn absent_facts_stay_absent_never_zero() {
+        // red against the stub: no report gives figures yet
+        let mut r = report(RunEnd::Finished);
+        r.tokens = None;
+        r.cost_usd = None;
+        r.ran_ms = None;
+        let f = figures_of(&r).expect("an ended run gives figures");
+        assert_eq!(
+            f,
+            Figures {
+                runs: Some(3),
+                input: None,
+                cached: None,
+                output: None,
+                cost_usd: None,
+                ran_ms: None,
+            }
+        );
+        // the fields of the record carry only what is present
+        let fields = f.fields();
+        assert_eq!(
+            fields,
+            vec![("runs", "3".to_string())],
+            "absent facts are absent, never 0: {fields:?}"
+        );
+    }
+
+    /// Green against the stub: the record encoding roundtrips (RG-253-2 plumbing).
+    #[test]
+    fn figures_roundtrip_through_the_record_fields() {
+        let f = Figures {
+            runs: Some(2),
+            input: Some(10),
+            cached: Some(4),
+            output: Some(6),
+            cost_usd: Some(0.25),
+            ran_ms: Some(1000),
+        };
+        let fields = f.fields();
+        let get = |k: &str| {
+            fields
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(Figures::of_texts(get), f);
+        // an old record, without the fields, decodes with all absent
+        let empty = Figures::of_texts(|_| None);
+        assert_eq!(empty, Figures::default());
+        assert!(empty.fields().is_empty());
+    }
 
     #[test]
     fn provider_of_models() {

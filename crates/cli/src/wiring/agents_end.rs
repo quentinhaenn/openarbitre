@@ -372,7 +372,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
     fn release<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Result<(), Reason>> {
         Box::pin(async move {
             let store = &self.0.ctx.store;
-            release_session(&self.0.data, store, &r.id)
+            release_session(&self.0.data, store, &r.id, None)
                 .await
                 .map_err(|()| Reason::Unreadable)
         })
@@ -408,11 +408,15 @@ impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
 }
 
 /// A session's private files go and its record is marked `released` (shared with ST-50 `retire`).
+/// `report` is the session's last read report, whose figures are kept in the record before
+/// the files go (ST-253 RG-253-2). Stub: the coder keeps them; `report` is ignored.
 pub(super) async fn release_session<S: Store>(
     data: &Path,
     view: &ModuleStore<'_, S>,
     id: &str,
+    report: Option<&anvil_agents::provider::RunReport>,
 ) -> Result<(), ()> {
+    let _ = report;
     let dir = data.join("sessions").join(id);
     // RG-3: a Vibe run still holds its run.log; only a free or missing file lets go.
     if anvil_agents::lease::probe(&dir.join("vibe").join("run.log"))

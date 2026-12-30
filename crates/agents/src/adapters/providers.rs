@@ -53,11 +53,16 @@ impl<C: Launcher, V: Launcher> Launcher for Providers<C, V> {
         }
     }
 
-    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+    fn resume(
+        &self,
+        reference: &str,
+        message: Option<&str>,
+        limits: crate::settings::RunLimits,
+    ) -> Result<Resumed, LaunchError> {
         if reference.starts_with(REF_PREFIX) {
-            self.vibe.resume(reference, message)
+            self.vibe.resume(reference, message, limits)
         } else {
-            self.claude.resume(reference, message)
+            self.claude.resume(reference, message, limits)
         }
     }
 
@@ -159,7 +164,13 @@ mod tests {
             Ok(())
         }
 
-        fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+        fn resume(
+            &self,
+            reference: &str,
+            message: Option<&str>,
+            limits: crate::settings::RunLimits,
+        ) -> Result<Resumed, LaunchError> {
+            let _ = limits;
             self.record(format!("{} resume {reference} {message:?}", self.tag));
             Ok(Resumed {
                 tool_ref: reference.into(),
@@ -288,8 +299,8 @@ mod tests {
         };
         p.stop("vibe-s-1").unwrap();
         p.stop("sim-1").unwrap();
-        p.resume("vibe-s-1", Some("go")).unwrap();
-        p.resume("sim-1", None).unwrap();
+        p.resume("vibe-s-1", Some("go"), Default::default()).unwrap();
+        p.resume("sim-1", None, Default::default()).unwrap();
         assert_eq!(
             p.effective_model("vibe-s-1"),
             Some("model-of-vibe-s-1".into())

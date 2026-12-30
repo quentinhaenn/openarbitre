@@ -62,9 +62,66 @@ impl SessionSettings {
     }
 }
 
+/// The limits of one run (ST-253 RG-253-1): the pilot's setting, read at each launch and
+/// each resume. The default is today's constants of the Vibe adapter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunLimits {
+    pub max_tokens: u64,
+    pub time_limit_secs: u64,
+}
+
+impl Default for RunLimits {
+    fn default() -> Self {
+        Self {
+            max_tokens: 20_000_000,
+            time_limit_secs: 3600,
+        }
+    }
+}
+
+impl RunLimits {
+    /// From the stored texts of `run_max_tokens` and `run_time_limit_secs` of the pilot
+    /// settings record; an absent or invalid value reads as the default (RG-253-1).
+    /// Stub: the coder reads the values; the default is returned whatever the texts.
+    pub fn from_texts(max_tokens: Option<&str>, time_limit_secs: Option<&str>) -> Self {
+        let _ = (max_tokens, time_limit_secs);
+        Self::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // CTDD: RG-253-1
+    #[test]
+    fn run_limits_read_the_stored_values() {
+        // red against the stub: the stored values are ignored, the default returned
+        let l = RunLimits::from_texts(Some("1000"), Some("60"));
+        assert_eq!(
+            (l.max_tokens, l.time_limit_secs),
+            (1000, 60),
+            "the setting is read"
+        );
+    }
+
+    // CTDD: RG-253-1
+    #[test]
+    fn run_limits_default_on_absent_or_invalid_values() {
+        let d = RunLimits::default();
+        assert_eq!((d.max_tokens, d.time_limit_secs), (20_000_000, 3600));
+        for bad in [None, Some("0"), Some("-1"), Some("x"), Some(""), Some("1.5")] {
+            let l = RunLimits::from_texts(bad, bad);
+            assert_eq!(
+                (l.max_tokens, l.time_limit_secs),
+                (20_000_000, 3600),
+                "{bad:?}"
+            );
+        }
+        // one valid value, one invalid: each falls back on its own
+        let l = RunLimits::from_texts(Some("5"), Some("x"));
+        assert_eq!((l.max_tokens, l.time_limit_secs), (5, 3600));
+    }
 
     #[test]
     fn session_settings_read_whole_values_and_fall_back_on_anything_else() {

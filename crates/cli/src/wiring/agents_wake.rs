@@ -439,7 +439,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             .reserve_resume(ctx, &id, by.as_ref(), Plan::Resume)
             .await?;
         let reference = rec.tool_ref.clone().unwrap_or_default();
-        let answer = self.launcher.resume(&reference, prompt.as_deref());
+        // Stub (RG-253-1): the coder reads the setting here and at each resume.
+        let limits = super::session::run_limits(&ctx.store).await?;
+        let answer = self.launcher.resume(&reference, prompt.as_deref(), limits);
         let outcome = answer.clone().map_err(drop);
         let mut extra = vec![];
         let mut kept = None;
@@ -938,6 +940,8 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         let reference = rec.tool_ref.clone().unwrap_or_default();
         let mut restore = rec.state;
+        // Stub (RG-253-1): the coder reads the setting here and at each resume.
+        let limits = super::session::run_limits(&ctx.store).await?;
         let attempt: Result<Resumed, Attempt> = (|| {
             if plan == Delivery::StopThenWake {
                 let seen = self.launcher.read(Duration::from_secs(T_READ_SECS));
@@ -957,7 +961,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 restore = Some(State::Stopped);
             }
             self.launcher
-                .resume(&reference, Some(&p.text))
+                .resume(&reference, Some(&p.text), limits)
                 .map_err(|e| match e {
                     LaunchError::DeliveryUnconfirmed(w) => Attempt::Unconfirmed(w),
                     e => Attempt::Failed(format!("{e:?}")),

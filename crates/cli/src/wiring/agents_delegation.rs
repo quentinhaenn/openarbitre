@@ -261,7 +261,9 @@ impl<R: Repo> Agents<R> {
                 }
             }
         }
-        let after = after_run(run.end, continued, holder.stopped_by == "pilot", waiting);
+        // Stub (RG-253-5): the coder passes the item's budget fact, read from its record and
+        // the kept figures of its sessions.
+        let after = after_run(run.end, continued, holder.stopped_by == "pilot", waiting, false);
         Ok(Some(Ended {
             session,
             tool_ref,
@@ -359,3 +361,7 @@ mod tests;
 #[cfg(test)]
 #[path = "agents_delegation_cycle_tests.rs"]
 mod cycle_tests;
+
+#[cfg(test)]
+#[path = "agents_budget_tests.rs"]
+mod budget_tests;

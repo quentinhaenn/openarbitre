@@ -8,6 +8,7 @@ pub mod app;
 pub mod card;
 pub mod change;
 pub mod chantier;
+pub mod cost;
 pub mod cycle;
 pub mod delegation;
 pub mod delivery;

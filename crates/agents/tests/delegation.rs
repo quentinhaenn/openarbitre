@@ -847,7 +847,7 @@ fn the_skeleton_starts_on_the_latest_handover_by_sheet_da_or_skeleton() {
 #[test]
 fn row_1_a_working_run_changes_nothing() {
     assert_eq!(
-        after_run(RunEnd::Working, Continued::default(), false, false),
+        after_run(RunEnd::Working, Continued::default(), false, false, false),
         After::Nothing
     );
     assert_eq!(
@@ -858,13 +858,14 @@ fn row_1_a_working_run_changes_nothing() {
                 last_lost: true
             },
             true,
+            false,
             false
         ),
         After::Nothing
     );
     // contrast, red against the neutral stub: an ended run continues
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), false, false),
+        after_run(RunEnd::Finished, Continued::default(), false, false, false),
         After::Continue
     );
 }
@@ -873,17 +874,17 @@ fn row_1_a_working_run_changes_nothing() {
 #[test]
 fn row_2_a_waiting_question_or_push_changes_nothing() {
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), false, true),
+        after_run(RunEnd::Finished, Continued::default(), false, true, false),
         After::Nothing
     );
     // waiting precedes the pilot's stop and the quota
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), true, true),
+        after_run(RunEnd::Quota, Continued::default(), true, true, false),
         After::Nothing
     );
     // contrast, red: the same run with nothing waiting holds
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), true, false),
+        after_run(RunEnd::Quota, Continued::default(), true, false, false),
         After::Hold("stopped")
     );
 }
@@ -892,12 +893,12 @@ fn row_2_a_waiting_question_or_push_changes_nothing() {
 #[test]
 fn row_3_a_run_stopped_by_the_pilot_holds() {
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), true, false),
+        after_run(RunEnd::Finished, Continued::default(), true, false, false),
         After::Hold("stopped")
     );
     // the stop precedes the quota row
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), true, false),
+        after_run(RunEnd::Quota, Continued::default(), true, false, false),
         After::Hold("stopped")
     );
 }
@@ -906,7 +907,7 @@ fn row_3_a_run_stopped_by_the_pilot_holds() {
 #[test]
 fn row_4_a_quota_run_holds() {
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), false, false),
+        after_run(RunEnd::Quota, Continued::default(), false, false, false),
         After::Hold("quota")
     );
     // the quota precedes the runs row
@@ -917,6 +918,7 @@ fn row_4_a_quota_run_holds() {
                 sent: 2,
                 last_lost: true
             },
+            false,
             false,
             false
         ),
@@ -933,6 +935,7 @@ fn row_5_two_continuations_or_a_lost_last_one_hold() {
             Continued { sent, last_lost },
             false,
             false,
+            false
         )
     };
     assert_eq!(
@@ -958,7 +961,7 @@ fn row_6_the_ended_runs_continue() {
         RunEnd::Undetermined,
     ] {
         assert_eq!(
-            after_run(end, Continued::default(), false, false),
+            after_run(end, Continued::default(), false, false, false),
             After::Continue,
             "{end:?}"
         );
@@ -1295,4 +1298,57 @@ fn the_sheet_mandate_gives_the_path_and_the_form_of_the_zones() {
     ] {
         assert!(m.contains(line), "{line} missing: {m}");
     }
+}
+
+// ---- RG-253-5: the budget row of after_run ----
+
+// CTDD: RG-253-5
+#[test]
+fn row_7_a_spent_budget_holds_after_the_quota_row() {
+    // red against the stub: the budget fact is ignored yet
+    let spent = |end: RunEnd, stopped: bool, sent: u32| {
+        after_run(
+            end,
+            Continued {
+                sent,
+                last_lost: false,
+            },
+            stopped,
+            false,
+            true,
+        )
+    };
+    // working or waiting still changes nothing, whatever the budget
+    assert_eq!(
+        after_run(RunEnd::Working, Continued::default(), false, false, true),
+        After::Nothing
+    );
+    assert_eq!(
+        after_run(RunEnd::Finished, Continued::default(), false, true, true),
+        After::Nothing
+    );
+    // the pilot's stop and the quota precede the budget
+    assert_eq!(spent(RunEnd::Finished, true, 0), After::Hold("stopped"));
+    assert_eq!(spent(RunEnd::Quota, false, 0), After::Hold("quota"));
+    // the budget precedes the runs row
+    assert_eq!(spent(RunEnd::Finished, false, 0), After::Hold("budget"));
+    assert_eq!(spent(RunEnd::Finished, false, 2), After::Hold("budget"));
+    // not spent: the old rows hold unchanged
+    assert_eq!(
+        after_run(RunEnd::Finished, Continued::default(), false, false, false),
+        After::Continue
+    );
+    assert_eq!(
+        after_run(
+            RunEnd::Finished,
+            Continued {
+                sent: 2,
+                last_lost: false
+            },
+            false,
+            false,
+            false
+        ),
+        After::Hold("runs")
+    );
 }

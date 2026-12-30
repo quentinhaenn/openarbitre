@@ -225,7 +225,7 @@ fn the_simulator_wakes_an_ended_session_in_place_and_copies_a_running_one() {
     let sim = SimLauncher::new();
     let r1 = sim.launch(&spec("an-s-1")).unwrap();
     sim.stop(&r1).unwrap();
-    let woke = sim.resume(&r1, Some("hi")).unwrap();
+    let woke = sim.resume(&r1, Some("hi"), Default::default()).unwrap();
     assert_eq!(
         woke,
         Resumed {
@@ -236,7 +236,7 @@ fn the_simulator_wakes_an_ended_session_in_place_and_copies_a_running_one() {
     let seen = sim.read(std::time::Duration::from_secs(1)).unwrap();
     assert_eq!(seen[0].state.as_deref(), Some("blocked"));
     // now running: the tool starts a copy beside it
-    let copy = sim.resume(&r1, None).unwrap();
+    let copy = sim.resume(&r1, None, Default::default()).unwrap();
     assert!(copy.copy);
     assert_ne!(copy.tool_ref, r1);
     assert_eq!(
@@ -244,7 +244,7 @@ fn the_simulator_wakes_an_ended_session_in_place_and_copies_a_running_one() {
         vec![(r1.clone(), Some("hi".to_string())), (r1.clone(), None)]
     );
     assert_eq!(
-        sim.resume("nope", None),
+        sim.resume("nope", None, Default::default()),
         Err(LaunchError::Refused("no session nope".into()))
     );
 }
@@ -254,9 +254,9 @@ fn the_simulator_refuses_a_resume_as_scripted() {
     let sim = SimLauncher::new();
     let r = sim.launch(&spec("an-s-1")).unwrap();
     sim.set_mode(Mode::Refuse("no".into()));
-    assert_eq!(sim.resume(&r, None), Err(LaunchError::Refused("no".into())));
+    assert_eq!(sim.resume(&r, None, Default::default()), Err(LaunchError::Refused("no".into())));
     sim.set_mode(Mode::Untrusted);
-    assert_eq!(sim.resume(&r, None), Err(LaunchError::Untrusted));
+    assert_eq!(sim.resume(&r, None, Default::default()), Err(LaunchError::Untrusted));
 }
 
 #[test]
@@ -275,5 +275,5 @@ fn a_forced_copy_and_a_scripted_change_after_a_read_work() {
     assert_eq!(sim.reads(), 2);
     sim.stop(&r).unwrap();
     sim.set_force_copy(true);
-    assert!(sim.resume(&r, None).unwrap().copy);
+    assert!(sim.resume(&r, None, Default::default()).unwrap().copy);
 }

@@ -26,6 +26,7 @@ use crate::launcher::{
 use crate::lease;
 use crate::limit::{LimitFact, iso_ms};
 use crate::provider::{RunEnd, RunReport, Tokens, end_of};
+use crate::settings::RunLimits;
 
 /// The environment variable that names the `vibe` executable.
 pub const BIN_VAR: &str = "ANVIL_VIBE";
@@ -976,7 +977,15 @@ impl Launcher for Vibe {
     /// and again with the group id after it, always by temporary file then rename: a resume
     /// cut in between reads `undetermined`, never the previous run's end, and never signals
     /// the previous group.
-    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+    fn resume(
+        &self,
+        reference: &str,
+        message: Option<&str>,
+        limits: RunLimits,
+    ) -> Result<Resumed, LaunchError> {
+        // Stub (RG-253-1): the coder argues `--max-tokens` and `--time-limit` from `limits`
+        // and the launch spec's, never from the literals of `tool_args`.
+        let _ = limits;
         let id = id_of(reference)
             .ok_or_else(|| LaunchError::Refused(format!("{reference} is not a Vibe reference")))?;
         let vibe = self.sessions.join(&id).join("vibe");

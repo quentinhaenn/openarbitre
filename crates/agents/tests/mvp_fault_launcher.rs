@@ -37,7 +37,7 @@ fn a_launcher_with_no_fault_behaves_like_the_wrapped_one() {
         ("a", "sim-1")
     );
     assert_eq!(
-        f.resume("sim-1", None),
+        f.resume("sim-1", None, Default::default()),
         Ok(Resumed {
             tool_ref: "sim-2".into(),
             copy: true
@@ -187,12 +187,12 @@ fn a_resume_refused_fires_once_without_reaching_the_tool() {
     let f = FaultyLauncher::new(sim.clone()).with(Fault::ResumeErr { times: 1 });
     f.launch(&spec("a")).unwrap();
     assert_eq!(
-        f.resume("sim-1", Some("go")),
+        f.resume("sim-1", Some("go"), Default::default()),
         Err(LaunchError::Refused("sim: resume refused".into()))
     );
     assert_eq!(sim.resumed(), Vec::<(String, Option<String>)>::new());
     assert_eq!(
-        f.resume("sim-1", Some("go")),
+        f.resume("sim-1", Some("go"), Default::default()),
         Ok(Resumed {
             tool_ref: "sim-2".into(),
             copy: true

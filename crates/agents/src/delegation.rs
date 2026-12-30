@@ -24,13 +24,17 @@ pub struct Continued {
     pub last_lost: bool,
 }
 
-/// The row of RG-252-8 that holds, first that holds.
+/// The row of RG-252-8 that holds, first that holds; RG-253-5 adds the budget row after the
+/// quota row and before the runs row. Stub: the coder reads `budget_spent`; the row is
+/// ignored whatever its value.
 pub fn after_run(
     end: RunEnd,
     continued: Continued,
     stopped_by_pilot: bool,
     waiting: bool,
+    budget_spent: bool,
 ) -> After {
+    let _ = budget_spent;
     if end == RunEnd::Working || waiting {
         return After::Nothing;
     }

@@ -67,8 +67,10 @@ pub const AMEND: &str = "agents.chantier.amend";
 pub const REBIND: &str = "agents.chantier.rebind";
 pub const CYCLE_SET: &str = "agents.chantier.cycle-set";
 pub const REVIEW: &str = "agents.chantier.review";
-pub const NAMES: [&str; 9] = [
-    SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, REBIND, CYCLE_SET, REVIEW,
+pub const BUDGET: &str = "agents.chantier.budget";
+pub const COST: &str = "agents.chantier.cost";
+pub const NAMES: [&str; 11] = [
+    SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, REBIND, CYCLE_SET, REVIEW, BUDGET, COST,
 ];
 
 pub(super) const CAT: &str = "chantier";
@@ -319,6 +321,12 @@ fn show_out() -> Vec<Property> {
             "intention",
             "The pilot's intention of the work item (RG-252-10), absent when empty.",
             false,
+        ),
+        prop(
+            "budget",
+            "The pilot's token budget of the work item (RG-253-3), absent when none is set.",
+            false,
+            int(),
         ),
     ];
     out.extend(view_props());
@@ -643,6 +651,99 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
             ],
         )),
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                BUDGET,
+                "Sets the token budget of a work item (RG-253-3); a second call replaces the value.",
+                vec![
+                    name(),
+                    rev_input(),
+                    prop(
+                        "tokens",
+                        "Token budget, an integer of at least 1.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(1),
+                            maximum: None,
+                        },
+                    ),
+                    super::scope::project_input(),
+                ],
+                vec![
+                    word("chantier", "Work item.", true),
+                    prop(
+                        "budget",
+                        "The budget now stored, absent when none is set.",
+                        false,
+                        int(),
+                    ),
+                    prop(
+                        "rev",
+                        "Number of history entries, unchanged by the call.",
+                        false,
+                        int(),
+                    ),
+                ],
+            ))
+        },
+        action(
+            COST,
+            "Serves the kept figures of a work item's sessions, per session, per role and in total (RG-253-6).",
+            vec![name(), super::scope::project_input()],
+            cost_out(),
+        ),
+    ]
+}
+
+/// The output of `agents.chantier.cost` (RG-253-6): per session, per role, in total; each
+/// figure absent when not reported, never 0, and the `lacking` counts of each group.
+fn cost_out() -> Vec<Property> {
+    fn figure() -> Vec<Property> {
+        vec![
+            prop("runs", "Runs.", false, int()),
+            prop("input_not_cached", "Input tokens not read from cache.", false, int()),
+            prop("input_cached", "Input tokens read from cache.", false, int()),
+            prop("output", "Output tokens.", false, int()),
+            word("cost_usd", "Cost in dollars, as text.", false),
+            prop("ran_ms", "Run time in ms.", false, int()),
+        ]
+    }
+    fn lacking() -> Vec<Property> {
+        [
+            "runs",
+            "input_not_cached",
+            "input_cached",
+            "output",
+            "cost_usd",
+            "ran_ms",
+        ]
+        .into_iter()
+        .map(|k| prop(k, "Sessions of the group without the figure.", true, int()))
+        .collect()
+    }
+    fn group() -> Vec<Property> {
+        let mut g = figure();
+        g.push(prop(
+            "lacking",
+            "How many sessions of the group do not report each figure.",
+            true,
+            rows(lacking()),
+        ));
+        g
+    }
+    let mut session = vec![
+        word("id", "Session id.", true),
+        word("role", "Role of the session.", true),
+    ];
+    session.extend(figure());
+    let mut role = vec![word("role", "Role of the group.", true)];
+    role.extend(group());
+    vec![
+        word("chantier", "Work item.", true),
+        prop("sessions", "Per session.", true, list(rows(session))),
+        prop("roles", "Per role.", true, list(rows(role))),
+        prop("total", "In total.", true, rows(group())),
     ]
 }
 
@@ -2604,6 +2705,64 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(with_view(out, &view(&facts)))
     }
 
+    /// `agents.chantier.budget {chantier, rev, tokens, project?}` (RG-253-3). Stub: the coder
+    /// writes the budget under the item lock, the record re-read, a stale `rev` refused
+    /// `rev_stale`, in one apply with no history entry, no phase move, no decision item; the
+    /// call writes nothing and serves what is stored.
+    async fn budget<S: Store>(
+        &self,
+        chant: &str,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let st = read_stored(ctx, chant, &s(input, "project"))
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        let mut out = object([("chantier", Value::Str(chant.into()))]);
+        if let Value::Object(o) = &mut out {
+            if let Some(b) = st.rec.budget {
+                o.insert("budget".into(), Value::Int(b as i64));
+            }
+            o.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+        }
+        Ok(out)
+    }
+
+    /// `agents.chantier.cost {chantier, project?}` (RG-253-6), a read open to the same
+    /// callers as `show`, dispatched beside it. Stub: the coder serves the kept figures of
+    /// the item's sessions, per session, per role and in total, with the `lacking` counts;
+    /// empty groups are served whatever the records hold.
+    async fn cost<S: Store>(
+        &self,
+        chant: &str,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        read_stored(ctx, chant, &s(input, "project"))
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        let zero = || {
+            object(
+                [
+                    "runs",
+                    "input_not_cached",
+                    "input_cached",
+                    "output",
+                    "cost_usd",
+                    "ran_ms",
+                ]
+                .into_iter()
+                .map(|k| (k, Value::Int(0))),
+            )
+        };
+        Ok(object([
+            ("chantier", Value::Str(chant.into())),
+            ("sessions", Value::List(Vec::new())),
+            ("roles", Value::List(Vec::new())),
+            ("total", object([("lacking", zero())])),
+        ]))
+    }
+
     /// `list`: one read of the records, the items and the limits for every row; the forge only as
     /// `pr_for` says, within `LIST_FORGE_BUDGET_MS` (RG-217-26, 29, 36).
     async fn list_chantiers<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
@@ -2715,6 +2874,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Some(st) => self.shown(ctx, &c, &st).await,
                 None => Ok(no_cycle(&c)),
             },
+            BUDGET => self.budget(&c, input, ctx).await,
+            COST => self.cost(&c, input, ctx).await,
             LIST => self.list_chantiers(ctx).await,
             SUBMIT => self.submit(&c, input, ctx).await,
             DECIDE => {

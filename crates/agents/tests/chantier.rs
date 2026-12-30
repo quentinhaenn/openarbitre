@@ -893,3 +893,31 @@ fn a_document_phase_without_the_pilot_is_refused() {
     ];
     assert!(validate_cycle(&auto).is_ok());
 }
+
+// ---- ST-253 RG-253-3: the budget of the record ----
+
+// CTDD: RG-253-3
+#[test]
+fn a_budget_roundtrips_through_the_record_fields() {
+    // red against the stub: the fields do not encode the budget yet
+    let mut c = fresh();
+    c.budget = Some(500);
+    let f = c.fields();
+    let get = |k: &str| f.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+    let back = Chantier::decode(get).unwrap().unwrap();
+    assert_eq!(back.budget, Some(500), "the budget is encoded: {f:?}");
+    assert_eq!(back, c);
+}
+
+// CTDD: RG-253-3
+#[test]
+fn an_old_record_decodes_with_no_budget() {
+    // green against the stub: the field is optional, an old record reads as no budget
+    let c = fresh();
+    let f = c.fields();
+    assert!(!f.iter().any(|(k, _)| *k == "budget"));
+    let get = |k: &str| f.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+    let back = Chantier::decode(get).unwrap().unwrap();
+    assert_eq!(back.budget, None);
+    assert_eq!(back, c);
+}
