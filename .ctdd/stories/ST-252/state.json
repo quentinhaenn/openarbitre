@@ -15,7 +15,7 @@
     "6_skeleton": {
       "status": "done",
       "seal": {
-        "commit": "e0f6106f8f0cd5dba1a8fe76041a479de707d649",
+        "commit": "c8fce8fc15b2af20dc7299bca00333a664487fa4",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
           "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
@@ -25,7 +25,7 @@
           "crates/agents/tests/adapter_vibe.rs": "984cbde6fe23a7522209ed82d6a8fa43954f1d956e86c7030700951a10c40dfa",
           "crates/agents/tests/all.rs": "085d9830cd1c077d9caf2d4cab7f766f69739f66d13089c01c60d4337fa24db8",
           "crates/agents/tests/bound.rs": "5b936c59f9a61e7a234ebbe230f2c756881437b448409ea904e10f5edd8de411",
-          "crates/agents/tests/delegation.rs": "12c5a59ee9042a75df80e812027db52b3634a244a86f189e38a2ebfbfcede5cc",
+          "crates/agents/tests/delegation.rs": "f9e9a4a8bf14b695c02b34df8baa6128403f5234a787a72ad2cb159c0c18972c",
           "crates/agents/tests/transition.rs": "c4c24af43c4e5c454289d922626452346fd5fe4b38bf54b9e822755feec0dce8",
           "crates/agents/tests/view.rs": "3483f9a35f2dade58e41d62c1fec5a2ae2d4b039eae03d86cf019a8d5f8e61c6",
           "crates/agents/tests/view_common/mod.rs": "b836d01512ab607c6dd0c25b4183d75e4e9ec22298e5468f6b48a0cf4b3cd955",
@@ -33,8 +33,8 @@
           "crates/cli/src/wiring/agents_chantier_tests.rs": "bfba8b5fad8396526454603effc70dd5f518d2583af19450aa75e5c14eef1076",
           "crates/cli/src/wiring/agents_chantier_view_tests.rs": "b89351544943337c087c6b6fe076d76a1f9d646595ff90401e38255014251614",
           "crates/cli/src/wiring/agents_delegation_cycle_tests.rs": "3da6d2c3d351d003f38ee7408bff74f4de753d6cc828d18f221b4aa0b13f9749",
-          "crates/cli/src/wiring/agents_delegation_tests.rs": "a31f27db8420093f8b80998d6895c7716eefe621f3b5a5a461607445b4f28a0f",
-          "crates/cli/src/wiring/agents_gate_tests.rs": "02e51c987a3ddcabb575a8ef32216cf684f00084080144d2648feefbcea8200f",
+          "crates/cli/src/wiring/agents_delegation_tests.rs": "10eb11aa5af3493c0f8f45d36a87377691991f82a80f161c327e0a4eb5f9af49",
+          "crates/cli/src/wiring/agents_gate_tests.rs": "bf04b2556533a4fa6bb2509ac70489735267309e364664df1fb070f960066621",
           "crates/cli/tests/conformance.rs": "8417865d489e486aaa49bce2f6774d5ec230cec6178b9fffbd5808e175e0edd2",
           "crates/ctdd/tests/all.rs": "8e8abc7cb7e43d41f1a2e762a436e16b1001294436b6dbd9c892103cdb853b47",
           "crates/ctdd/tests/lock.rs": "a50022717099cb536e6639da2220ffa74be1fb9f8d5e4d16cb6e876bc7dcd8a6"
