@@ -53,9 +53,9 @@ has authority over the sheet for the phases after it. An amendment never removes
 needs `back-sheet`, which waits for the pilot.
 
 **RG-252-5 Contested test.** A `code` submit with verdict `back-skeleton` skips the code prechecks and the clean
-copy check, and stores no commit (`base` and `head` empty). When `skeleton` is reopened, by anyone, its session
-starts on the latest non-empty commit handed over by `skeleton` itself, not on the branch tip: a review's commit
-holds the implementation. Every other phase starts on the tip, as today.
+copy check, and stores no commit (`base` and `head` empty). `skeleton` always starts on the latest non-empty commit
+handed over by `sheet`, `da` or `skeleton`, not on the branch tip: a review's commit holds the implementation, and a
+sheet revised later wins (amended at the coder's hand-over). Every other phase starts on the tip, as today.
 
 **RG-252-6 Proof at the code submit.** After the lock check, the sealed tests run in the copy: each must pass.
 `anvil_ctdd::lock::check_green` gives `test_not_green` for a failed one, `not_compiling`, `not_run`; any finding refuses the submit.
