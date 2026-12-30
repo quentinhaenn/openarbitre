@@ -1,6 +1,6 @@
 {
   "feature": "ST-252 · A work item runs its C-TDD cycle by itself",
-  "current_phase": "6_skeleton",
+  "current_phase": "8_review",
   "phases": {
     "4_plan": {
       "status": "done",
@@ -43,8 +43,14 @@
       "note": "Domain half: 46 red tests observed by the orchestrator (1063 run), written by one Mistral Flash session cut once by its token limit and continued. After the coder's hand-over the orchestrator sent row 2 back to its author (it asked for a decision refused today) with three new cases (auto phases, the skeleton's base), then one wrong attempt value; resealed. Wiring half: 15 red tests of the actions and of the proof, then 14 of the cycle, 1 of show and 26 of the served view, observed by the orchestrator; two Mistral Flash sessions, each cut by the token limit and continued. The contested-test case was sent back once (no delegation in its record). The 25 golden files gain the delegate row by a script of the orchestrator, computed from the sheet, not from the output. The call-recipe test showed that the rows must serve no option: expectation corrected by its author. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file. The first wiring coder skipped a sealed test whose package has no manifest, to please old fixtures: refused by the orchestrator. A fresh Mistral Flash author wrote the red test of that hole and gave the fixtures a real package; no assertion changed."
     },
     "7_implementation": {
-      "status": "in_progress",
-      "note": "Domain half: one fresh Mistral Nano session. Its first version widened decide_with to please a wrong test and could panic on an auto last phase: both refused by the orchestrator and corrected. Wiring half: three fresh Mistral Nano sessions (actions and proof; view and push; continuation, on a closed plan of the orchestrator)."
+      "status": "done",
+      "note": "Domain half: one fresh Mistral Nano session. Its first version widened decide_with to please a wrong test and could panic on an auto last phase: both refused by the orchestrator and corrected. Wiring half: three fresh Mistral Nano sessions (actions and proof; view and push; continuation, on a closed plan of the orchestrator). Then five short Nano sessions for the review findings and the live run's findings (mandate, sheet parser, refusals, tool list of a session)."
+    },
+    "8_review": {
+      "status": "done",
+      "by": "delegated orchestrator",
+      "file": ".ctdd/stories/ST-252/03_review.md",
+      "note": "Two independent Mistral Flash reviews. No human validation is claimed: the final reception is the pilot's."
     }
   }
 }
