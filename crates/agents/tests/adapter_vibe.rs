@@ -1135,7 +1135,7 @@ fn ambient_child() {
     assert!(env.contains_key("PATH"));
     let mcp: serde_json::Value =
         serde_json::from_str(env.get("VIBE_MCP_SERVERS").expect("VIBE_MCP_SERVERS")).unwrap();
-    assert_eq!(mcp, expected_mcp_servers(&copy));
+    assert_eq!(mcp, expected_mcp_servers(&f.spec().copy));
 }
 
 // --- RG-3: the observation -------------------------------------------------------------------
@@ -1558,14 +1558,7 @@ fn a_resume_whose_program_is_missing_is_not_unconfirmed_and_keeps_the_previous_e
 fn the_anvil_server_carries_a_long_tool_timeout() {
     let mcp: serde_json::Value = serde_json::from_str(MCP_JSON).unwrap();
     assert_eq!(
-        mcp_servers(&mcp),
-        json!([{
-            "name": "anvil",
-            "transport": "stdio",
-            "command": "/usr/bin/anvil",
-            "args": ["mcp", "serve"],
-            "env": {"ANVIL_SESSION_TOKEN": "session-token-1"},
-            "tool_timeout_sec": 1800
-        }])
+        mcp_servers(&mcp, "/w/copy"),
+        expected_mcp_servers("/w/copy")
     );
 }
