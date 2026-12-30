@@ -15,7 +15,7 @@
     "6_skeleton": {
       "status": "done",
       "seal": {
-        "commit": "f80809f822524b012851b61e5b80fd49aff3aaac",
+        "commit": "96f422f787eb354867dde2a67ca18b633a1ae327",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
           "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
