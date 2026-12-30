@@ -86,7 +86,7 @@ impl Vibe {
             &mandate_path,
             &state.max_price,
         ));
-        let env = run_env(rights, mcp);
+        let env = run_env(rights, mcp, &state.copy);
         let env_refs: Vec<(&str, Option<&str>)> = env
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_deref()))
@@ -235,9 +235,9 @@ fn bash_deny_prefix(rule: &str) -> Option<String> {
 }
 
 /// Anvil's `mcp.json` (`{"mcpServers":{"anvil":{"command":..,"args":[..],"env":{..}}}}`) as
-/// Vibe's server list (`[{"name":"anvil","transport":"stdio","command":..,"args":..,"env":..}]`,
-/// RG-6).
-pub fn mcp_servers(mcp: &Value) -> Value {
+/// Vibe's server list (`[{"name":"anvil","transport":"stdio","command":..,"args":..,"env":..,"cwd":..}]`,
+/// RG-6). `copy` is the session's working copy: each server gets `"cwd": copy` (ST-252).
+pub fn mcp_servers(mcp: &Value, copy: &str) -> Value {
     let Some(servers) = mcp.get("mcpServers").and_then(Value::as_object) else {
         return Value::Array(Vec::new());
     };
@@ -253,6 +253,8 @@ pub fn mcp_servers(mcp: &Value) -> Value {
                         o.insert(k.into(), v.clone());
                     }
                 }
+                // ST-252: Vibe caches a server's tools without its token; the copy keeps each session's own (docs/decisions/vibe-headless.md)
+                o.insert("cwd".into(), json!(copy));
                 // ST-252 RG-252-12: a submit compiles, Vibe's default 60 s is too short
                 o.insert("tool_timeout_sec".into(), json!(1800));
                 Value::Object(o)
@@ -741,7 +743,7 @@ fn tool_args(
 /// The run's environment (RG-6): only the kept ambient variables pass, then the `VIBE_*`
 /// settings; every other ambient variable is removed through the lease's `Run::Fixed` env
 /// list, which is applied last.
-fn run_env(rights: &Rights, mcp: &Value) -> Vec<(String, Option<String>)> {
+fn run_env(rights: &Rights, mcp: &Value, copy: &str) -> Vec<(String, Option<String>)> {
     // ponytail: non-UTF-8 variable names are removed lossily; they never carry a token.
     let mut env: Vec<(String, Option<String>)> = std::env::vars_os()
         .filter(|(k, _)| !kept_env(&k.to_string_lossy()))
@@ -756,7 +758,7 @@ fn run_env(rights: &Rights, mcp: &Value) -> Vec<(String, Option<String>)> {
     env.push(("VIBE_TOOLS".into(), Some(rights.tool_settings.to_string())));
     env.push((
         "VIBE_MCP_SERVERS".into(),
-        Some(mcp_servers(mcp).to_string()),
+        Some(mcp_servers(mcp, copy).to_string()),
     ));
     env.push(("VIBE_OUTSIDE_WORKDIR".into(), Some("deny".into())));
     for k in [
