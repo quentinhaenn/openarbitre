@@ -15,7 +15,7 @@
     "6_skeleton": {
       "status": "done",
       "seal": {
-        "commit": "96f422f787eb354867dde2a67ca18b633a1ae327",
+        "commit": "d276cdf05943024b8e9db1b74f99b1cce772bd23",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
           "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
@@ -29,7 +29,7 @@
           "crates/agents/tests/view.rs": "3483f9a35f2dade58e41d62c1fec5a2ae2d4b039eae03d86cf019a8d5f8e61c6",
           "crates/agents/tests/view_common/mod.rs": "b836d01512ab607c6dd0c25b4183d75e4e9ec22298e5468f6b48a0cf4b3cd955",
           "crates/agents/tests/view_props.rs": "5e57c557733804071d4b0525e3a3ebd77405a24caad3377bc1ee97b55720c3ed",
-          "crates/cli/src/wiring/agents_chantier_tests.rs": "ae90ceee5d852e6b06d4229d8ee4410c22216ac618cdb0ae0bb63f2bfb073a14",
+          "crates/cli/src/wiring/agents_chantier_tests.rs": "bfba8b5fad8396526454603effc70dd5f518d2583af19450aa75e5c14eef1076",
           "crates/cli/src/wiring/agents_chantier_view_tests.rs": "b89351544943337c087c6b6fe076d76a1f9d646595ff90401e38255014251614",
           "crates/cli/src/wiring/agents_delegation_cycle_tests.rs": "3da6d2c3d351d003f38ee7408bff74f4de753d6cc828d18f221b4aa0b13f9749",
           "crates/cli/src/wiring/agents_delegation_tests.rs": "a31f27db8420093f8b80998d6895c7716eefe621f3b5a5a461607445b4f28a0f",
