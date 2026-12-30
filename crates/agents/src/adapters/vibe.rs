@@ -348,9 +348,12 @@ impl SessionState {
     }
 
     /// The state of the next run, before its start (RG-10).
-    #[allow(dead_code)]
     fn next_run(&self) -> Self {
-        todo!("ST-251")
+        let mut next = self.clone();
+        next.run += 1;
+        next.group = None;
+        next.stopped = false;
+        next
     }
 }
 
@@ -1002,13 +1005,9 @@ impl Launcher for Vibe {
         let rights = rights(&state.copy, state.read_only, &settings);
         // The new run's directory and state, named before the start: no group id, not
         // stopped (RG-10).
-        let run = state.run + 1;
-        let run_dir = vibe.join("runs").join(run.to_string());
+        let next = state.next_run();
+        let run_dir = vibe.join("runs").join(next.run.to_string());
         mkdir(&run_dir).map_err(LaunchError::Refused)?;
-        let mut next = state.clone();
-        next.run = run;
-        next.group = None;
-        next.stopped = false;
         write_state(&vibe, &next).map_err(LaunchError::Refused)?;
         // `--resume <uuid>` alone: Vibe keeps the model and the thinking (RG-4, RG-10).
         let args = vec!["--resume".into(), state.session_id.clone()];
