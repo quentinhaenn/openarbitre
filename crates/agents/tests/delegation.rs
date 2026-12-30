@@ -1252,3 +1252,46 @@ fn an_old_record_decodes_without_verdict_and_intent() {
     assert!(back.history.iter().all(|e| e.verdict.is_empty()));
     assert_eq!(back.rev(), 3);
 }
+
+// CTDD: RG-252-11
+#[test]
+fn every_mandate_says_to_decide_alone_and_what_a_missing_file_means() {
+    for roles in [
+        &[][..],
+        &["planner"][..],
+        &["planner", "devil-advocate"][..],
+        &["planner", "devil-advocate", "skeleton"][..],
+        &["planner", "devil-advocate", "skeleton", "codeur"][..],
+    ] {
+        let mut c = advance(Chantier::create(&builtin_full(), "system", 1), roles);
+        c.intent = "Run the cycle alone".into();
+        let m = owed_launch(&c, "st-252", Some("ST-252"))
+            .expect("a launch is owed")
+            .message;
+        for line in [
+            "A file or a section named here that the repository does not have is not needed.",
+            "Decide yourself what can be undone and say it in the note.",
+            "Ask the pilot only before an irreversible act, a spend or a contradiction of the intention.",
+        ] {
+            assert!(m.contains(line), "{line} missing after {roles:?}: {m}");
+        }
+    }
+}
+
+// CTDD: RG-252-11
+#[test]
+fn the_sheet_mandate_gives_the_path_and_the_form_of_the_zones() {
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    c.intent = "Run the cycle alone".into();
+    let m = owed_launch(&c, "st-252", Some("ST-252"))
+        .expect("a launch is owed")
+        .message;
+    assert!(m.contains(".ctdd/stories/ST-252/zones.toml"), "{m}");
+    for line in [
+        "Full = [\"<file>\"]",
+        "Std = [\"<file>\"]",
+        "Gen = [\"<file>\"]",
+    ] {
+        assert!(m.contains(line), "{line} missing: {m}");
+    }
+}
