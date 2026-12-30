@@ -88,6 +88,11 @@ fn list_rows() -> Vec<Property> {
     ];
     let mut rows: Vec<Property> = info.map(|n| word(n, "Session fact.", true)).into();
     rows.push(word(
+        "run_end",
+        "The end of the session's last run (ST-251 RG-7), empty when unread.",
+        true,
+    ));
+    rows.push(word(
         "project",
         "Project the session was started for, empty when it has none.",
         true,
@@ -211,6 +216,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word(
             "effort",
             "low, medium, high, xhigh or max (default: the role's).",
+            false,
+        ),
+        word(
+            "model",
+            "Alias or full model name; with `effort` it overrides the role's declaration for this launch (ST-251 RG-2).",
             false,
         ),
         word(
@@ -1576,6 +1586,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             max_budget_usd: None,
             tools: card.tools.map(String::from),
             mode: card.mode,
+            // ST-251 RG-5: `card::read_only(card)` once the card rule lands (T-1).
+            read_only: false,
         })
     }
 
@@ -1720,6 +1732,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ("sandbox", text(sandbox_text(r.sandbox))),
                 ("alert", text(alert)),
                 ("tool", text(&r.tool)),
+                ("run_end", text("")),
                 ("copy", text(&r.copy)),
                 ("branch", text(&r.branch)),
                 ("base", text(&r.base)),
@@ -2157,6 +2170,7 @@ fn model_text(ask: &Start) -> String {
     match ask.source {
         ModelSource::Role | ModelSource::Router => ask.model.clone(),
         ModelSource::ToolDefault => format!("tool default (role {} has no declaration)", ask.role),
+        ModelSource::Launch => todo!("ST-251"),
     }
 }
 

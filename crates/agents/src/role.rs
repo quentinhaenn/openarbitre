@@ -37,14 +37,15 @@ impl ModelSource {
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        [
-            ModelSource::Role,
-            ModelSource::ToolDefault,
-            ModelSource::Router,
-            ModelSource::Launch,
-        ]
-        .into_iter()
-        .find(|m| m.as_str() == s)
+        // ST-251 skeleton: `as_str` of `Launch` is todo!() until T-1 lands, so the words are
+        // matched directly here; an unknown word reads as absent, as before ST-251.
+        match s {
+            "role" => Some(ModelSource::Role),
+            "tool_default" => Some(ModelSource::ToolDefault),
+            "router" => Some(ModelSource::Router),
+            "launch" => Some(ModelSource::Launch),
+            _ => None,
+        }
     }
 }
 

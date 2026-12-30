@@ -877,11 +877,13 @@ fn a_role_gives_the_model_and_the_effort_and_a_launch_never_changes_the_declarat
 }
 
 #[test]
-fn a_launch_takes_no_model_and_refuses_a_role_or_an_effort_that_is_not_a_word_of_the_list() {
-    // rows 7, 9, 11
+fn a_launch_takes_a_model_and_refuses_an_invalid_model_role_or_effort() {
+    // rows 7, 9, 11; row 7 amended by ST-251 RG-2: the launch takes a model, and one that does
+    // not satisfy validate_model is refused before anything starts
     let f = fx("role-refused");
-    let (code, d) = launch_with(&f, "alpha", "story-writer", &["--model", "haiku"]);
-    assert_ne!(code, 0, "{d}");
+    let (code, d) = launch_with(&f, "alpha", "story-writer", &["--model", "bad model"]);
+    assert_eq!(code, 1, "{d}");
+    assert_eq!(failure(&d).2.as_str(), "model_invalid");
     f.nothing_left();
     let (code, d) = launch_with(&f, "alpha", "Plan Writer", &[]);
     assert_eq!((code, failure(&d).2.as_str()), (1, "role_invalid"));

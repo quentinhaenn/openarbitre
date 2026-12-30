@@ -153,6 +153,8 @@ struct Sim {
     signs: Vec<(String, u64)>,
     /// `(tool session id, answer)`; a conversation not scripted ends on no limit.
     limits: Vec<(String, Read<Option<LimitFact>>)>,
+    /// `(tool reference, report)` of each scripted session (ST-251 RG-8).
+    reports: Vec<(String, RunReport)>,
     /// `(reference, message)` of each resume.
     resumed: Vec<(String, Option<String>)>,
     reads: usize,
@@ -271,6 +273,18 @@ impl SimLauncher {
 
     pub fn resumed(&self) -> Vec<(String, Option<String>)> {
         self.with(|s| s.resumed.clone())
+    }
+
+    /// The run report of the session `name`, as `report` answers it by tool reference
+    /// (ST-251 RG-8); a session without one reads `Read::Unread`.
+    pub fn set_report(&self, name: &str, r: RunReport) {
+        self.with(|s| {
+            let id = s.entries.iter().find(|e| e.obs.name == name);
+            if let Some(id) = id.map(|e| e.obs.tool_ref.clone()) {
+                s.reports.retain(|(i, _)| *i != id);
+                s.reports.push((id, r));
+            }
+        });
     }
 
     /// From the `reads`-th read of the tool the session `name` shows these words (empty = absent).
@@ -445,6 +459,15 @@ impl Launcher for SimLauncher {
         self.with(|s| {
             let found = s.limits.iter().find(|(i, _)| i == tool_session);
             found.map_or(Read::Seen(None), |(_, a)| a.clone())
+        })
+    }
+
+    fn report(&self, tool_ref: &str) -> Read<RunReport> {
+        self.with(|s| {
+            s.reports
+                .iter()
+                .find(|(i, _)| i == tool_ref)
+                .map_or(Read::Unread, |(_, r)| Read::Seen(r.clone()))
         })
     }
 }

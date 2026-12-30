@@ -76,6 +76,8 @@ mod result;
 mod roadmap;
 #[path = "agents_role.rs"]
 mod role;
+#[path = "agents_run.rs"]
+mod run;
 #[path = "agents_scope.rs"]
 mod scope;
 #[path = "agents_session.rs"]
@@ -1054,6 +1056,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(setup::descriptors())
         .chain(subs::descriptors())
         .chain(result::descriptors())
+        .chain(run::descriptors())
         .chain(card::descriptors())
         .chain(delivery::descriptors())
         .chain(reconcile::descriptors())
@@ -1086,6 +1089,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 session::LIST => self.session_list(ctx).await,
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
+                run::RESULT => self.session_result(&input, ctx).await,
                 session::STORY_DRAFT => self.launch_story(&input, ctx).await,
                 session::INBOX_TRIAGE => self.launch_triage(&s(&input, "repo"), ctx).await,
                 wake::RESUME => self.session_resume(&input, ctx).await,
