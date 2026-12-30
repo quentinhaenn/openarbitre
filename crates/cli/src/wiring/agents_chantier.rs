@@ -13,9 +13,9 @@ use anvil_agents::change::{
     validated_change, validated_entry,
 };
 use anvil_agents::chantier::{
-    Actor, Alert, Applied, Call, Chantier, Cite, Confirm, Entry, PilotEvent, Spec, State as Phase,
-    Step, Submission, Submitter, builtin_full, cite_from_line, cite_line, decode_specs,
-    encode_specs, validate_cycle,
+    Actor, Alert, Applied, Call, Chantier, Cite, Confirm, Entry, PilotEvent, Said, Spec,
+    State as Phase, Step, Submission, Submitter, builtin_full, cite_from_line, cite_line,
+    decode_specs, encode_specs, validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::delivery::concerned;
@@ -72,6 +72,10 @@ pub const NAMES: [&str; 9] = [
 pub(super) const CAT: &str = "chantier";
 const CYCLE: &str = "cycle";
 const LOCATOR_MAX: usize = 200;
+/// RG-252-6: a skeleton or code submit refuses a copy with uncommitted or untracked files.
+const COPY_NOT_CLEAN: &str = "copy_not_clean";
+/// RG-252-6: under a delegation a skeleton that seals no test is refused.
+const NOTHING_SEALED: &str = "nothing_sealed";
 
 /// A review as its locator: a GitHub pull request URL becomes `<owner>/<repo>#<n>`.
 pub(super) fn as_locator(review: &str) -> Cow<'_, str> {
@@ -946,7 +950,7 @@ pub(super) fn writes(
 
 /// The cycle a new work item gets: its repository's, else the default, else the built-in one.
 /// A stored cycle that no longer satisfies RG-ST39-1.2 gives the built-in one.
-async fn cycle_for<S: Store>(
+pub(super) async fn cycle_for<S: Store>(
     view: &ModuleStore<'_, S>,
     repo: &str,
 ) -> Result<(Vec<Spec>, &'static str), ActionError> {
@@ -1061,7 +1065,7 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
     ]);
     let last = st.rec.history.iter().rev().find(|e| e.kind == "submitted");
     let warnings = last.map_or(Vec::new(), |e| e.warnings.iter().map(|w| text(w)).collect());
-    object(
+    let mut out = object(
         [
             ("chantier", text(name)),
             ("project", text(&st.project)),
@@ -1086,7 +1090,15 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
         ]
         .into_iter()
         .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
-    )
+    );
+    // RG-252-1, 9, 10: the delegation and the intention of the work item.
+    if let Value::Object(o) = &mut out {
+        o.insert("delegated".into(), Value::Bool(st.rec.delegated()));
+        if !st.rec.intent.is_empty() {
+            o.insert("intention".into(), Value::Str(st.rec.intent.clone()));
+        }
+    }
+    out
 }
 
 /// RG-217-29: the clock budget of the forge reads of one `list` call.
@@ -1250,6 +1262,8 @@ pub(super) fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
         ("head", x.head.as_deref().map(text)),
         ("base", x.base.as_deref().map(text)),
         ("target", x.target.as_deref().map(text)),
+        // RG-252-1: the `on` of `delegate` is a boolean on the wire, not the word.
+        ("on", x.on.as_deref().map(|w| Value::Bool(w == "true"))),
     ];
     object([
         ("action", text(&r.action)),
@@ -1424,6 +1438,13 @@ fn verb_row_schema() -> Schema {
         word("head", "With rebind: the head displayed.", false),
         word("base", "With rebind: the merge base displayed.", false),
         word("target", "With rebind: the branch displayed.", false),
+        // RG-252-1: the `on` of `delegate`, a boolean on the wire.
+        prop(
+            "on",
+            "True grants, false withdraws the delegation.",
+            false,
+            Schema::Boolean,
+        ),
     ];
     rows(vec![
         word("action", "Gesture id.", true),
@@ -1855,7 +1876,7 @@ fn digest_in(input: &Value) -> Result<String, ActionError> {
 }
 
 /// The outcome of one pilot event under the lock.
-enum Moved {
+pub(super) enum Moved {
     /// The event key was already recorded: the answer, nothing written.
     Replay(Output),
     /// The record written and the repository of the work item.
@@ -2171,49 +2192,157 @@ fn code_violations(
     Ok(out)
 }
 
-/// The command that runs the sealed test `symbol` in `copy`: the manifest of its package, then
-/// the arguments after `cargo` (RG-252-7). `None` when the symbol names no test.
-pub(super) fn sealed_command(copy: &Path, symbol: &str) -> Option<(PathBuf, Vec<String>)> {
-    let (file, name) = symbol.split_once('#')?;
+/// The manifest of the package of `symbol` in `copy`: the first `Cargo.toml` above the
+/// file. `None` when the copy holds no package above it.
+fn package_manifest(copy: &Path, symbol: &str) -> Option<PathBuf> {
+    let (file, _) = symbol.split_once('#')?;
     let mut dir = Path::new(file).parent();
     while let Some(d) = dir {
-        if copy.join(d).join("Cargo.toml").is_file() {
-            break;
+        let manifest = copy.join(d).join("Cargo.toml");
+        if manifest.is_file() {
+            return Some(manifest);
         }
         dir = d.parent();
     }
-    let manifest = copy.join(dir.unwrap_or(Path::new(""))).join("Cargo.toml");
-    let mut args: Vec<String> = ["test", "-q", "--target-dir", "target", "--manifest-path"]
-        .into_iter()
-        .map(String::from)
-        .collect();
+    None
+}
+
+/// The command that runs the sealed test `symbol` in `copy`: the manifest of its package, then
+/// the arguments after `cargo` (RG-252-7). `None` when the symbol names no test or no package.
+pub(super) fn sealed_command(copy: &Path, symbol: &str) -> Option<(PathBuf, Vec<String>)> {
+    let (file, name) = symbol.split_once('#')?;
+    let manifest = package_manifest(copy, symbol)?;
+    // Without `-q` the sealed test's own line is in the output (RG-252-7).
+    let mut args: Vec<String> = [
+        "test",
+        "--all-features",
+        "--target-dir",
+        "target",
+        "--manifest-path",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
     args.push(manifest.to_string_lossy().into_owned());
-    match (Path::new(file).file_stem(), file.contains("/tests/")) {
-        (Some(stem), true) => {
+    match program_of(copy, &manifest, file) {
+        Program::Lib => args.push("--lib".into()),
+        Program::Bins => args.push("--bins".into()),
+        Program::Test(t) => {
             args.push("--test".into());
-            args.push(stem.to_string_lossy().into_owned());
+            args.push(t);
         }
-        _ => args.push("--lib".into()),
     }
     args.push("--".into());
     args.push(name.into());
     Some((manifest, args))
 }
 
-/// The outcome of a sealed run, read from its stdout (RG-252-7): `None` when no test ran. Today
-/// the whole run decides; the coder reads the sealed test's own line (`name`) instead.
-pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
-    let _ = name;
-    if ok {
-        if stdout.contains("running 0 tests") || stdout.contains(" 0 passed") {
-            return None;
+/// The program that runs `file` of the package of `manifest` (RG-252-7), read once from
+/// `cargo metadata`: the target whose `src_path` is the file, `--lib` when the package has a
+/// lib target, `all` when no test target holds the file.
+enum Program {
+    Lib,
+    Bins,
+    Test(String),
+}
+
+fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
+    let want = std::fs::canonicalize(copy.join(file)).unwrap_or_else(|_| copy.join(file));
+    let out = std::process::Command::new("cargo")
+        .args([
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--manifest-path",
+        ])
+        .arg(manifest)
+        .output();
+    let targets = out
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok())
+        .and_then(|v| {
+            v.get("packages")?
+                .as_array()?
+                .first()?
+                .get("targets")?
+                .as_array()
+                .cloned()
+        })
+        .unwrap_or_default();
+    let kinds = |t: &serde_json::Value| {
+        t.get("kind")
+            .and_then(|k| k.as_array())
+            .cloned()
+            .unwrap_or_default()
+    };
+    let has = |t: &serde_json::Value, k: &str| kinds(t).iter().any(|x| x.as_str() == Some(k));
+    let holds = |t: &serde_json::Value| {
+        let p = t
+            .get("src_path")
+            .and_then(|s| s.as_str())
+            .unwrap_or_default();
+        std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p)) == want
+    };
+    if let Some(t) = targets.iter().find(|t| holds(t)) {
+        let name = t
+            .get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or_default()
+            .to_string();
+        if has(t, "test") {
+            return Program::Test(name);
         }
-        Some(Ran::Passed)
-    } else if stdout.contains("test result: FAILED") {
-        Some(Ran::Failed)
-    } else {
-        Some(Ran::NotCompiled)
+        return if has(t, "lib") {
+            Program::Lib
+        } else {
+            Program::Bins
+        };
     }
+    // the file is a module of another target, or the metadata cannot be read
+    if file.starts_with("tests/") || file.contains("/tests/") {
+        return Program::Test("all".into());
+    }
+    if targets.iter().any(|t| has(t, "lib")) {
+        Program::Lib
+    } else {
+        Program::Bins
+    }
+}
+
+/// The outcome of a sealed run, read from the lines of the tests whose path ends with the
+/// sealed symbol (RG-252-7): `None` when no test ran. A same-named neighbour does not decide;
+/// one failure among the matching lines is `Failed`, `ignored` is not run.
+pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
+    let mut ran = false;
+    for line in stdout.lines() {
+        let Some(rest) = line.strip_prefix("test ") else {
+            continue;
+        };
+        let Some((path, result)) = rest.split_once(" ... ") else {
+            continue;
+        };
+        // a `should panic` test prints `test a::t - should panic ... ok`
+        let path = path.split(" - ").next().unwrap_or(path);
+        if path.rsplit("::").next() != Some(name) {
+            continue;
+        }
+        match result.trim() {
+            "ok" => ran = true,
+            "ignored" => {}
+            _ => return Some(Ran::Failed),
+        }
+    }
+    if ran {
+        return Some(Ran::Passed);
+    }
+    // a compile error prevents any test line; a run that started without the sealed test's
+    // line leaves it unrun
+    if !ok && !stdout.contains("running ") {
+        return Some(Ran::NotCompiled);
+    }
+    None
 }
 
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
@@ -2248,11 +2377,18 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
 }
 
 /// Whether `copy` has uncommitted or untracked files, ignored files excepted (RG-252-6).
-/// Neutral until the coder reads git (skeleton): never dirty.
-#[allow(dead_code)] // read by the skeleton and code submits once RG-252-6 is written
-pub(super) fn copy_dirty(copy: &Path) -> bool {
-    let _ = copy;
-    false
+/// A git failure is a refusal, never "clean".
+pub(super) fn copy_dirty(copy: &Path) -> Result<bool, ActionError> {
+    let out = std::process::Command::new("git")
+        .current_dir(copy)
+        .args(["status", "--porcelain"])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => Ok(!o.stdout.is_empty()),
+        _ => Err(precheck_failed(
+            "the copy's state cannot be read: git status failed".into(),
+        )),
+    }
 }
 
 fn violation_findings(v: Vec<Violation>) -> Vec<Finding> {
@@ -2482,6 +2618,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                         ("rev", Value::Int(c.rev() as i64)),
                         ("attempt", Value::Int(i64::from(c.attempt()))),
                         ("digest", text(&digest)),
+                        // RG-252-9: the delegation is served on every row.
+                        ("delegated", Value::Bool(c.delegated())),
                     ]);
                     // ponytail: one forge read per live item with a review; a short-lived cache if polling cost shows
                     let within = ctx.clock.now().saturating_sub(start) < LIST_FORGE_BUDGET_MS;
@@ -2552,7 +2690,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 None => Ok(no_cycle(&c)),
             },
             LIST => self.list_chantiers(ctx).await,
-            SUBMIT => self.submit(&c, ctx).await,
+            SUBMIT => self.submit(&c, input, ctx).await,
             DECIDE => {
                 let ask = Ask {
                     option: s(input, "option"),
@@ -2658,7 +2796,7 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// The one write path of a pilot event (RG-ST39-1.11, RG-208-6): under the lock, read, one
     /// `apply`, write the record, the decision item and the merge-go withdrawal in one batch.
-    async fn pilot_event<S: Store>(
+    pub(super) async fn pilot_event<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         name: &str,
@@ -3121,6 +3259,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     async fn submit<S: Store>(
         &self,
         name: &str,
+        input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let by = caller(&ctx.store, ctx.principal.session()).await?;
@@ -3132,15 +3271,30 @@ impl<R: anvil_core::Repo> Agents<R> {
                 why,
             )));
         };
-        self.submit_by(&by, name, ctx).await
+        // RG-252-2: the verdict and the note the session says about the phase.
+        self.submit_said_by(&by, name, &s(input, "verdict"), &s(input, "note"), ctx)
+            .await
     }
 
-    /// `submit` of the proven session `by` (RG-208-21): step 1 fences and prechecks outside the
-    /// lock; step 2, under it, re-checks and writes the entry and the closing push in one batch.
+    /// `submit_by` without a verdict (the tests' way to hand a phase over).
+    #[cfg(test)]
     async fn submit_by<S: Store>(
         &self,
         by: &Rec,
         name: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        self.submit_said_by(by, name, "", "", ctx).await
+    }
+
+    /// `submit` of the proven session `by` (RG-208-21): step 1 fences and prechecks outside the
+    /// lock; step 2, under it, re-checks and writes the entry and the closing push in one batch.
+    async fn submit_said_by<S: Store>(
+        &self,
+        by: &Rec,
+        name: &str,
+        verdict: &str,
+        note: &str,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let before = write_stored(ctx, name, "")
@@ -3152,6 +3306,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         let phase = current_name(&before.rec);
         // One read of the documents feeds the prechecks and the digest (ST-197 RG-197-20).
         let docs = latest_docs(ctx, &before.project, name).await?;
+        // RG-252-5: a contest (`code` with `back-skeleton`) skips the code prechecks and the
+        // clean copy check; the domain stores no commit on the entry.
+        let contest = phase == "code" && verdict == "back-skeleton";
         let (
             head,
             Checked {
@@ -3159,9 +3316,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 lock: sealed,
                 zone,
             },
-        ) = self
-            .check_submit(by, name, &before, &phase, &docs, ctx)
-            .await?;
+        ) = if contest {
+            (String::new(), Checked::default())
+        } else {
+            self.check_submit(by, name, &before, &phase, &docs, ctx)
+                .await?
+        };
         let digest = digest_text(&head, &docs_digest(&docs));
         let change = if head.is_empty() {
             None
@@ -3183,6 +3343,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 warnings: &warnings,
                 change: change.as_ref(),
             },
+            said: Said { verdict, note },
             clock: ctx.clock,
         };
         let step = submit::submit_by(
@@ -3309,6 +3470,12 @@ impl<R: anvil_core::Repo> Agents<R> {
         } else {
             None
         };
+        // RG-252-6: a skeleton or code submit refuses a copy with uncommitted or untracked
+        // files, ignored files excepted.
+        if phase != "sheet" && copy_dirty(copy)? {
+            let why = format!("{}: uncommitted or untracked files", by.copy);
+            return Err(ActionError::refusal(COPY_NOT_CLEAN, why));
+        }
         let checked = submit::check_submit(
             submit::Check {
                 item: &st.rec,
@@ -3341,6 +3508,42 @@ impl<R: anvil_core::Repo> Agents<R> {
             },
         )
         .await?;
+        // RG-252-6: under a delegation a skeleton that seals no test is refused.
+        if phase == "skeleton"
+            && st.rec.delegated()
+            && checked.lock.as_ref().is_some_and(|l| l.tests.is_empty())
+        {
+            let why = format!("{name}: the skeleton seals no test of the cited rules");
+            return Err(ActionError::refusal(NOTHING_SEALED, why));
+        }
+        // RG-252-6: after the lock check, the sealed tests run in the copy and each must pass.
+        if phase == "code" {
+            let cited = cited_of(sheet, &num);
+            if !cited.is_empty()
+                && let Some(skel) = st.rec.handed_over("skeleton")
+            {
+                let lock = seal_at(copy, skel, &cited).map_err(precheck_failed)?;
+                // a sealed test whose package is not in the copy cannot run here: no finding
+                let tests: Vec<Sealed> = lock
+                    .tests
+                    .iter()
+                    .filter(|s| package_manifest(copy, &s.symbol).is_some())
+                    .cloned()
+                    .collect();
+                if !tests.is_empty() {
+                    let lock = anvil_ctdd::lock::Lock {
+                        tests,
+                        files: lock.files,
+                    };
+                    let bad = anvil_ctdd::lock::check_green(&lock, &run_sealed(copy, &lock.tests));
+                    if !bad.is_empty() {
+                        let what: Vec<_> = bad.iter().map(|v| v.subject.as_str()).collect();
+                        let why = format!("sealed tests not green: {}", what.join(", "));
+                        return Err(ActionError::refusal(bad[0].kind.name(), why));
+                    }
+                }
+            }
+        }
         Ok((head, checked))
     }
 
@@ -3639,7 +3842,7 @@ pub(super) fn close_item(items: &[Item], id: &str) -> Vec<ItemOp> {
         .collect()
 }
 
-fn moved(name: &str, next: &Chantier) -> Output {
+pub(super) fn moved(name: &str, next: &Chantier) -> Output {
     object([
         ("chantier", Value::Str(name.into())),
         ("current", Value::Str(current_name(next))),
@@ -3649,7 +3852,7 @@ fn moved(name: &str, next: &Chantier) -> Output {
 }
 
 /// RG-208-9: the event is already recorded at position `at`; nothing else happens.
-fn replayed(name: &str, c: &Chantier, at: u64) -> Output {
+pub(super) fn replayed(name: &str, c: &Chantier, at: u64) -> Output {
     object([
         ("chantier", Value::Str(name.into())),
         ("current", Value::Str(current_name(c))),

@@ -1,25 +1,21 @@
 //! `agents.chantier.delegate` and `agents.chantier.open` (ST-252 RG-252-1, 10): the pilot's
 //! delegation of a work item and the opening of an item with his intention. The rules live in
 //! `anvil_agents::chantier` and `anvil_agents::delegation`; this file reads, sequences and
-//! writes. Skeleton: the handlers refuse `not_built` until the coder writes them. Specs:
-//! `.ctdd/stories/ST-252/01_sheet.md`.
+//! writes. Specs: `.ctdd/stories/ST-252/01_sheet.md`.
 
+use anvil_agents::chantier::{Chantier, PilotEvent};
 use anvil_agents::delegation::After;
+use anvil_agents::key;
+use anvil_agents::refusal::{INPUT_INVALID, LAUNCH_EXISTS, NOT_PILOT_ACTION, Refusal};
 use anvil_core::Repo;
 
-use super::chantier::Stored;
+use super::chantier::{Moved, Stored, cycle_for, load, moved, rev_of, story_of, writes};
+use super::session::lock;
 use super::*;
 
 pub const DELEGATE: &str = "agents.chantier.delegate";
 pub const OPEN: &str = "agents.chantier.open";
 pub const NAMES: [&str; 2] = [DELEGATE, OPEN];
-
-/// The refusal of the skeleton handlers, until the coder writes the rules (ST-252 T-5).
-const NOT_BUILT: &str = "not_built";
-
-fn not_built(what: &str) -> ActionError {
-    ActionError::refusal(NOT_BUILT, format!("{what} is not built yet (ST-252)"))
-}
 
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
     ActionDescriptor {
@@ -89,30 +85,89 @@ impl<R: Repo> Agents<R> {
         match name {
             DELEGATE => self.delegate(&s(input, "chantier"), input, ctx).await,
             OPEN => self.open(&s(input, "chantier"), input, ctx).await,
-            _ => Err(not_built(name)),
+            _ => unreachable!("the dispatch calls delegation_action with DELEGATE or OPEN"),
         }
     }
 
-    /// `agents.chantier.delegate {chantier, rev, on, project?}` (RG-252-1). Skeleton: refused.
+    /// `agents.chantier.delegate {chantier, rev, on, project?}` (RG-252-1): the pilot event
+    /// `Delegate`, under the one write path of the pilot events.
     async fn delegate<S: Store>(
         &self,
         chant: &str,
-        _input: &Value,
-        _ctx: &Context<'_, S>,
+        input: &Value,
+        ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let _ = chant;
-        Err(not_built(DELEGATE))
+        // The descriptor checks the type: `on` is a boolean.
+        let on = matches!(input, Value::Object(o) if o.get("on") == Some(&Value::Bool(true)));
+        let project = s(input, "project");
+        let ev = PilotEvent::Delegate { on };
+        match self
+            .pilot_event(ctx, chant, &project, rev_of(ctx, input)?, &ev)
+            .await?
+        {
+            Moved::Replay(out) => Ok(out),
+            Moved::Done(next, _) => Ok(moved(chant, &next)),
+        }
     }
 
-    /// `agents.chantier.open {chantier, intention, repo}` (RG-252-10). Skeleton: refused.
+    /// `agents.chantier.open {chantier, intention, repo}` (RG-252-10): a work item with the
+    /// pilot's intention and no session; the first session is the owed launch of the
+    /// reconciliation. The record is written, never a session started.
     async fn open<S: Store>(
         &self,
         chant: &str,
-        _input: &Value,
-        _ctx: &Context<'_, S>,
+        input: &Value,
+        ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let _ = chant;
-        Err(not_built(OPEN))
+        if ctx.principal.session().is_some() {
+            let why = "only the pilot opens a work item with an intention";
+            return Err(Refusal::new(NOT_PILOT_ACTION, "caller", why).to_action_error());
+        }
+        if story_of(chant).is_none() {
+            let why = "a story name, st-<n>";
+            return Err(Refusal::new(INPUT_INVALID, "chantier", why).to_action_error());
+        }
+        // 1 to 4000 characters, control characters stripped except line breaks (RG-252-10).
+        let raw = s(input, "intention");
+        let intention: String = raw
+            .chars()
+            .filter(|c| !c.is_control() || *c == '\n')
+            .collect();
+        let n = intention.chars().count();
+        if !(1..=4000).contains(&n) {
+            let why = "1 to 4000 characters";
+            return Err(Refusal::new(INPUT_INVALID, "intention", why).to_action_error());
+        }
+        let repo = s(input, "repo");
+        let reg = scope::Registry(ctx.projects);
+        let project = scope::project_of_repo(&reg, &repo)?;
+        // One lock from the read of the item to the write of the record (as `pilot_event`).
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        scope::adopt_now(ctx).await?;
+        let key = key::scoped(&project, chant);
+        if load(&ctx.store, &key).await?.is_some() || load(&ctx.store, chant).await?.is_some() {
+            let why = format!("{chant} already exists");
+            return Err(ActionError::refusal(LAUNCH_EXISTS, why));
+        }
+        let (specs, source) = cycle_for(&ctx.store, &repo).await?;
+        let now = ctx.clock.now();
+        let mut rec = Chantier::create(&specs, "system", now);
+        rec.intent = intention;
+        let extra = vec![
+            ("repo", repo.to_string()),
+            ("cycle_source", source.to_string()),
+            ("decision", String::new()),
+            ("created_at", now.to_string()),
+            ("project", project.clone()),
+        ];
+        let w = writes(&key, &rec, extra);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        Ok(object([
+            ("chantier", Value::Str(chant.into())),
+            ("project", Value::Str(project)),
+            ("state", Value::Str("opened".into())),
+        ]))
     }
 
     /// The fact of one work item for RG-252-8: its holder's report, its `continue` pushes, its

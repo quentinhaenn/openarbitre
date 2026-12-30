@@ -1,5 +1,5 @@
 //! Phase submission (RG-208-21): check evidence, then fence and submit atomically.
-use crate::chantier::{Chantier, Step, Submission, Submitter};
+use crate::chantier::{Chantier, Said, Step, Submission, Submitter};
 use crate::cycle::{FileFact, Zone};
 use crate::precheck::{
     Changed, CodeInput, Finding, Outcome, cycle_docs_in_repo, precheck_code, precheck_sheet,
@@ -209,6 +209,8 @@ pub struct Ready<'a> {
     pub story: bool,
     pub docs: Vec<DocRef>,
     pub submission: Submission<'a>,
+    /// What the session says about the phase: the verdict and its note (ST-252 RG-252-2).
+    pub said: Said<'a>,
     pub clock: &'a dyn Clock,
 }
 
@@ -232,8 +234,10 @@ pub async fn submit_by<G, T>(
     let _guard = lock()?;
     let stored = reload_fenced().await?;
     let now = current(&stored);
-    // Task writes do not advance the revision (RG-197-10).
-    if ready.phase == "code" && now.has_copy && ready.story {
+    // Task writes do not advance the revision (RG-197-10). A contest (`code` with
+    // `back-skeleton`, RG-252-5) skips the code prechecks.
+    if ready.phase == "code" && now.has_copy && ready.story && ready.said.verdict != "back-skeleton"
+    {
         let open = tasks_not_done(&tasks(now.project).await?);
         if !open.is_empty() {
             let all: Vec<_> = open.iter().map(show).collect();
@@ -243,7 +247,7 @@ pub async fn submit_by<G, T>(
     let at = ready.clock.now();
     let step = now
         .item
-        .submit_as(&now.by, &ready.submission, at)
+        .submit_said(&now.by, &ready.submission, &ready.said, at)
         .map_err(|r| r.to_action_error())?;
     let new = docs(now.project).await?;
     let of = |docs: &[DocRef], kind| {
