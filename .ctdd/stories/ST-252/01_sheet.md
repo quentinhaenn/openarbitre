@@ -36,24 +36,26 @@ the `submitted` entry, in the same write; when it decides, no decision item is o
 | Case | Outcome |
 |---|---|
 | the cycle has no `skeleton` phase | pilot |
-| phase `sheet`, never validated by the pilot since the item was created | pilot |
-| phase `sheet`, `fits_cycle` false (RG-252-4) | pilot |
+| phase `sheet`, first or revised | pilot |
 | `v` = `pilot` | pilot |
 | `v` = `validate`, last phase | pilot |
 | `v` = `validate` | `validated` by `system`; the next phase opens |
-| `da` → `sheet`, `code` → `skeleton`, `review` → `code` or `skeleton`, fewer than 3 `reopened` entries of the target by `system` since the last pilot entry | `reopened` by `system`, with the verdict's note |
-| any other `back-<phase>` | pilot |
+| `code` → `skeleton`, `review` → `code` or `skeleton`, fewer than 3 `reopened` entries of the target by `system` since the last pilot decision (any pilot entry but `delegated` and `undelegated`) | `reopened` by `system`, with the verdict's note |
+| any other `back-<phase>`, so every return to `sheet` | pilot |
 
 "Pilot" leaves the phase `to_validate` with its decision item, as today. A system entry has `by` and `actor`
 `system`, `event` `<rev>:delegated:<option>` where `<rev>` is the revision before the submit. It is never written as the pilot's. A pilot
 decision still works at any time.
 
-**RG-252-4 Revised sheet.** `fits_cycle` is a fact given with the submission: true unless the sheet's own cycle
-proposal (`propose`) is Full while the item's cycle is Light. The wiring computes it at the `sheet` submit.
+**RG-252-4 The sheet is the pilot's.** The system never validates nor reopens `sheet`: what the pilot validated is what is
+built. The devil's advocate gives `validate` with amendments that correct, tighten or clarify; its document then
+has authority over the sheet for the phases after it. An amendment never removes a rule nor adds a file: that
+needs `back-sheet`, which waits for the pilot.
 
-**RG-252-5 Contested test.** A `code` submit with verdict `back-skeleton` skips the code prechecks and stores no
-commit (`base` and `head` empty), so the branch tip stays the skeleton's. The next skeleton session starts on
-the latest non-empty commit handed over by `skeleton`, whoever reopened it, and so never on an implementation.
+**RG-252-5 Contested test.** A `code` submit with verdict `back-skeleton` skips the code prechecks and the clean
+copy check, and stores no commit (`base` and `head` empty). When `skeleton` is reopened, by anyone, its session
+starts on the latest non-empty commit handed over by `skeleton` itself, not on the branch tip: a review's commit
+holds the implementation. Every other phase starts on the tip, as today.
 
 **RG-252-6 Proof at the code submit.** After the lock check, the sealed tests run in the copy: each must pass.
 `anvil_ctdd::lock::check_green` gives `test_not_green` for a failed one, `not_compiling`, `not_run`; any finding refuses the submit.
@@ -75,12 +77,14 @@ and whose attempt is held by a session with a report (`Read::Seen`), pure functi
 | a question of this session waits for an answer, or a push to it is pending | nothing |
 | stopped by the pilot | hold `stopped` |
 | `end` is `quota` | hold `quota` |
-| 2 continuations already sent, or the last one failed, was skipped or is unconfirmed | hold `runs` |
-| otherwise | continue |
+| 2 continuations already queued for this session whatever became of them, or the last one `failed` or `unconfirmed` | hold `runs` |
+| `finished`, `budget`, `interrupted`, `failed`, `undetermined` | continue |
 
 To continue is to queue one push (kind `continue`, key made of the session and its number of runs) to that same
 session: it keeps its context, copy and uncommitted work. An `undetermined` run is first marked stopped through the
-launcher, which never signals on a free lease. One push per run, whatever the number of reconciliations.
+launcher, which never signals on a free lease. One push per run, whatever the number of reconciliations. Each run has the limits of ST-251, so an attempt has at most three
+times those limits. A `continue` push is delivered only while the session's number of runs is still the one it was queued
+for; otherwise it is `skipped` (the server died after the start and before the record).
 A session without a report (Claude Code) is left as today.
 
 **RG-252-9 What the pilot sees.** `agents.chantier.show` and `.list` serve `delegated` (boolean) and `hold` (the word of
@@ -99,8 +103,7 @@ lines of today: the intention; what the phase must produce and its exact form (s
 with `- Rules:`, `- Files:`, `- Reuse:`, and `zones.toml` committed; skeleton: stubs and red tests tagged `// CTDD: RG-…`; code: no sealed test
 touched, how to contest one; da and review: read only, how to give a verdict); how to hand over (commit, then
 `agents.chantier.submit` with `verdict` and `note`). A note written by `system` is announced as the note of the session that gave
-it, never as the pilot's. When `code` opens again after a new skeleton, the message names the commit of the
-earlier implementation. Without intention nor delegation, messages are unchanged byte for byte.
+it, never as the pilot's.  Without intention nor delegation, messages are unchanged byte for byte.
 
 **RG-252-12 Long submits.** The Anvil server given to Vibe carries `tool_timeout_sec` 1800 (Vibe's default is 60 s and a submit
 compiles). An accepted hand-over queues no closing push to a Vibe session: it ends by itself, and a push would start it again.
@@ -111,7 +114,7 @@ submit's write; the launch is owed (ST-216); a continuation is one record per ru
 ## Tasks
 
 **T-1 Cycle rules**
-- Rules: RG-252-1, RG-252-2, RG-252-3, RG-252-4, RG-252-5
+- Rules: RG-252-1, RG-252-2, RG-252-3, RG-252-4
 - Files: crates/agents/src/chantier.rs, crates/agents/src/transition.rs, crates/agents/src/view.rs, crates/agents/tests/delegation.rs, crates/agents/tests/transition.rs, crates/agents/tests/bound.rs, crates/agents/tests/view_props.rs, crates/agents/Cargo.toml, laws/cycle.law
 - Reuse: `validate_at`, `log_note`, `clean_note`, `cell`
 
@@ -128,10 +131,10 @@ submit's write; the launch is owed (ST-216); a continuation is one record per ru
 **T-4 Proof at the submit**
 - Rules: RG-252-6, RG-252-7
 - Files: crates/ctdd/src/lock.rs, crates/agents/src/app/submit.rs, crates/cli/src/wiring/agents_chantier.rs, crates/cli/src/wiring/agents_chantier_tests.rs
-- Reuse: `check_red`, `seal_at`, `code_violations`
+- Reuse: `check_red` (`check_green` is new, beside it), `seal_at`, `code_violations`
 
 **T-5 Wiring**
-- Rules: RG-252-1, RG-252-2, RG-252-4, RG-252-8, RG-252-9, RG-252-10, RG-252-12, RG-252-13
+- Rules: RG-252-1, RG-252-2, RG-252-5, RG-252-8, RG-252-9, RG-252-10, RG-252-12, RG-252-13
 - Files: crates/cli/src/wiring/agents_delegation.rs, crates/cli/src/wiring/agents_delegation_tests.rs, crates/cli/src/wiring/agents.rs, crates/cli/src/wiring/agents_chantier.rs, crates/cli/src/wiring/agents_reconcile.rs, crates/cli/src/wiring/agents_wake.rs, crates/cli/tests/pilot_only.rs
 - Reuse: `pilot_event`, `launch_gate`, `write_step_with`, `new_push`
 
