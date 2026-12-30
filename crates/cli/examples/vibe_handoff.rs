@@ -8,6 +8,10 @@ use std::time::Instant;
 use anvil_agents::handoff::Plan;
 use serde_json::{Value, json};
 
+#[cfg(test)]
+#[path = "vibe_handoff/regressions.rs"]
+mod regressions;
+
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let agent = ["ANVIL_SESSION", "ANVIL_SESSION_TOKEN"]
