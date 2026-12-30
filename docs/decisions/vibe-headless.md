@@ -28,3 +28,5 @@ the cheaper choice when a third provider is planned, or if a session must be ste
 - `VIBE_*` settings and the export format are the tool's, not a contract: the ignored live test is the check to
   run after a Vibe update.
 - Tool servers and hooks of the user's own Vibe configuration still load. Their tools are outside the closed list.
+- A shell call that runs another git command after a commit is denied; the mandate says so. An effort the model
+  does not accept (Flash: `low`, `high`, `max` only) ends the run `failed` with the reason.

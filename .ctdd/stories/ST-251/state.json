@@ -1,6 +1,6 @@
 {
   "feature": "ST-251 · Launch a real Mistral Vibe session from Anvil and get its result",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "4_plan": {
       "status": "done",
@@ -44,41 +44,58 @@
       }
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done",
+      "note": "Five fresh Mistral Nano sessions (launcher, wiring, review fixes, model rule, next run). Seals verified by the orchestrator after each."
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-251/03_review.md",
+      "note": "Two independent reviews, findings arbitrated. Delegated acceptance.",
+      "regression": {
+        "commit": "4b156f9924f3ce896bb2ad333f18f984a8c66d71",
+        "sha256": {
+          "crates/agents/tests/adapter_vibe.rs": "af54aec423bd25f16a9cb8f657d658118d2197dd67c115d453dcbc191ff37c1e",
+          "crates/agents/src/adapters/vibe.rs": "0f0514d71f67d3329df22a734f1dbe8b12b1bbf5440cd117d5aa7b7987f34947",
+          "crates/agents/src/adapters/providers.rs": "78d6a21d2c3e92a8d290748f565953014f7cf97e1796d51ffaeb93449334ab3d",
+          "crates/agents/src/provider.rs": "4a75170439564d2f3bdcac082c341aad9c7b9542eea0747155cd6fec2d401887",
+          "crates/agents/src/card.rs": "23b7cc7607c60a637c16e1de3bf1b3718b5df0c9567cc88c36ac67fa34b52dc9",
+          "crates/agents/src/role.rs": "0b816671408d154e7565dc9715645853fd59371225aa72da322227d0ff608797",
+          "crates/cli/src/wiring/agents_run_tests.rs": "3e809d9f8dfe8e16e9bd3db73ac44388b0f27ede6e52b4fbc3fd3f8735282a8b",
+          "crates/cli/tests/agents_session.rs": "8b38f008ffa7e1702df40179a2ea91990003bdfccdb111183531b738c95443ab"
+        }
+      }
     }
   },
   "tasks": {
     "T-1": {
-      "status": "in_progress",
-      "note": "Tests sealed",
+      "status": "done",
+      "note": "Pure rules",
       "started": "2026-12-30T12:06:37+01:00",
-      "at": "2026-12-30T12:57:22+01:00"
+      "at": "2026-12-30T14:08:43+01:00"
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "Tests sealed",
+      "status": "done",
+      "note": "Vibe launcher",
       "started": "2026-12-30T12:06:37+01:00",
-      "at": "2026-12-30T12:57:22+01:00"
+      "at": "2026-12-30T14:08:43+01:00"
     },
     "T-3": {
-      "status": "in_progress",
-      "note": "Tests sealed",
+      "status": "done",
+      "note": "Two providers behind one port",
       "started": "2026-12-30T12:06:37+01:00",
-      "at": "2026-12-30T12:57:22+01:00"
+      "at": "2026-12-30T14:08:43+01:00"
     },
     "T-4": {
-      "status": "in_progress",
-      "note": "Tests sealed",
+      "status": "done",
+      "note": "Launch, list, result, release",
       "started": "2026-12-30T12:26:47+01:00",
-      "at": "2026-12-30T12:57:22+01:00"
+      "at": "2026-12-30T14:08:43+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "Contract doc and live test",
-      "at": "2026-12-30T12:57:22+01:00"
+      "status": "done",
+      "note": "Contract and live run",
+      "started": "2026-12-30T13:47:19+01:00",
+      "at": "2026-12-30T14:08:43+01:00"
     }
   }
 }
