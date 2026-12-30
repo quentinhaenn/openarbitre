@@ -32,7 +32,7 @@ use anvil_core::{
 use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
 use super::super::chantier::{LIST, SHOW};
 use super::super::reconcile::RECONCILE;
-use super::super::session::token_digest;
+use super::super::session::{REFRESH, token_digest};
 use super::super::*;
 use crate::store::block_on;
 
@@ -434,4 +434,75 @@ fn a_due_continuation_raises_launch_pending_not_no_live_session() {
         !detail.iter().any(|c| c == "no_live_session"),
         "{detail:?}"
     );
+}
+
+// CTDD: RG-252-8
+#[test]
+fn a_continue_push_for_a_run_already_past_is_skipped_and_starts_nothing() {
+    let f = world("cont-stale");
+    f.up_to(C, 3);
+    grant(&f, C);
+    plant(&f, "s-1", C, "codeur", "vibe", ("", "stopped", ""), "stopped");
+    f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
+    let launched_before = f.sim.launched().len();
+    reconcile(&f);
+    assert_eq!(
+        pushes(&f, "s-1").len(),
+        1,
+        "the run-1 continuation is queued (red until RG-252-8 is written)"
+    );
+    // the server died after the start: the session is already at run 2 when the push is delivered
+    f.sim.set_report("an-s-1", report(RunEnd::Finished, 2));
+    f.run(REFRESH, &[], &[]).expect("refresh");
+    assert_eq!(
+        pushes(&f, "s-1"),
+        vec![(
+            continue_key("s-1", 1),
+            "continue".to_string(),
+            "skipped".to_string()
+        )],
+        "a push names its run and is skipped once that run is past"
+    );
+    assert_eq!(
+        f.sim.resumed(),
+        Vec::<(String, Option<String>)>::new(),
+        "nothing is started"
+    );
+    assert_eq!(
+        f.sim.launched().len(),
+        launched_before,
+        "no session is launched"
+    );
+}
+
+// CTDD: RG-252-8
+#[test]
+fn an_undetermined_run_is_stopped_once_then_continued() {
+    let f = world("cont-undetermined");
+    f.up_to(C, 3);
+    grant(&f, C);
+    let r = plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("undetermined", "", ""),
+        "active",
+    );
+    f.sim.set_report("an-s-1", report(RunEnd::Undetermined, 1));
+    reconcile(&f);
+    assert_eq!(
+        f.sim.stopped(),
+        vec![r.clone()],
+        "the launcher was told to stop it"
+    );
+    assert_eq!(pushes(&f, "s-1").len(), 1, "and one continuation is queued");
+    reconcile(&f);
+    assert_eq!(
+        f.sim.stopped(),
+        vec![r.clone()],
+        "once, not on every reconciliation"
+    );
+    assert_eq!(pushes(&f, "s-1").len(), 1);
 }
