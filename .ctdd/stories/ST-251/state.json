@@ -1,0 +1,70 @@
+{
+  "feature": "ST-251 · Launch a real Mistral Vibe session from Anvil and get its result",
+  "current_phase": "7_implementation",
+  "phases": {
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-251/01_sheet.md",
+      "by": "delegated orchestrator"
+    },
+    "5_da": {
+      "status": "done",
+      "by": "delegated orchestrator",
+      "file": ".ctdd/stories/ST-251/02_da.md"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "seal": {
+        "commit": "da2f16aec796996b0dd7b749b0bc498df7628bdc",
+        "sha256": {
+          "crates/agents/tests/adapter_vibe.rs": "5c762d6ec190a1af505c84b137e66e36f37face8f7b641341a51c28bfd5ddb95",
+          "crates/agents/src/adapters/vibe.rs": "129c00afc8d44365c9eedafe3f3beb117432816aba8ca4f4eaa702e158ceef82",
+          "crates/agents/src/adapters/providers.rs": "78d6a21d2c3e92a8d290748f565953014f7cf97e1796d51ffaeb93449334ab3d",
+          "crates/agents/src/provider.rs": "4a75170439564d2f3bdcac082c341aad9c7b9542eea0747155cd6fec2d401887",
+          "crates/agents/src/card.rs": "23b7cc7607c60a637c16e1de3bf1b3718b5df0c9567cc88c36ac67fa34b52dc9",
+          "crates/agents/src/role.rs": "0b816671408d154e7565dc9715645853fd59371225aa72da322227d0ff608797",
+          "crates/cli/src/wiring/agents_run_tests.rs": "cf704ee53bc0b5fa2d533161bee044c2cdbb76068d500e327c9e782c1a91959e",
+          "crates/cli/tests/agents_session.rs": "8b38f008ffa7e1702df40179a2ea91990003bdfccdb111183531b738c95443ab"
+        }
+      },
+      "note": "58 red tests observed by the orchestrator: 46 in anvil-agents, 12 in anvil. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file. Two Mistral Flash sessions wrote them; both were cut by their token limit, the first committed after a resume, the second's files were committed unchanged by the orchestrator."
+    },
+    "7_implementation": {
+      "status": "in_progress"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "in_progress",
+      "note": "Tests sealed",
+      "started": "2026-12-30T12:06:37+01:00",
+      "at": "2026-12-30T12:57:22+01:00"
+    },
+    "T-2": {
+      "status": "in_progress",
+      "note": "Tests sealed",
+      "started": "2026-12-30T12:06:37+01:00",
+      "at": "2026-12-30T12:57:22+01:00"
+    },
+    "T-3": {
+      "status": "in_progress",
+      "note": "Tests sealed",
+      "started": "2026-12-30T12:06:37+01:00",
+      "at": "2026-12-30T12:57:22+01:00"
+    },
+    "T-4": {
+      "status": "in_progress",
+      "note": "Tests sealed",
+      "started": "2026-12-30T12:26:47+01:00",
+      "at": "2026-12-30T12:57:22+01:00"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Contract doc and live test",
+      "at": "2026-12-30T12:57:22+01:00"
+    }
+  }
+}
