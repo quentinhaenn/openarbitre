@@ -5,8 +5,8 @@
 mod view_common;
 
 use anvil_agents::chantier::{
-    Actor, Alert, Applied, Call, Chantier, End, Entry, PilotEvent, Said, State, Step, Submission,
-    Submitter, builtin_full, builtin_light,
+    Actor, Alert, Applied, Call, Chantier, End, Entry, PilotEvent, Said, Spec, State, Step,
+    Submission, Submitter, builtin_full, builtin_light,
 };
 use anvil_agents::delegation::{After, Continued, after_run, continue_key, continue_run};
 use anvil_agents::machine::owed_launch;
@@ -280,6 +280,44 @@ fn da_and_review_need_a_verdict_under_a_delegation() {
     assert_eq!(e, Some((INPUT_INVALID, "verdict".into())));
 }
 
+// CTDD: RG-252-2
+#[test]
+fn an_auto_phase_is_validated_by_the_session_under_a_delegation() {
+    // one-phase cycle whose only phase is auto (pilot false), delegated
+    let cycle = [Spec::new("only", &["codeur"], false)];
+    let mut c = Chantier::create(&cycle, "system", 1);
+    push(&mut c, "delegated", "", "pilot", "");
+    let said = Said {
+        verdict: "validate",
+        note: "",
+    };
+    let r = c.submit_said(&who(&c, "codeur"), &sub(&c, "h1"), &said, 5);
+    // accepted, and the phase is validated by the session as today: no system entry
+    let s = match r {
+        Ok(s) => s,
+        Err(e) => panic!("refused: {} ({})", e.id, e.reason),
+    };
+    assert_eq!(
+        histories(&s.next),
+        [
+            ("created", "", "system"),
+            ("delegated", "", "pilot"),
+            ("submitted", "only", "s-2"),
+            ("validated", "only", "s-2"),
+        ]
+    );
+    assert_eq!(s.next.history[2].verdict, "validate");
+    let e = s.next.history.last().unwrap();
+    assert_eq!(
+        (e.actor, e.by.as_str()),
+        (Actor::Session, "s-2"),
+        "validated by the session, not by the system"
+    );
+    assert!(s.open.is_none());
+    assert_eq!(s.next.phases[0].state, State::Validated);
+    assert_eq!(s.next.attempt(), 4);
+}
+
 // ---- RG-252-3: the decision table, one test per row ----
 
 // CTDD: RG-252-3
@@ -334,9 +372,12 @@ fn row_2_the_sheet_is_never_decided_by_the_system() {
     assert_eq!(s.next.history.last().unwrap().verdict, "validate");
     assert!(s.open.is_some());
     assert_eq!(s.next.attempt(), 1);
-    // revised sheet: validated once by the pilot, sent back, delegated
+    // revised sheet: validated once by the pilot, reopened, delegated
     let mut c = advance(Chantier::create(&builtin_full(), "system", 1), &["planner"]);
-    c = c.decide_with("back-sheet", "revise it", 4).unwrap().next;
+    // a back-<phase> decision on a phase in progress is refused today and stays so
+    let e = c.decide_with("back-sheet", "x", 4).unwrap_err();
+    assert_eq!(e.id, PHASE_TRANSITION_REFUSED);
+    c = c.reopen("sheet", 4).unwrap().next;
     push(&mut c, "delegated", "", "pilot", "");
     let s = accepted_submit(c.submit_said(&who(&c, "planner"), &sub(&c, "h1b"), &said, 5));
     assert_eq!(
@@ -643,6 +684,49 @@ fn the_rounds_count_limits_the_system_reopens() {
     assert_eq!((e.kind.as_str(), e.by.as_str()), ("reopened", "system"));
 }
 
+// CTDD: RG-252-3
+#[test]
+fn an_auto_code_phase_between_pilot_phases_is_validated_by_the_session() {
+    // sheet (pilot), code (auto), review (pilot), delegated
+    let cycle = [
+        Spec::new("sheet", &["planner"], true),
+        Spec::new("code", &["codeur"], false),
+        Spec::new("review", &["reviewer"], true),
+    ];
+    let mut c = Chantier::create(&cycle, "system", 1);
+    c = c.submit("planner", "s-1", 2).unwrap().next;
+    c = c.decide("validate", 3).unwrap().next;
+    push(&mut c, "delegated", "", "pilot", "");
+    let said = Said {
+        verdict: "validate",
+        note: "",
+    };
+    let s = accepted_submit(c.submit_said(&who(&c, "codeur"), &sub(&c, "h2"), &said, 5));
+    // one validated entry only, by the session: an auto phase is not routed through the system
+    assert_eq!(
+        histories(&s.next),
+        [
+            ("created", "", "system"),
+            ("submitted", "sheet", "s-1"),
+            ("validated", "sheet", "pilot"),
+            ("delegated", "", "pilot"),
+            ("submitted", "code", "s-2"),
+            ("validated", "code", "s-2"),
+        ]
+    );
+    assert_eq!(s.next.history[4].verdict, "validate");
+    let e = s.next.history.last().unwrap();
+    assert_eq!((e.actor, e.by.as_str()), (Actor::Session, "s-2"));
+    assert!(s.open.is_none());
+    assert_eq!(s.next.phases[1].state, State::Validated);
+    assert_eq!(
+        s.next.phases[2].state,
+        State::InProgress,
+        "the next phase opens"
+    );
+    assert_eq!(s.next.attempt(), 6);
+}
+
 // ---- RG-252-5: the commit a reopened phase starts on ----
 
 // CTDD: RG-252-5
@@ -713,6 +797,48 @@ fn a_review_back_skeleton_starts_on_the_skeleton_commit_and_back_code_on_the_tip
     assert_eq!(s.next.history.last().unwrap().kind, "reopened");
     let launch = owed_launch(&s.next, "st-252", None).map(|l| l.base);
     assert_eq!(launch, Some("c5".to_string()));
+}
+
+// CTDD: RG-252-5
+#[test]
+fn the_skeleton_starts_on_the_latest_handover_by_sheet_da_or_skeleton() {
+    // RG-252-5 amended: the latest non-empty commit handed over by sheet, da or skeleton,
+    // not skeleton's own latest and not the tip.
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    push(&mut c, "delegated", "", "pilot", "");
+    let validate = Said {
+        verdict: "validate",
+        note: "",
+    };
+    // sheet handed over at c1, validated by the pilot (the sheet is never the system's)
+    c = c.submit_with("planner", "s-1", "c1", &[], 2).unwrap().next;
+    c = c.decide("validate", 3).unwrap().next;
+    // da handed over at c2, validated by the system under the delegation
+    let s =
+        accepted_submit(c.submit_said(&who(&c, "devil-advocate"), &sub(&c, "c2"), &validate, 4));
+    c = s.next;
+    // skeleton handed over at c3, validated by the system
+    let s = accepted_submit(c.submit_said(&who(&c, "skeleton"), &sub(&c, "c3"), &validate, 5));
+    c = s.next;
+    // skeleton c3 reopened by the pilot and handed over again at c4
+    c = c.reopen("skeleton", 6).unwrap().next;
+    let s = accepted_submit(c.submit_said(&who(&c, "skeleton"), &sub(&c, "c4"), &validate, 7));
+    c = s.next;
+    // the sheet reopened by the pilot and handed over at c6, validated by the pilot
+    c = c.reopen("sheet", 8).unwrap().next;
+    c = c.submit_with("planner", "s-1", "c6", &[], 9).unwrap().next;
+    c = c.decide("validate", 10).unwrap().next;
+    // da validated by the system, handing over c6: skeleton is in progress
+    let s =
+        accepted_submit(c.submit_said(&who(&c, "devil-advocate"), &sub(&c, "c6"), &validate, 11));
+    let e = s.next.history.last().unwrap();
+    assert_eq!(
+        (e.kind.as_str(), e.phase.as_str(), e.by.as_str()),
+        ("validated", "da", "system")
+    );
+    // skeleton starts on c6: sheet's later handover beats skeleton's own c4
+    let launch = owed_launch(&s.next, "st-252", None).map(|l| l.base);
+    assert_eq!(launch, Some("c6".to_string()));
 }
 
 // ---- RG-252-8: a session that ends without handing over ----
