@@ -426,6 +426,38 @@ fn the_warning_is_close_not_ready_or_close_failed_and_nothing_else() {
 }
 
 #[test]
+fn on_merged_closes_only_an_explicitly_recorded_merge() {
+    let f = fx("close-recorded");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    f.pull("acme/app#36", anvil_core::ForgeState::Merged, Some("main"));
+    for (recorded, expected) in [
+        (Some(false), End::None),
+        (None, End::None),
+        (Some(true), End::Ended),
+    ] {
+        let Value::Object(mut out) = merged("an/c/s-1") else {
+            unreachable!()
+        };
+        if let Some(flag) = recorded {
+            out.insert("recorded".into(), Value::Bool(flag));
+        }
+        let answer = Value::Object(out);
+        let result = on_merged(
+            Ok(answer.clone()),
+            &f.store,
+            Author::UiUser,
+            anvil_core::Principal::Pilot,
+            &f.clock,
+            f.ctx(None).projects,
+            &f.reader(),
+        );
+        assert_eq!(result, Ok(answer));
+        assert_eq!(f.end_of("c"), expected, "recorded = {recorded:?}");
+    }
+}
+
+#[test]
 fn the_hook_ends_the_work_item_and_leaves_the_merge_answer_whole() {
     let f = fx("hook-ok");
     f.staged("c", 6, false, "s-1");
