@@ -15,7 +15,7 @@
     "6_skeleton": {
       "status": "in_progress",
       "seal": {
-        "commit": "34b94e54f2bf1200ee560de48d8901ddebf3f97b",
+        "commit": "7d95fc526b6247befdf943a8439e9f1784dff85e",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
           "crates/agents/src/chantier.rs": "36c079eb32673970e8d80bceb21bd1076955d840e2ada9ef74669ac125ce3f53",
@@ -28,7 +28,7 @@
           "crates/agents/tests/view.rs": "3483f9a35f2dade58e41d62c1fec5a2ae2d4b039eae03d86cf019a8d5f8e61c6",
           "crates/agents/tests/view_common/mod.rs": "b836d01512ab607c6dd0c25b4183d75e4e9ec22298e5468f6b48a0cf4b3cd955",
           "crates/agents/tests/view_props.rs": "5e57c557733804071d4b0525e3a3ebd77405a24caad3377bc1ee97b55720c3ed",
-          "crates/cli/src/wiring/agents_delegation_tests.rs": "c6ad6239f3b75f4323af167219fbb9cf79682e7c0ad5979ffa38415a9150054c",
+          "crates/cli/src/wiring/agents_delegation_tests.rs": "1ad83ce0a0e0b8eeaba3c995a6b4ec0f2e698103187a681af34df25179b1337f",
           "crates/ctdd/tests/all.rs": "8e8abc7cb7e43d41f1a2e762a436e16b1001294436b6dbd9c892103cdb853b47",
           "crates/ctdd/tests/lock.rs": "a50022717099cb536e6639da2220ffa74be1fb9f8d5e4d16cb6e876bc7dcd8a6"
         }
