@@ -771,16 +771,13 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
         ));
     }
     // ST-252 RG-252-1: the `delegate`/`undelegate` row is pushed here, just before `abandon`.
+    // The row serves an empty `option`, as `reopen` does: `on` rides in `expects`.
     let on = !rec.delegated();
     if ok(PilotEvent::Delegate { on }) {
-        let (action, label, option) = if on {
-            ("delegate", "Delegate".to_string(), "delegate")
+        let (action, label) = if on {
+            ("delegate", "Delegate".to_string())
         } else {
-            (
-                "undelegate",
-                "Withdraw the delegation".to_string(),
-                "undelegate",
-            )
+            ("undelegate", "Withdraw the delegation".to_string())
         };
         let expects = Expects {
             on: Some(if on { "true".into() } else { "false".into() }),
@@ -790,7 +787,7 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
             action,
             label,
             "agents.chantier.delegate",
-            option,
+            "",
             false,
             false,
             expects,
