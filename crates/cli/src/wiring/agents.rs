@@ -3,6 +3,8 @@
 
 use anvil_agents::adapters::claude_code::ClaudeCode;
 use anvil_agents::adapters::docker::{CliDocker, Docker};
+use anvil_agents::adapters::providers::Providers;
+use anvil_agents::adapters::vibe::Vibe;
 use anvil_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check, is_critical};
 use anvil_agents::key::{generation_id, id, strip_control, texts};
 use anvil_agents::launcher::Launcher;
@@ -122,12 +124,21 @@ pub struct Agents<R> {
 }
 
 impl<R> Agents<R> {
-    /// With Claude Code as the launcher (`ANVIL_CLAUDE` names its executable) and `docker` on
-    /// `PATH`.
+    /// With both providers behind one launcher (ST-251 RG-1): Claude Code (`ANVIL_CLAUDE`) and
+    /// Vibe (`ANVIL_VIBE`, its sessions under the data dir), and `docker` on `PATH`.
     pub fn new(repo: R, forge: impl crate::modules::envforge::RepoForge + 'static) -> Self {
+        // RG-1: Vibe's session files live in `<data>/sessions`, the data dir being the store's.
+        let sessions = data_dir(&store_path().unwrap_or_default()).join("sessions");
+        let bin = std::env::var(anvil_agents::adapters::vibe::BIN_VAR)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "vibe".into());
         Self {
             repo,
-            launcher: Box::new(ClaudeCode::from_env()),
+            launcher: Box::new(Providers {
+                claude: ClaudeCode::from_env(),
+                vibe: Vibe::new(bin, sessions),
+            }),
             forge: Box::new(forge),
             docker: Box::new(CliDocker::new()),
             data: None,

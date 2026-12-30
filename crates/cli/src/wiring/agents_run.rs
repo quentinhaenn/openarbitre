@@ -3,8 +3,10 @@
 //! `anvil_agents::provider`; this file reads, sequences and writes. Specs:
 //! `.ctdd/stories/ST-251/01_sheet.md`.
 
+use anvil_agents::launcher::Read;
 use anvil_core::Repo;
 
+use super::session::{recs_now, refuse, returned_ids};
 use super::*;
 
 pub const RESULT: &str = "agents.session.result";
@@ -88,13 +90,72 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 impl<R: Repo> Agents<R> {
     /// `agents.session.result {id}` (ST-251 RG-11): the record, the launcher's report of the
     /// session and the state of its copy. Absent facts are absent, never 0.
-    #[allow(unused_variables)] // ST-251 skeleton: the body is todo!()
     pub(super) async fn session_result<S: Store>(
         &self,
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        todo!("ST-251")
+        let id = s(input, "id");
+        let data = self.data()?;
+        let listed = recs_now(&ctx.store, &data, ctx.clock.now()).await?;
+        let rec = listed
+            .iter()
+            .find(|(r, _)| r.id == id)
+            .ok_or_else(|| refuse("session_unknown", format!("{id} is not a started session")))?
+            .0
+            .clone();
+        let reg = scope::Registry(ctx.projects);
+        let returned = returned_ids(&ctx.store, &reg, &listed).await?;
+        // RG-8: the launcher's report of the session; a tool without reports reads `unread`.
+        let report = rec.tool_ref.as_deref().map(|t| self.launcher.report(t));
+        let mut row = vec![
+            ("id", Value::Str(rec.id.clone())),
+            ("tool", Value::Str(rec.tool.clone())),
+            ("copy", Value::Str(rec.copy.clone())),
+            ("branch", Value::Str(rec.branch.clone())),
+            ("base", Value::Str(rec.base.clone())),
+            ("handed_over", Value::Bool(returned.contains(&rec.id))),
+        ];
+        if let Some(Read::Seen(r)) = report {
+            row.push(("end", Value::Str(r.end.as_str().into())));
+            if !r.detail.is_empty() {
+                row.push(("detail", Value::Str(r.detail)));
+            }
+            if !r.answer.is_empty() {
+                row.push(("answer", Value::Str(r.answer)));
+            }
+            if !r.model.is_empty() {
+                row.push(("model", Value::Str(r.model)));
+            }
+            row.push(("runs", Value::Int(r.runs as i64)));
+            if let Some(t) = r.tokens {
+                row.push(("tokens_in", Value::Int(t.input as i64)));
+                row.push(("tokens_out", Value::Int(t.output as i64)));
+                row.push(("tokens_cached", Value::Int(t.cached as i64)));
+            }
+            if let Some(c) = r.cost_usd {
+                row.push(("cost_usd", Value::Str(format!("{c}"))));
+            }
+            if let Some(ms) = r.ran_ms {
+                row.push(("ran_ms", Value::Int(ms as i64)));
+            }
+            if !r.denied.is_empty() {
+                row.push((
+                    "denied",
+                    Value::List(r.denied.into_iter().map(Value::Str).collect()),
+                ));
+            }
+        } else {
+            row.push(("end", Value::Str("unread".into())));
+        }
+        // the copy's head and cleanliness, absent when unreadable (RG-11)
+        if let Ok(head) = self.repo.head(&rec.copy).await {
+            row.push(("head", Value::Str(head)));
+        }
+        if let Ok(clean) = self.repo.tracked_clean(&rec.copy).await {
+            row.push(("clean", Value::Bool(clean)));
+        }
+        Ok(object(row))
     }
 }
 

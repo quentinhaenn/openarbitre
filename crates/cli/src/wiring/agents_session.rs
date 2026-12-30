@@ -13,9 +13,10 @@ pub(super) use anvil_agents::app::observe::KEEP_ALERTS;
 use anvil_agents::app::observe::{self, Pending, PollDetails};
 use anvil_agents::card::{self, RoleCard, card_of};
 use anvil_agents::identity::{self, Standing};
-use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec};
+use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Read};
 use anvil_agents::lease;
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
+use anvil_agents::provider::{Provider, provider_of};
 use anvil_agents::reconcile::{Prereq, SessionVerbFacts};
 use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
 use anvil_agents::role::Declaration;
@@ -406,7 +407,7 @@ pub(super) struct Rec {
     /// Its own activity line and the time (ms) it said it (ST-50 `say`).
     pub(super) doing: String,
     pub(super) doing_at: Option<u64>,
-    tool: String,
+    pub(super) tool: String,
     pub(super) tool_ref: Option<String>,
     digest: String,
     pub(super) sandbox: bool,
@@ -884,7 +885,7 @@ struct Start {
     chantier: String,
     repo: String,
     role: String,
-    /// The role's model; empty when the role has none.
+    /// The launch's own model; empty when none is given.
     model: String,
     source: ModelSource,
     effort: String,
@@ -902,12 +903,18 @@ struct Start {
 }
 
 fn start_of(input: &Value) -> Start {
+    // RG-2: the launch's own model, stored with the source `launch`.
+    let model = s(input, "model");
     Start {
         chantier: s(input, "chantier"),
         repo: s(input, "repo"),
         role: s(input, "role"),
-        model: String::new(),
-        source: ModelSource::ToolDefault,
+        source: if model.is_empty() {
+            ModelSource::ToolDefault
+        } else {
+            ModelSource::Launch
+        },
+        model,
         effort: s(input, "effort"),
         base: s(input, "base"),
         prompt: s(input, "prompt"),
@@ -1214,6 +1221,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         self.prerequisites(ctx, &ask).await?;
         validate_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        if !ask.model.is_empty() {
+            validate_model(&ask.model).map_err(|r| refuse(r.id, r.message))?;
+        }
         let card = self.launch_card(ctx, &ask).await?;
         ask.prompt = card::launch_prompt(card, &ask.prompt);
         if !ask.effort.is_empty() {
@@ -1226,13 +1236,21 @@ impl<R: anvil_core::Repo> Agents<R> {
             ctx.principal,
             anvil_core::Principal::Pilot | anvil_core::Principal::LocalCli
         );
-        router::gate(mode, &ask.role, gesture).map_err(|id| {
-            let why = match id {
-                "quota_economy" => "quota at 75 percent or more: background launches wait",
-                _ => "quota at 90 percent or more: only the pilot launches",
-            };
-            refuse(id, why)
-        })?;
+        // RG-2: the Claude quota gate does not hold a launch whose explicit or declared model
+        // is Vibe's; only the router's choice comes after the gate.
+        let known = match ask.source {
+            ModelSource::Launch => Some(ask.model.as_str()),
+            _ => pin.as_ref().map(|p| p.model.as_str()),
+        };
+        if !known.is_some_and(|m| provider_of(m) == Provider::Vibe) {
+            router::gate(mode, &ask.role, gesture).map_err(|id| {
+                let why = match id {
+                    "quota_economy" => "quota at 75 percent or more: background launches wait",
+                    _ => "quota at 90 percent or more: only the pilot launches",
+                };
+                refuse(id, why)
+            })?;
+        }
         let pick = Pick { pin, tiers, mode };
         let by = caller(&ctx.store, ctx.principal.session()).await?;
         let cfg = settings(&ctx.store).await?;
@@ -1516,7 +1534,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("tier", routed.tier.clone()),
             ("parent", rec.parent.clone()),
             ("effort", routed.effort.clone()),
-            ("tool", "claude".into()),
+            ("tool", provider_of(&routed.model).as_str().into()),
             ("digest", token_digest(&rec.token)),
             ("sandbox", if rec.sandbox { "1" } else { "0" }.into()),
             ("started_at", now.to_string()),
@@ -1586,8 +1604,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             max_budget_usd: None,
             tools: card.tools.map(String::from),
             mode: card.mode,
-            // ST-251 RG-5: `card::read_only(card)` once the card rule lands (T-1).
-            read_only: false,
+            read_only: card::read_only(card),
         })
     }
 
@@ -1706,11 +1723,25 @@ impl<R: anvil_core::Repo> Agents<R> {
                 !r.orchestrates.is_empty(),
                 returned.contains(&r.id),
             );
-            let alert = if ended {
-                Alert::EndedWithoutReturn.as_str()
+            // RG-7/RG-11: the end of the last run, read only for a Vibe session (empty unread).
+            let run_end = if r.tool == "vibe" {
+                match r.tool_ref.as_deref().map(|t| self.launcher.report(t)) {
+                    Some(Read::Seen(report)) => report.end.as_str(),
+                    _ => "",
+                }
             } else {
-                alert_word(state)
+                ""
             };
+            let mut alert = if ended {
+                Alert::EndedWithoutReturn.as_str().to_string()
+            } else {
+                alert_word(state).to_string()
+            };
+            // RG-7: a run ended on budget, quota, failed or undetermined shows `run <end>`.
+            if alert.is_empty() && matches!(run_end, "budget" | "quota" | "failed" | "undetermined")
+            {
+                alert = format!("run {run_end}");
+            }
             let text = |v: &str| Value::Str(v.into());
             let project = scope::session_project(&reg, r).unwrap_or_default();
             let mut row = vec![
@@ -1730,9 +1761,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ("orchestrates", text(&r.orchestrates)),
                 ("state", text(state.as_str())),
                 ("sandbox", text(sandbox_text(r.sandbox))),
-                ("alert", text(alert)),
+                ("alert", text(&alert)),
                 ("tool", text(&r.tool)),
-                ("run_end", text("")),
+                ("run_end", text(run_end)),
                 ("copy", text(&r.copy)),
                 ("branch", text(&r.branch)),
                 ("base", text(&r.base)),
@@ -2045,7 +2076,7 @@ struct Reserved {
 
 /// Sessions that handed something back since launch: a `submitted` entry of their work item,
 /// a gesture they deposited, a report (ST-194 T-2).
-async fn returned_ids<S: Store>(
+pub(super) async fn returned_ids<S: Store>(
     view: &ModuleStore<'_, S>,
     reg: &scope::Registry<'_>,
     sessions: &[(Rec, State)],
@@ -2157,8 +2188,14 @@ impl Pick {
         let tier =
             router::tier_in(&task_of(&ask.role, r), self.mode).unwrap_or(router::Tier::Three);
         let (d, source) = router::choose(tier, self.pin.as_ref(), &self.tiers);
+        // RG-2: the launch's own model overrides the declaration and the router's choice.
+        let (model, source) = if ask.source == ModelSource::Launch {
+            (ask.model.clone(), ModelSource::Launch)
+        } else {
+            (d.model, source)
+        };
         Routed {
-            model: d.model,
+            model,
             source,
             effort: own(d.effort),
             tier: (tier as u8 + 1).to_string(),
@@ -2168,9 +2205,8 @@ impl Pick {
 
 fn model_text(ask: &Start) -> String {
     match ask.source {
-        ModelSource::Role | ModelSource::Router => ask.model.clone(),
+        ModelSource::Role | ModelSource::Router | ModelSource::Launch => ask.model.clone(),
         ModelSource::ToolDefault => format!("tool default (role {} has no declaration)", ask.role),
-        ModelSource::Launch => todo!("ST-251"),
     }
 }
 
