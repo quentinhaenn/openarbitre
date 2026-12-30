@@ -333,7 +333,7 @@ impl<R: Repo> Agents<R> {
                     },
                     &key,
                 );
-                let w = new_push(
+                let mut w = new_push(
                     &key,
                     &ended.session,
                     "system",
@@ -342,6 +342,11 @@ impl<R: Repo> Agents<R> {
                     "pending",
                     now,
                 );
+                // Stub (RG-253-2): the coder keeps the ended run's figures in its record.
+                w.extend(super::session::keep_write(
+                    &ended.session,
+                    &Read::Seen(ended.run.clone()),
+                ));
                 ctx.store.apply(&w).await.map_err(map_apply)?;
                 Ok(())
             }
