@@ -141,3 +141,7 @@ impl<R: Repo> Agents<R> {
 #[cfg(test)]
 #[path = "agents_delegation_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agents_delegation_cycle_tests.rs"]
+mod cycle_tests;
