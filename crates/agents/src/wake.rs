@@ -89,6 +89,10 @@ pub enum PushKind<'a> {
     },
     /// Closing push of an accepted `submit` (ST-208 RG-208-23).
     Handover,
+    /// A continuation push of a run that ended without handing over (ST-252 RG-252-8).
+    Continue {
+        end: &'a str,
+    },
 }
 
 impl PushKind<'_> {
@@ -99,6 +103,7 @@ impl PushKind<'_> {
             PushKind::SentBack { .. } => "sent_back",
             PushKind::Pilot { .. } => "pilot",
             PushKind::Handover => "handover",
+            PushKind::Continue { .. } => "continue",
         }
     }
 }
@@ -127,6 +132,7 @@ pub fn push_text(kind: &PushKind, key: &str) -> String {
         ),
         PushKind::Pilot { text } => format!("message from the pilot: {}", cut(text, MSG_MAX)),
         PushKind::Handover => "handed over; stop".to_string(),
+        PushKind::Continue { end } => format!("the run ended {end}"),
     };
     let head = "Anvil: ";
     let tail = format!(" [{key}]");

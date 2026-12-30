@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use anvil_agents::adapters::vibe::Vibe;
+use anvil_agents::adapters::vibe::{Vibe, mcp_servers};
 use anvil_agents::exec::Probe;
 use anvil_agents::launcher::{LaunchError, LaunchSpec, Launcher, Observation, Read, Resumed};
 use anvil_agents::lease;
@@ -1545,4 +1545,21 @@ fn a_resume_whose_program_is_missing_is_not_unconfirmed_and_keeps_the_previous_e
     let (_, _, report) = observe(&f, "s-1");
     assert_eq!(report.end, RunEnd::Finished);
     assert_eq!(report.runs, 1);
+}
+
+// CTDD: RG-252-12
+#[test]
+fn the_anvil_server_carries_a_long_tool_timeout() {
+    let mcp: serde_json::Value = serde_json::from_str(MCP_JSON).unwrap();
+    assert_eq!(
+        mcp_servers(&mcp),
+        json!([{
+            "name": "anvil",
+            "transport": "stdio",
+            "command": "/usr/bin/anvil",
+            "args": ["mcp", "serve"],
+            "env": {"ANVIL_SESSION_TOKEN": "session-token-1"},
+            "tool_timeout_sec": 1800
+        }])
+    );
 }

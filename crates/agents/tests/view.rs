@@ -554,6 +554,7 @@ fn closed_view_types_carry_no_declared_text() {
         head,
         base,
         target,
+        on,
     } = expects;
     assert_eq!(
         (action.as_str(), label.as_str()),
@@ -568,6 +569,7 @@ fn closed_view_types_carry_no_declared_text() {
     assert_eq!((id, phase.as_deref(), rev), (None, Some("sheet"), Some(7)));
     assert_eq!((digest, c, extend_cap, answer), (None, None, None, None));
     assert_eq!((head, base, target), (None, None, None));
+    assert_eq!(on, None);
 }
 
 // ---- T-3: last_transition, attempt, final items ----

@@ -7,6 +7,7 @@ use crate::change::PrChange;
 use crate::chantier::{
     Actor, Applied, Call, Chantier, CiteTarget, End, PilotEvent, State, option_label,
 };
+use crate::delegation::After;
 use crate::reconcile::{
     HeldRec, Prereq, SessionVerbFacts, owed, resume_guard, resume_sessions, session_verbs,
 };
@@ -132,6 +133,8 @@ pub struct Facts<'a> {
     pub wait: Option<Since>,
     pub question_open: bool,
     pub digest: &'a str,
+    /// What follows the ended run of the held session (ST-252 RG-252-8, 9).
+    pub after: Option<After>,
 }
 
 impl<'a> Facts<'a> {
@@ -161,6 +164,7 @@ impl<'a> Facts<'a> {
             wait: None,
             question_open: false,
             digest,
+            after: None,
         }
     }
 }
@@ -199,6 +203,8 @@ pub struct Expects {
     pub head: Option<String>,
     pub base: Option<String>,
     pub target: Option<String>,
+    /// The `on` input of `agents.chantier.delegate` (ST-252 RG-252-1).
+    pub on: Option<String>,
 }
 
 /// One offered gesture (RG-217-3).

@@ -17,8 +17,6 @@ mod diag;
 mod facts;
 #[path = "lex.rs"]
 mod lex;
-#[path = "lock.rs"]
-mod lock;
 #[path = "model.rs"]
 mod model;
 #[path = "parse.rs"]

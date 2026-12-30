@@ -29,7 +29,7 @@ fn ended() -> Chantier {
     all_validated().finish(End::Ended, "system", 9)
 }
 
-const KINDS: [Kind; 10] = [
+const KINDS: [Kind; 11] = [
     Kind::Submit,
     Kind::Validate,
     Kind::Resume,
@@ -40,6 +40,7 @@ const KINDS: [Kind; 10] = [
     Kind::End,
     Kind::Abandon,
     Kind::Launch,
+    Kind::Delegate,
 ];
 
 #[test]
@@ -51,25 +52,42 @@ fn at_of_reads_the_row_of_the_record() {
 }
 
 /// RG-208-11 read literally (`Back` is `back-q`, admitted on `to_validate` only: RG-208-12).
+/// `Delegate` (RG-252-1) is refused on every row until the coder admits it.
 // CTDD: TR-04, RG-208-11
 #[test]
 fn table_cells_match_rg_208_11() {
     use Cell::{Ok as O, Refuse as R};
     let ptr = R(PHASE_TRANSITION_REFUSED);
-    let rows: [(RecordRow, [Cell; 10]); 4] = [
-        (RecordRow::InProgress, [O, ptr, O, ptr, O, O, ptr, O, O, O]),
+    let rows: [(RecordRow, [Cell; 11]); 4] = [
+        (
+            RecordRow::InProgress,
+            [O, ptr, O, ptr, O, O, ptr, O, O, O, ptr],
+        ),
         (
             RecordRow::ToValidate,
-            [ptr, O, O, O, O, O, ptr, O, O, R(PHASE_WAITING)],
+            [ptr, O, O, O, O, O, ptr, O, O, R(PHASE_WAITING), ptr],
         ),
         (
             RecordRow::AllValidated,
-            [ptr, ptr, ptr, ptr, O, O, O, O, O, R(PHASE_ROLE_REFUSED)],
+            [
+                ptr,
+                ptr,
+                ptr,
+                ptr,
+                O,
+                O,
+                O,
+                O,
+                O,
+                R(PHASE_ROLE_REFUSED),
+                ptr,
+            ],
         ),
         (
             RecordRow::Final,
             [
                 R(SESSION_FENCED),
+                R(CHANTIER_ENDED),
                 R(CHANTIER_ENDED),
                 R(CHANTIER_ENDED),
                 R(CHANTIER_ENDED),

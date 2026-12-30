@@ -6,6 +6,7 @@ use anvil_agents::change::{Change, PrChange};
 use anvil_agents::chantier::{
     Actor, Call, Chantier, Cite, CiteTarget, PilotEvent, builtin_full, builtin_light,
 };
+use anvil_agents::delegation::After;
 use anvil_agents::reconcile::{Held, HeldRec, Prereq};
 use anvil_agents::session::{EndedAs, Lifecycle};
 use anvil_agents::view::*;
@@ -190,6 +191,7 @@ pub struct Scene {
     pub question_open: bool,
     pub digest: String,
     pub now: u64,
+    pub after: Option<After>,
 }
 
 impl Scene {
@@ -212,6 +214,7 @@ impl Scene {
             question_open: false,
             digest: DIGEST.into(),
             now: NOW,
+            after: None,
         }
     }
 
@@ -230,6 +233,7 @@ impl Scene {
         f.law_changed_since_plan = self.law_changed_since_plan;
         f.wait = self.wait.clone();
         f.question_open = self.question_open;
+        f.after = self.after;
         f
     }
 

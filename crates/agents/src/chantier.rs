@@ -256,6 +256,9 @@ pub struct Entry {
     pub head: String,
     /// Submission digest of a `submitted` entry, empty on an old one.
     pub digest: String,
+    /// The verdict of a `submitted` entry (`validate`, `back-<phase>`, `pilot`), empty when
+    /// none was given (ST-252 RG-252-2).
+    pub verdict: String,
     pub cites: Vec<Cite>,
     /// Merge base, patch and anchors of a `submitted` or `rebound` entry (RG-208-30, 33).
     pub change: Option<Change>,
@@ -360,6 +363,8 @@ pub struct Chantier {
     pub review: String,
     pub end: End,
     pub alert: Alert,
+    /// The pilot's intention of the work item, never changed after `create` (ST-252 RG-252-10).
+    pub intent: String,
 }
 
 fn transition(why: impl Into<String>) -> Refusal {
@@ -400,6 +405,7 @@ impl Chantier {
             review: String::new(),
             end: End::None,
             alert: Alert::None,
+            intent: String::new(),
         };
         c.log("created", "", by, now);
         c.stamp(0);
@@ -838,6 +844,7 @@ impl Chantier {
                     ("event", &e.event),
                     ("head", &e.head),
                     ("digest", &e.digest),
+                    ("verdict", &e.verdict),
                 ] {
                     if !v.is_empty() {
                         o[k] = Value::String(v.clone());
@@ -862,13 +869,17 @@ impl Chantier {
                 o
             })
             .collect();
-        vec![
+        let mut fields = vec![
             ("phases", Value::Array(phases).to_string()),
             ("history", Value::Array(history).to_string()),
             ("review", self.review.clone()),
             ("end", self.end.as_str().into()),
             ("alert", self.alert.as_str().into()),
-        ]
+        ];
+        if !self.intent.is_empty() {
+            fields.push(("intent", self.intent.clone()));
+        }
+        fields
     }
 
     /// `None` when the record holds no phases; `Err` when a field does not decode.
@@ -896,6 +907,7 @@ impl Chantier {
             review: t("review"),
             end,
             alert: Alert::parse(&t("alert")).ok_or(Malformed)?,
+            intent: t("intent"),
         }))
     }
 }
@@ -923,6 +935,10 @@ pub enum PilotEvent<'a> {
     Amend {
         list: &'a [Spec],
     },
+    /// ST-252 RG-252-1: the pilot grants (`on`) or withdraws the delegation of the item.
+    Delegate {
+        on: bool,
+    },
     Abandon,
     /// The wiring read the forge; PR 1: `Ended` or `OutsideCycle`.
     End {
@@ -939,7 +955,8 @@ pub enum PilotEvent<'a> {
 }
 
 impl PilotEvent<'_> {
-    /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `abandon`, `end`, `rebind`.
+    /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `delegate`, `undelegate`,
+    /// `abandon`, `end`, `rebind`.
     pub fn option(&self) -> String {
         match self {
             PilotEvent::Validate { .. } => "validate".into(),
@@ -948,6 +965,7 @@ impl PilotEvent<'_> {
                 format!("{}-{phase}", if *back { "back" } else { "reopen" })
             }
             PilotEvent::Amend { .. } => "amend".into(),
+            PilotEvent::Delegate { on } => if *on { "delegate" } else { "undelegate" }.into(),
             PilotEvent::Abandon => "abandon".into(),
             PilotEvent::End { .. } => "end".into(),
             PilotEvent::Rebind { .. } => "rebind".into(),
@@ -970,6 +988,7 @@ impl PilotEvent<'_> {
                 ..
             } => format!("{phase}\n{note}\n{}", cites(c)),
             PilotEvent::Amend { list } => encode_specs(list),
+            PilotEvent::Delegate { on } => if *on { "delegate" } else { "undelegate" }.into(),
             PilotEvent::Abandon => String::new(),
             PilotEvent::End { end } => end.as_str().into(),
             PilotEvent::Rebind {
@@ -1019,6 +1038,13 @@ pub struct Submission<'a> {
     pub warnings: &'a [String],
     /// What `head` brings to the target, read in step 1 too; `None` without a head (RG-208-22).
     pub change: Option<&'a Change>,
+}
+
+/// What the hand-over says about the phase (ST-252 RG-252-2): the verdict and its note.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Said<'a> {
+    pub verdict: &'a str,
+    pub note: &'a str,
 }
 
 /// RG-208-16: `Ok` when the session may act on the work item.
@@ -1177,6 +1203,7 @@ impl Chantier {
             PilotEvent::Reopen { back: true, .. } => Kind::Back,
             PilotEvent::Reopen { .. } => Kind::Reopen,
             PilotEvent::Amend { .. } => Kind::Amend,
+            PilotEvent::Delegate { .. } => Kind::Delegate,
             PilotEvent::Abandon => Kind::Abandon,
             PilotEvent::End { .. } => Kind::End,
             PilotEvent::Rebind { .. } => Kind::Rebind,
@@ -1219,6 +1246,9 @@ impl Chantier {
                 with_cites(self.reopen_with(phase, &clean_note(note)?, now)?, cites)
             }
             PilotEvent::Amend { list } => self.amend(list, now)?,
+            PilotEvent::Delegate { .. } => {
+                return Err(transition("the delegate event is refused"));
+            }
             PilotEvent::Abandon => done(self.finish(End::Abandoned, by, now)),
             PilotEvent::End { end } => done(self.finish(*end, by, now)),
             PilotEvent::Rebind {
@@ -1260,6 +1290,24 @@ impl Chantier {
         }
         step.next.stamp(self.history.len());
         Ok(step)
+    }
+
+    /// `submit_as` with what the session said about the phase (ST-252 RG-252-2, 3).
+    pub fn submit_said(
+        &self,
+        who: &Submitter,
+        s: &Submission,
+        said: &Said,
+        now: u64,
+    ) -> Result<Step, Refusal> {
+        let _ = said;
+        self.submit_as(who, s, now)
+    }
+
+    /// ST-252 RG-252-1: the item is live and its latest `delegated`/`undelegated` entry grants
+    /// the delegation.
+    pub fn delegated(&self) -> bool {
+        false
     }
 }
 
@@ -1328,6 +1376,7 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
         event: opt_str(o, "event")?,
         head: opt_str(o, "head")?,
         digest: opt_str(o, "digest")?,
+        verdict: opt_str(o, "verdict")?,
         attempt: match o.get("attempt") {
             None => 0,
             Some(n) => n.as_u64().ok_or(Malformed)? as u32,

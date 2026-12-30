@@ -28,6 +28,8 @@ pub enum Kind {
     End,
     Abandon,
     Launch,
+    /// ST-252 RG-252-1: the pilot grants or withdraws the delegation.
+    Delegate,
 }
 
 /// `Ok` is "admitted at the table level": the guards of the cell (idle, `q` reached, `end_for`)
@@ -57,18 +59,18 @@ pub fn cell(at: RecordRow, k: Kind) -> Cell {
     match (at, k) {
         (RecordRow::Final, Submit) => Refuse(SESSION_FENCED),
         (RecordRow::Final, _) => Refuse(CHANTIER_ENDED),
-        (RecordRow::InProgress, Validate | Back | Rebind) => no,
+        (RecordRow::InProgress, Validate | Back | Rebind | Delegate) => no,
         (RecordRow::InProgress, _) => Ok,
-        (RecordRow::ToValidate, Submit | Rebind) => no,
+        (RecordRow::ToValidate, Submit | Rebind | Delegate) => no,
         (RecordRow::ToValidate, Launch) => Refuse(PHASE_WAITING),
         (RecordRow::ToValidate, _) => Ok,
-        (RecordRow::AllValidated, Submit | Validate | Resume | Back) => no,
+        (RecordRow::AllValidated, Submit | Validate | Resume | Back | Delegate) => no,
         (RecordRow::AllValidated, Launch) => Refuse(PHASE_ROLE_REFUSED),
         (RecordRow::AllValidated, _) => Ok,
     }
 }
 
-/// The 4 x 10 triples, in row-major order.
+/// The 4 x 11 triples, in row-major order.
 pub fn all() -> impl Iterator<Item = (RecordRow, Kind, Cell)> {
     use Kind::*;
     const ROWS: [RecordRow; 4] = [
@@ -77,8 +79,8 @@ pub fn all() -> impl Iterator<Item = (RecordRow, Kind, Cell)> {
         RecordRow::AllValidated,
         RecordRow::Final,
     ];
-    const KINDS: [Kind; 10] = [
-        Submit, Validate, Resume, Back, Reopen, Amend, Rebind, End, Abandon, Launch,
+    const KINDS: [Kind; 11] = [
+        Submit, Validate, Resume, Back, Reopen, Amend, Rebind, End, Abandon, Launch, Delegate,
     ];
     ROWS.into_iter()
         .flat_map(|r| KINDS.into_iter().map(move |k| (r, k, cell(r, k))))

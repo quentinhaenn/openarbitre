@@ -37,6 +37,9 @@ name = "change"
 name = "chantier"
 
 [[test]]
+name = "delegation"
+
+[[test]]
 name = "claude_code"
 
 [[test]]

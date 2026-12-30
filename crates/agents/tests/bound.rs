@@ -707,6 +707,7 @@ fn generated_state_by_event_matrix_matches_table() {
                     Kind::Amend => PilotEvent::Amend { list: &extra },
                     Kind::End => PilotEvent::End { end: End::Ended },
                     Kind::Abandon => PilotEvent::Abandon,
+                    Kind::Delegate => PilotEvent::Delegate { on: true },
                     _ => unreachable!(),
                 };
                 c.apply(&ev, &call(rev, P1)).map(|_| ()).map_err(|e| e.id)
@@ -722,7 +723,7 @@ fn generated_state_by_event_matrix_matches_table() {
         assert_eq!(got, want, "{at:?} x {kind:?}");
         seen += 1;
     }
-    assert_eq!(seen, 40);
+    assert_eq!(seen, 44);
 }
 
 // ---- T-4: submit, fence, launch attempt ----

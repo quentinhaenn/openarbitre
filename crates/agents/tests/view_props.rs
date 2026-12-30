@@ -328,7 +328,7 @@ fn record_with_attempt_none_reads_launch_pending() {
 
 // ---- RA-C1 / RA-C2, table layer ----
 
-const KIND_TO_ROWS: [(Kind, &[&str]); 8] = [
+const KIND_TO_ROWS: [(Kind, &[&str]); 9] = [
     (Kind::Validate, &["validate"]),
     (Kind::Resume, &["resume", "resume_extend_cap"]),
     (Kind::Back, &["back-"]),
@@ -337,6 +337,7 @@ const KIND_TO_ROWS: [(Kind, &[&str]); 8] = [
     (Kind::Rebind, &["rebind"]),
     (Kind::End, &["end"]),
     (Kind::Abandon, &["abandon"]),
+    (Kind::Delegate, &["delegate", "undelegate"]),
 ];
 const NOT_OFFERED: [Kind; 2] = [Kind::Submit, Kind::Launch];
 
@@ -390,7 +391,7 @@ fn guard(kind: Kind, id: &str, s: &Scene) -> bool {
         ),
         Kind::Amend | Kind::Abandon => true,
         Kind::Rebind => s.rebind.is_some() && !s.rec.review.is_empty(),
-        Kind::Submit | Kind::Launch => false,
+        Kind::Submit | Kind::Launch | Kind::Delegate => false,
     }
 }
 
@@ -439,6 +440,8 @@ fn event<'a>(id: &'a str, s: &'a Scene) -> Option<PilotEvent<'a>> {
             }
         }
         "end" => PilotEvent::End { end: End::Ended },
+        "delegate" => PilotEvent::Delegate { on: true },
+        "undelegate" => PilotEvent::Delegate { on: false },
         _ if id.starts_with("back-") => PilotEvent::Reopen {
             phase,
             note: "",
