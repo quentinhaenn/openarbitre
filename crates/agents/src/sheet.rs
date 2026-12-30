@@ -36,11 +36,14 @@ pub fn parse_sheet(text: &str, story: &str) -> Sheet {
     let mut sheet = Sheet::default();
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
-        let rule = line
+        let line = line.trim_start();
+        // a rule or task header may be a list item (`- **RG-…`, `- **T-…`)
+        let header = line.strip_prefix("- ").unwrap_or(line);
+        let rule = header
             .strip_prefix(&prefix)
             .map(digits)
             .filter(|m| !m.is_empty());
-        let task = line
+        let task = header
             .strip_prefix("**T-")
             .map(digits)
             .filter(|d| !d.is_empty());
@@ -130,6 +133,24 @@ Mentions RG-76-9 in passing.
             (None, None)
         );
         assert_eq!(parse_sheet("**RG-76-** none\n", "76").rules, []);
+    }
+
+    // CTDD: RG-252-11
+    #[test]
+    fn rules_and_tasks_written_as_list_items_read_the_same() {
+        // the form a real planner gave (live run of 2026-12-30): list items, indented bullets
+        let s = parse_sheet(
+            "- **RG-1-2**: tiers.\n- **T-1**: x\n  - Rules: RG-1-2\n  - Files: a.rs, `b.rs`\n  - Reuse: none\n",
+            "1",
+        );
+        assert_eq!(s.rules, [("RG-1-2".to_string(), 1)]);
+        assert_eq!(s.tasks.len(), 1);
+        assert_eq!((s.tasks[0].id.as_str(), s.tasks[0].line), ("T-1", 2));
+        assert_eq!(s.tasks[0].rules, Some(vec!["RG-1-2".to_string()]));
+        assert_eq!(s.files(), ["a.rs", "b.rs"]);
+        assert!(s.tasks[0].reuse);
+        // a rule named inside a sentence is still no definition
+        assert_eq!(parse_sheet("See **RG-1-9**.\n", "1").rules, []);
     }
 
     #[test]

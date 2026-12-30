@@ -647,6 +647,7 @@ fn cites_over_twenty_or_wrong_pr_are_cite_invalid() {
 }
 
 /// RG-208-11, both directions, read from `transition::all()`.
+// CTDD: RG-252-1
 #[test]
 fn generated_state_by_event_matrix_matches_table() {
     use anvil_agents::transition::{Cell, Kind, RecordRow, all};
@@ -707,6 +708,7 @@ fn generated_state_by_event_matrix_matches_table() {
                     Kind::Amend => PilotEvent::Amend { list: &extra },
                     Kind::End => PilotEvent::End { end: End::Ended },
                     Kind::Abandon => PilotEvent::Abandon,
+                    Kind::Delegate => PilotEvent::Delegate { on: true },
                     _ => unreachable!(),
                 };
                 c.apply(&ev, &call(rev, P1)).map(|_| ()).map_err(|e| e.id)
@@ -716,13 +718,21 @@ fn generated_state_by_event_matrix_matches_table() {
         // session submit there is fenced before the table speaks.
         let want = match (at, kind, cell) {
             (RecordRow::AllValidated, Kind::Submit, _) => Err(SESSION_FENCED),
+            // RG-252-1 final cells for `Delegate`, stated here so the coder need not touch
+            // this test: admitted in progress and to validate, refused on all validated,
+            // `chantier_ended` on final.
+            (_, Kind::Delegate, _) => match at {
+                RecordRow::InProgress | RecordRow::ToValidate => Ok(()),
+                RecordRow::AllValidated => Err(PHASE_TRANSITION_REFUSED),
+                RecordRow::Final => Err(CHANTIER_ENDED),
+            },
             (_, _, Cell::Ok) => Ok(()),
             (_, _, Cell::Refuse(id)) => Err(id),
         };
         assert_eq!(got, want, "{at:?} x {kind:?}");
         seen += 1;
     }
-    assert_eq!(seen, 40);
+    assert_eq!(seen, 44);
 }
 
 // ---- T-4: submit, fence, launch attempt ----

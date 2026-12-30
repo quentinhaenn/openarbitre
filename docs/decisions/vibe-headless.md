@@ -30,3 +30,6 @@ the cheaper choice when a third provider is planned, or if a session must be ste
 - Tool servers and hooks of the user's own Vibe configuration still load. Their tools are outside the closed list.
 - A shell call that runs another git command after a commit is denied; the mandate says so. An effort the model
   does not accept (Flash: `low`, `high`, `max` only) ends the run `failed` with the reason.
+- Vibe (3.2.7) keeps the tool list of a server for a day under its name, command, arguments, folder and the names,
+  not the values, of its environment. A session was therefore served the tools of the role before it. The server's
+  folder is the session's copy, which makes the entry its own (seen and fixed in ST-252).

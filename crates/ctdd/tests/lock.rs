@@ -1,6 +1,7 @@
 //! ST-163 T-1, T-2: `seal`, `check_red`, `verify` (red until the coder).
 use anvil_ctdd::lock::{
-    DomainFiles, Kind, Lock, Ran, RunResult, Sealed, Violation, check_red, seal, verify,
+    DomainFiles, Kind, Lock, Ran, RunResult, Sealed, Violation, check_green, check_red, seal,
+    verify,
 };
 
 fn s(symbol: &str, hash: &str) -> Sealed {
@@ -132,5 +133,36 @@ fn violations_sorted() {
             v("t.rs#a", Kind::SealedRemoved, ""),
             v("t.rs#c", Kind::SealedChanged, "hc -> hc2")
         ]
+    );
+}
+
+// CTDD: RG-252-6
+#[test]
+fn a_failed_sealed_test_is_not_green() {
+    let l = lock(&[s("t.rs#a", "ha")]);
+    let got = check_green(&l, &[run("t.rs#a", Ran::Failed)]);
+    assert_eq!(got, [v("t.rs#a", Kind::NotGreen, "")]);
+    assert_eq!(got[0].kind.name(), "test_not_green");
+    // all passed: no violation
+    assert_eq!(check_green(&l, &[run("t.rs#a", Ran::Passed)]), []);
+}
+
+// CTDD: RG-252-6
+#[test]
+fn a_not_compiling_sealed_test_is_not_green() {
+    let l = lock(&[s("t.rs#a", "ha")]);
+    assert_eq!(
+        check_green(&l, &[run("t.rs#a", Ran::NotCompiled)]),
+        [v("t.rs#a", Kind::NotCompiling, "")]
+    );
+}
+
+// CTDD: RG-252-6
+#[test]
+fn a_sealed_test_with_no_result_is_not_run_green() {
+    let l = lock(&[s("t.rs#a", "ha"), s("t.rs#b", "hb")]);
+    assert_eq!(
+        check_green(&l, &[run("t.rs#b", Ran::Passed)]),
+        [v("t.rs#a", Kind::NotRun, "")]
     );
 }

@@ -20,6 +20,11 @@ const LAW_SHEET: &str = "**T-1 t**\n- Rules: REF-01\n- Files: crates/a/src/x.rs\
 const SKELETON_SHEET: &str = "**RG-9-1 x**\n**RG-9-2 y**\n**T-1 t**\n- Rules: RG-9-1, RG-9-2\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
 const TEST_FILE: &str = "crates/a/tests/t.rs";
 const TEST: &str = "// CTDD: RG-9-2\n#[test]\nfn t1() {\n    assert_eq!(1, 1);\n}\n";
+/// The manifest of the copy's tiny package (RG-252-6): a sealed test runs only in its package.
+const MANIFEST: &str =
+    "[package]\nname = \"a\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n";
+/// target/, Cargo.lock and *.log never make the copy dirty: the sealed test builds in it.
+const GITIGNORE: &str = "target/\nCargo.lock\n*.log\n";
 const OWN: &str = ".ctdd/stories/ST-9/zones.toml";
 const STATE_FILE: &str = ".ctdd/stories/ST-9/state.json";
 
@@ -449,7 +454,11 @@ fn code_ready(tag: &str) -> Fx {
     let f = fx_builtin(tag);
     f.sheet_repo(STD_X);
     f.sheet_doc(SKELETON_SHEET);
+    // a real tiny package: the sealed test really runs and passes at the head (RG-252-6)
+    f.write_copy("crates/a/Cargo.toml", MANIFEST);
+    f.write_copy("crates/a/src/lib.rs", "");
     f.write_copy(TEST_FILE, TEST);
+    f.write_copy(".gitignore", GITIGNORE);
     let skeleton = f.commit_copy("skeleton");
     f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &skeleton)]);
     f.copy_session("s-2", "codeur", "code", &skeleton);
@@ -609,6 +618,33 @@ fn doc_phase(tag: &str, phase: &str, role: &str) -> Fx {
     f.at_phase(phase, &[("sheet", COMMIT)]);
     f.copy_session("s-9", role, phase, COMMIT);
     f
+}
+
+// CTDD: RG-252-11
+#[test]
+fn a_sheet_that_works_alone_and_cites_no_rule_is_refused_at_its_hand_over() {
+    // the forms are there but unreadable: no `**T-<k>` line, so no rule would ever be sealed
+    let f = fx_builtin("sheet-unread");
+    f.sheet_repo(STD_X);
+    f.sheet_doc("## Rules\nRG-9-1 x\n## Tasks\nT-1 y, rules RG-9-1\n");
+    let mut rec = f.get("st-9");
+    rec.intent = "Run the cycle alone".into();
+    f.put("st-9", &rec);
+    let e = f.submit_as("s-1").expect_err("a sheet nobody can read");
+    assert_eq!(e.id(), "precheck_failed");
+    for part in ["no_rule_cited", "**RG-9-<m>", "**T-<k>", "- Rules:"] {
+        assert!(e.message().contains(part), "{part}: {}", e.message());
+    }
+    assert_eq!(
+        f.get("st-9").history.len(),
+        rec.history.len(),
+        "nothing moved"
+    );
+    // without an intention nor a delegation, as before
+    let f = fx_builtin("sheet-unread-before");
+    f.sheet_repo(STD_X);
+    f.sheet_doc("## Rules\nRG-9-1 x\n## Tasks\nT-1 y, rules RG-9-1\n");
+    f.submit_as("s-1").expect("accepted as before");
 }
 
 // CTDD: RG-197-20

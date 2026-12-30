@@ -46,6 +46,7 @@ pub enum Kind {
     SealedRemoved,
     LawLocked,
     FileOutside,
+    NotGreen,
 }
 
 impl Kind {
@@ -59,6 +60,7 @@ impl Kind {
             Kind::SealedRemoved => "sealed_removed",
             Kind::LawLocked => "law_locked",
             Kind::FileOutside => "file_outside",
+            Kind::NotGreen => "test_not_green",
         }
     }
 }
@@ -112,6 +114,29 @@ pub fn check_red(lock: &Lock, results: &[RunResult]) -> Vec<Violation> {
             {
                 Some(Ran::Failed) => return None,
                 Some(Ran::Passed) => Kind::VacuousRed,
+                Some(Ran::NotCompiled) => Kind::NotCompiling,
+                None => Kind::NotRun,
+            };
+            Some(violation(&s.symbol, kind, String::new()))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Every sealed test must have passed (ST-252 RG-252-6): violations sorted.
+pub fn check_green(lock: &Lock, results: &[RunResult]) -> Vec<Violation> {
+    let mut out: Vec<Violation> = lock
+        .tests
+        .iter()
+        .filter_map(|s| {
+            let kind = match results
+                .iter()
+                .find(|r| r.test == s.symbol)
+                .map(|r| r.outcome)
+            {
+                Some(Ran::Passed) => return None,
+                Some(Ran::Failed) => Kind::NotGreen,
                 Some(Ran::NotCompiled) => Kind::NotCompiling,
                 None => Kind::NotRun,
             };

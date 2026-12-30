@@ -256,6 +256,9 @@ pub struct Entry {
     pub head: String,
     /// Submission digest of a `submitted` entry, empty on an old one.
     pub digest: String,
+    /// The verdict of a `submitted` entry (`validate`, `back-<phase>`, `pilot`), empty when
+    /// none was given (ST-252 RG-252-2).
+    pub verdict: String,
     pub cites: Vec<Cite>,
     /// Merge base, patch and anchors of a `submitted` or `rebound` entry (RG-208-30, 33).
     pub change: Option<Change>,
@@ -360,6 +363,8 @@ pub struct Chantier {
     pub review: String,
     pub end: End,
     pub alert: Alert,
+    /// The pilot's intention of the work item, never changed after `create` (ST-252 RG-252-10).
+    pub intent: String,
 }
 
 fn transition(why: impl Into<String>) -> Refusal {
@@ -400,6 +405,7 @@ impl Chantier {
             review: String::new(),
             end: End::None,
             alert: Alert::None,
+            intent: String::new(),
         };
         c.log("created", "", by, now);
         c.stamp(0);
@@ -666,7 +672,7 @@ impl Chantier {
             }
             o => match o.strip_prefix("back-") {
                 Some(p) if self.phases[..i].iter().any(|x| x.name == p) => {
-                    return self.reopen_with(p, &note?, now);
+                    return self.reopen_with(p, &note?, "pilot", now);
                 }
                 _ => return Err(transition(format!("unknown option {o}"))),
             },
@@ -695,11 +701,27 @@ impl Chantier {
 
     /// RG-ST39-1.7: `phase` (validated or current) in progress, every later phase closed.
     pub fn reopen(&self, phase: &str, now: u64) -> Result<Step, Refusal> {
-        self.reopen_with(phase, "", now)
+        self.reopen_with(phase, "", "pilot", now)
+    }
+
+    /// RG-252-3: `reopened` entries of `target` by `system` since the last pilot decision
+    /// (`delegated` and `undelegated` grant nothing and reset nothing).
+    fn system_reopens(&self, target: &str) -> u32 {
+        let since = self
+            .history
+            .iter()
+            .rposition(|e| {
+                e.actor == Actor::Pilot && e.kind != "delegated" && e.kind != "undelegated"
+            })
+            .map_or(0, |p| p + 1);
+        self.history[since..]
+            .iter()
+            .filter(|e| e.kind == "reopened" && e.phase == target && e.actor == Actor::System)
+            .count() as u32
     }
 
     /// `reopen` with the pilot's note, already cleaned (RG-76-3: `back-<phase>` takes one).
-    fn reopen_with(&self, phase: &str, note: &str, now: u64) -> Result<Step, Refusal> {
+    fn reopen_with(&self, phase: &str, note: &str, by: &str, now: u64) -> Result<Step, Refusal> {
         self.live()?;
         let k = self.phases.iter().position(|p| p.name == phase);
         let k = k.ok_or_else(|| invalid("phase", "unknown phase"))?;
@@ -707,12 +729,15 @@ impl Chantier {
             return Err(invalid("phase", "not reached yet"));
         }
         let mut n = self.clone();
-        n.alert = Alert::None;
+        // a system decision (RG-252-3) leaves the alert as it is
+        if by == "pilot" {
+            n.alert = Alert::None;
+        }
         n.phases[k].state = State::InProgress;
         n.phases[k + 1..]
             .iter_mut()
             .for_each(|p| p.state = State::Closed);
-        n.log_note("reopened", phase, "pilot", note, now);
+        n.log_note("reopened", phase, by, note, now);
         Ok(Step {
             next: n,
             open: None,
@@ -838,6 +863,7 @@ impl Chantier {
                     ("event", &e.event),
                     ("head", &e.head),
                     ("digest", &e.digest),
+                    ("verdict", &e.verdict),
                 ] {
                     if !v.is_empty() {
                         o[k] = Value::String(v.clone());
@@ -862,13 +888,17 @@ impl Chantier {
                 o
             })
             .collect();
-        vec![
+        let mut fields = vec![
             ("phases", Value::Array(phases).to_string()),
             ("history", Value::Array(history).to_string()),
             ("review", self.review.clone()),
             ("end", self.end.as_str().into()),
             ("alert", self.alert.as_str().into()),
-        ]
+        ];
+        if !self.intent.is_empty() {
+            fields.push(("intent", self.intent.clone()));
+        }
+        fields
     }
 
     /// `None` when the record holds no phases; `Err` when a field does not decode.
@@ -896,6 +926,7 @@ impl Chantier {
             review: t("review"),
             end,
             alert: Alert::parse(&t("alert")).ok_or(Malformed)?,
+            intent: t("intent"),
         }))
     }
 }
@@ -923,6 +954,10 @@ pub enum PilotEvent<'a> {
     Amend {
         list: &'a [Spec],
     },
+    /// ST-252 RG-252-1: the pilot grants (`on`) or withdraws the delegation of the item.
+    Delegate {
+        on: bool,
+    },
     Abandon,
     /// The wiring read the forge; PR 1: `Ended` or `OutsideCycle`.
     End {
@@ -939,7 +974,8 @@ pub enum PilotEvent<'a> {
 }
 
 impl PilotEvent<'_> {
-    /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `abandon`, `end`, `rebind`.
+    /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `delegate`, `undelegate`,
+    /// `abandon`, `end`, `rebind`.
     pub fn option(&self) -> String {
         match self {
             PilotEvent::Validate { .. } => "validate".into(),
@@ -948,6 +984,7 @@ impl PilotEvent<'_> {
                 format!("{}-{phase}", if *back { "back" } else { "reopen" })
             }
             PilotEvent::Amend { .. } => "amend".into(),
+            PilotEvent::Delegate { on } => if *on { "delegate" } else { "undelegate" }.into(),
             PilotEvent::Abandon => "abandon".into(),
             PilotEvent::End { .. } => "end".into(),
             PilotEvent::Rebind { .. } => "rebind".into(),
@@ -970,6 +1007,7 @@ impl PilotEvent<'_> {
                 ..
             } => format!("{phase}\n{note}\n{}", cites(c)),
             PilotEvent::Amend { list } => encode_specs(list),
+            PilotEvent::Delegate { on } => if *on { "delegate" } else { "undelegate" }.into(),
             PilotEvent::Abandon => String::new(),
             PilotEvent::End { end } => end.as_str().into(),
             PilotEvent::Rebind {
@@ -1019,6 +1057,13 @@ pub struct Submission<'a> {
     pub warnings: &'a [String],
     /// What `head` brings to the target, read in step 1 too; `None` without a head (RG-208-22).
     pub change: Option<&'a Change>,
+}
+
+/// What the hand-over says about the phase (ST-252 RG-252-2): the verdict and its note.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Said<'a> {
+    pub verdict: &'a str,
+    pub note: &'a str,
 }
 
 /// RG-208-16: `Ok` when the session may act on the work item.
@@ -1177,6 +1222,7 @@ impl Chantier {
             PilotEvent::Reopen { back: true, .. } => Kind::Back,
             PilotEvent::Reopen { .. } => Kind::Reopen,
             PilotEvent::Amend { .. } => Kind::Amend,
+            PilotEvent::Delegate { .. } => Kind::Delegate,
             PilotEvent::Abandon => Kind::Abandon,
             PilotEvent::End { .. } => Kind::End,
             PilotEvent::Rebind { .. } => Kind::Rebind,
@@ -1216,9 +1262,30 @@ impl Chantier {
                 phase, note, cites, ..
             } => {
                 self.check_cites(cites)?;
-                with_cites(self.reopen_with(phase, &clean_note(note)?, now)?, cites)
+                with_cites(
+                    self.reopen_with(phase, &clean_note(note)?, "pilot", now)?,
+                    cites,
+                )
             }
             PilotEvent::Amend { list } => self.amend(list, now)?,
+            PilotEvent::Delegate { on } => {
+                // RG-252-1: granting twice or withdrawing without a grant is refused
+                if *on == self.delegated() {
+                    let why = if *on {
+                        "the item is already delegated"
+                    } else {
+                        "the item is not delegated"
+                    };
+                    return Err(transition(why));
+                }
+                let kind = if *on { "delegated" } else { "undelegated" };
+                let mut n = self.clone();
+                n.log(kind, "", by, now);
+                Step {
+                    next: n,
+                    open: None,
+                }
+            }
             PilotEvent::Abandon => done(self.finish(End::Abandoned, by, now)),
             PilotEvent::End { end } => done(self.finish(*end, by, now)),
             PilotEvent::Rebind {
@@ -1238,6 +1305,19 @@ impl Chantier {
     /// RG-208-21: `session_fenced`, `phase_changed`, then role and state. The unbound
     /// `submit`/`submit_with` stay for fixtures and old tests.
     pub fn submit_as(&self, who: &Submitter, s: &Submission, now: u64) -> Result<Step, Refusal> {
+        self.submit_said(who, s, &Said::default(), now)
+    }
+
+    /// `submit_as` with what the session said about the phase (ST-252 RG-252-2, 3): the fence,
+    /// the rev, the phase and the verdict words, then the hand-over and, under a delegation,
+    /// the system's decision on a phase left to_validate.
+    pub fn submit_said(
+        &self,
+        who: &Submitter,
+        s: &Submission,
+        said: &Said,
+        now: u64,
+    ) -> Result<Step, Refusal> {
         fenced(self, who.attempt, who.released)?;
         if self.rev() != s.expected_rev {
             return Err(Refusal::new(
@@ -1246,20 +1326,109 @@ impl Chantier {
                 "the work item moved since the prechecks: submit again",
             ));
         }
-        let mut step = self.submit_with(who.role, who.id, s.head, s.warnings, now)?;
-        let sub = step
+        // the phase handed over, read before the submit writes
+        let i = self
+            .current()
+            .ok_or_else(|| transition("all phases are validated"))?;
+        let name = self.phases[i].name.clone();
+        // the verdict words (RG-252-2), checked before anything is written
+        let v = said.verdict;
+        let valid = v.is_empty()
+            || v == "validate"
+            || v == "pilot"
+            || v.strip_prefix("back-")
+                .is_some_and(|q| !q.is_empty() && self.phases[..i].iter().any(|p| p.name == q));
+        if !valid {
+            return Err(Refusal::new(
+                INPUT_INVALID,
+                "verdict",
+                "unknown verdict word",
+            ));
+        }
+        // under a delegation `da` and `review` need a verdict
+        if self.delegated() && matches!(name.as_str(), "da" | "review") && v.is_empty() {
+            return Err(Refusal::new(
+                INPUT_INVALID,
+                "verdict",
+                "a verdict is needed",
+            ));
+        }
+        // the note, cleaned like a pilot's note; `back-<phase>` and `pilot` need one
+        let note = clean_note(said.note)
+            .map_err(|e| Refusal::new(INPUT_INVALID, e.field.as_str(), e.reason))?;
+        if (v == "pilot" || v.starts_with("back-")) && note.is_empty() {
+            return Err(Refusal::new(INPUT_INVALID, "note", "a note is needed"));
+        }
+        // the hand-over: a contest (`code` with `back-skeleton`, RG-252-5) stores no commit
+        let head = if name == "code" && v == "back-skeleton" {
+            ""
+        } else {
+            s.head
+        };
+        let mut step = self.submit_with(who.role, who.id, head, s.warnings, now)?;
+        if let Some(e) = step
             .next
             .history
             .iter_mut()
             .rev()
-            .find(|e| e.kind == "submitted");
-        if let Some(e) = sub {
-            e.head = s.head.into();
+            .find(|e| e.kind == "submitted")
+        {
+            e.head = head.into();
             e.digest = s.digest.into();
             e.change = s.change.cloned();
+            e.verdict = v.into();
+            e.note = note.clone();
         }
         step.next.stamp(self.history.len());
+        // the system decides only on a phase left to_validate, under a delegation
+        if !self.delegated() || step.next.phases[i].state != State::ToValidate {
+            return Ok(step);
+        }
+        // RG-252-3, first row that holds; `false` leaves the pilot's decision item
+        let v = if v.is_empty() { "validate" } else { v };
+        let last = i + 1 == self.phases.len();
+        let has_skeleton = self.phases.iter().any(|p| p.name == "skeleton");
+        let event = format!("{}:delegated:{v}", self.rev());
+        let aimed = v.strip_prefix("back-").is_some_and(|q| {
+            (name == "code" && q == "skeleton")
+                || (name == "review" && (q == "code" || q == "skeleton"))
+        });
+        let system = has_skeleton
+            && name != "sheet"
+            && v != "pilot"
+            && !(v == "validate" && last)
+            && (v == "validate"
+                || (aimed
+                    && v.strip_prefix("back-")
+                        .is_some_and(|q| self.system_reopens(q) < crate::delegation::MAX_ROUNDS)));
+        if !system {
+            return Ok(step);
+        }
+        if v == "validate" {
+            step.next.validate_at(i, "system", now);
+        } else {
+            let q = v.strip_prefix("back-").expect("a back- verdict");
+            step = step.next.reopen_with(q, &note, "system", now)?;
+        }
+        step.open = None;
+        if let Some(e) = step.next.history.last_mut() {
+            e.event = event;
+        }
+        let from = step.next.history.len() - 1;
+        step.next.stamp(from);
         Ok(step)
+    }
+
+    /// ST-252 RG-252-1: the item is live and its latest `delegated`/`undelegated` entry grants
+    /// the delegation.
+    pub fn delegated(&self) -> bool {
+        self.live().is_ok()
+            && self
+                .history
+                .iter()
+                .rev()
+                .find(|e| e.kind == "delegated" || e.kind == "undelegated")
+                .is_some_and(|e| e.kind == "delegated")
     }
 }
 
@@ -1328,6 +1497,7 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
         event: opt_str(o, "event")?,
         head: opt_str(o, "head")?,
         digest: opt_str(o, "digest")?,
+        verdict: opt_str(o, "verdict")?,
         attempt: match o.get("attempt") {
             None => 0,
             Some(n) => n.as_u64().ok_or(Malformed)? as u32,

@@ -39,6 +39,25 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     decided.then(|| owed_launch(c, name, story)).flatten()
 }
 
+/// RG-252-5: a `skeleton` session starts on the latest non-empty commit handed over by
+/// `sheet`, `da` or `skeleton` itself (a sheet revised later wins); every other phase on the tip.
+fn base_of(c: &Chantier, phase: &Phase) -> String {
+    if phase.name == "skeleton" {
+        return c
+            .history
+            .iter()
+            .rev()
+            .filter(|e| {
+                e.kind == "submitted" && matches!(e.phase.as_str(), "sheet" | "da" | "skeleton")
+            })
+            .map(|e| e.base.as_str())
+            .find(|b| !b.is_empty())
+            .unwrap_or_default()
+            .to_string();
+    }
+    tip(c).into()
+}
+
 /// RG-216-4: the launch the current attempt owes, whatever the last entry or its author.
 pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Launch> {
     c.live().ok()?;
@@ -47,11 +66,26 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     if phase.state != State::InProgress {
         return None;
     }
-    let start = c.history.get((c.attempt() as usize).checked_sub(1)?)?;
+    let start_at = (c.attempt() as usize).checked_sub(1)?;
+    let start = c.history.get(start_at)?;
     let role = phase.roles.first()?.clone();
+    // RG-252-11: a note not written by the pilot is the one of the session that submitted
+    // last before the entry that opened this attempt
     let note = matches!(start.kind.as_str(), "resumed" | "reopened")
-        .then_some(start.note.as_str())
-        .filter(|n| !n.is_empty());
+        .then_some((start.note.as_str(), start.by.as_str()))
+        .filter(|(n, _)| !n.is_empty())
+        .map(|(n, by)| {
+            let of = if by == "pilot" {
+                None
+            } else {
+                c.history[..start_at]
+                    .iter()
+                    .rev()
+                    .find(|e| e.kind == "submitted")
+                    .map(|e| e.by.as_str())
+            };
+            (n, by, of)
+        });
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
     // the documents handed over so far (ST-197 RG-197-25)
     let done = |k: &str| c.submitter(k).is_some() && c.phases.iter().any(|p| p.name == k);
@@ -59,10 +93,18 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
         .into_iter()
         .filter(|k| done(k))
         .collect();
-    let message = message(name, phase, &role, story, skeleton, &docs, note);
+    let mut message = message(name, phase, &role, story, skeleton, &docs, note);
+    // RG-252-11: an intention or a delegation mandates the phase, else byte for byte
+    if !c.intent.is_empty() || c.delegated() {
+        // RG-252-11: the zones path takes the story id in capitals, ST-<n> from the item name
+        let story = story
+            .map(str::to_uppercase)
+            .unwrap_or_else(|| name.to_uppercase());
+        message.push_str(&mandate(phase.name.as_str(), &c.intent, &story));
+    }
     Some(Launch {
         role,
-        base: tip(c).into(),
+        base: base_of(c, phase),
         message,
         attempt: c.attempt(),
     })
@@ -75,7 +117,7 @@ fn message(
     story: Option<&str>,
     skeleton: bool,
     docs: &[&str],
-    note: Option<&str>,
+    note: Option<(&str, &str, Option<&str>)>,
 ) -> String {
     let (phase, round) = (phase.name.as_str(), phase.round + 1);
     let mut m = format!("Work item {name}, phase {phase}, round {round}, role {role}.\n");
@@ -104,9 +146,48 @@ fn message(
             _ => {}
         }
     }
-    if let Some(n) = note {
-        m.push_str(&format!("Pilot's note: {n}\n"));
+    if let Some((n, by, of)) = note {
+        if by == "pilot" {
+            m.push_str(&format!("Pilot's note: {n}\n"));
+        } else if let Some(id) = of {
+            // RG-252-11: a note not written by the pilot names the session that gave it
+            m.push_str(&format!("Note of session {id}: {n}\n"));
+        } else {
+            m.push_str(&format!("Session's note: {n}\n"));
+        }
     }
+    m
+}
+
+/// RG-252-11: the mandate of the phase, for an item with an intention or a delegation.
+/// `story` is the story id in capitals (`ST-252`), for the zones path of the sheet.
+fn mandate(phase: &str, intent: &str, story: &str) -> String {
+    let mut m = String::new();
+    if !intent.is_empty() {
+        m.push_str(&format!("Intention: {intent}\n"));
+    }
+    // RG-252-11: on every phase, after the intention, decide alone and what a missing file means
+    m.push_str("A file or a section named here that the repository does not have is not needed. Decide yourself what can be undone and say it in the note. Ask the pilot only before an irreversible act, a spend or a contradiction of the intention.\n");
+    // RG-252-11: the sheet gives the zones path of the story and the form of the file lists
+    let sheet = format!(
+        "Produce the sheet: every rule as **RG-<n>-<m>**, every task as **T-<k>** with - Rules:, - Files:, - Reuse:, and commit .ctdd/stories/{story}/zones.toml, lists of the files of the tasks by how critical they are, with this form word for word: Full = [\"<file>\"], Std = [\"<file>\"], Gen = [\"<file>\"] (Full: authority, money, data that can be lost; Std: ordinary code; Gen: generated or trivial; a file not listed counts as Full).\n"
+    );
+    m.push_str(match phase {
+        "sheet" => sheet.as_str(),
+        "da" => "Read only, commit nothing. Give validate with amendments that correct, tighten or clarify; removing a rule or adding a file needs back-sheet.\n",
+        "skeleton" => "Produce the stubs and the red tests: every rule of the sheet needs a tagged test // CTDD: RG-<n>-<m> on the line right above `#[test]` that fails before the code.\n",
+        "code" => "Touch no sealed test. The sealed tests must pass at the hand-over and the working copy must be clean; to contest a sealed test, hand over with verdict back-skeleton.\n",
+        "review" => "Read only, commit nothing. Check the diff against the sheet and the challenge, that the tests really fail when the code is wrong; write findings with file and line.\n",
+        _ => "",
+    });
+    // RG-252-11: sheet, skeleton and code commit before the hand-over; da and review read only
+    let hand_over = match phase {
+        "sheet" | "skeleton" | "code" => "commit, then hand over with agents.chantier.submit",
+        _ => "hand over with agents.chantier.submit",
+    };
+    m.push_str(&format!(
+        "Validating is not yours: {hand_over}, verdict validate when the phase is complete, pilot when only the pilot can decide, back-<phase> to return it, with a note.\n"
+    ));
     m
 }
 

@@ -241,6 +241,8 @@ Evaluate forecasts on later work using only facts available at prediction time. 
 >
 > At reception, show me what I can use, how to try it, what remains uncertain and what requires my authority. Keep the PR, test and review evidence available without making me reconstruct the work.
 
+**Autonomy epic, ST-251 to ST-255** (pilot, 30 December 2026). The pilot delegated the technical steering of these stories: arbitration, intermediate validations, reviews, opening and merging their pull requests, full zones included where the scope needs them, with the existing security invariants. A delegated validation is always named as such. He is asked only for a critical or high security flaw, a substantial change of the authority model, an unauthorised spend or data transfer, an irreversible act out of scope, a product contradiction, or a real dead end. The target is one substantial validation before the autonomous work and one reception after it. ST-252 brings the same shape into the product, one work item at a time: [`delegated-decisions.md`](decisions/delegated-decisions.md).
+
 **Standing limits.** Preserve tests first, independent phase 8 review, the protected branch, named approvals, and [repository rules](../AGENTS.md). Use [CONTRIBUTING](../CONTRIBUTING.md) and the [signed contracts](contract/) for exact requirements. Escalate only the affected unit when a mandatory stop applies.
 
 - Full zones or changes to the merge gate, authorization, presence or contract text.

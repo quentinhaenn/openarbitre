@@ -37,6 +37,9 @@ name = "change"
 name = "chantier"
 
 [[test]]
+name = "delegation"
+
+[[test]]
 name = "claude_code"
 
 [[test]]
@@ -59,6 +62,9 @@ name = "transition"
 
 [[test]]
 name = "view"
+
+[[test]]
+name = "view_props"
 
 [[test]]
 name = "work_doc"

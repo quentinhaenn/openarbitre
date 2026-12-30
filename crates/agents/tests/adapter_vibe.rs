@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use anvil_agents::adapters::vibe::Vibe;
+use anvil_agents::adapters::vibe::{Vibe, mcp_servers};
 use anvil_agents::exec::Probe;
 use anvil_agents::launcher::{LaunchError, LaunchSpec, Launcher, Observation, Read, Resumed};
 use anvil_agents::lease;
@@ -283,13 +283,17 @@ fn answer_line(text: &str) -> String {
     )
 }
 
-fn expected_mcp_servers() -> serde_json::Value {
+/// `cwd` is the session's copy: Vibe caches the tools of a server under its command, arguments
+/// and folder, never its token (ST-252, docs/decisions/vibe-headless.md).
+fn expected_mcp_servers(copy: &str) -> serde_json::Value {
     json!([{
         "name": "anvil",
         "transport": "stdio",
         "command": "/usr/bin/anvil",
         "args": ["mcp", "serve"],
-        "env": {"ANVIL_SESSION_TOKEN": "session-token-1"}
+        "env": {"ANVIL_SESSION_TOKEN": "session-token-1"},
+        "cwd": copy,
+        "tool_timeout_sec": 1800
     }])
 }
 
@@ -967,6 +971,7 @@ fn assert_vibe_settings(env: &HashMap<String, String>) {
     );
 }
 
+// CTDD: RG-252-12
 #[test]
 fn the_rights_of_a_read_write_launch_reach_the_run() {
     let f = Fake::new("rights-rw", "exit 0");
@@ -1025,7 +1030,7 @@ fn the_rights_of_a_read_write_launch_reach_the_run() {
     assert_vibe_settings(&env);
     let mcp: serde_json::Value =
         serde_json::from_str(env.get("VIBE_MCP_SERVERS").expect("VIBE_MCP_SERVERS")).unwrap();
-    assert_eq!(mcp, expected_mcp_servers());
+    assert_eq!(mcp, expected_mcp_servers(&copy));
 }
 
 #[test]
@@ -1071,6 +1076,7 @@ fn the_rights_of_a_read_only_launch_reach_the_run() {
     assert_vibe_settings(&env);
 }
 
+// CTDD: RG-252-12
 #[test]
 fn ambient_tokens_never_reach_the_run() {
     if std::env::var("ANVIL_ST251_AMBIENT_CHILD").is_ok() {
@@ -1129,7 +1135,7 @@ fn ambient_child() {
     assert!(env.contains_key("PATH"));
     let mcp: serde_json::Value =
         serde_json::from_str(env.get("VIBE_MCP_SERVERS").expect("VIBE_MCP_SERVERS")).unwrap();
-    assert_eq!(mcp, expected_mcp_servers());
+    assert_eq!(mcp, expected_mcp_servers(&f.spec().copy));
 }
 
 // --- RG-3: the observation -------------------------------------------------------------------
@@ -1545,4 +1551,14 @@ fn a_resume_whose_program_is_missing_is_not_unconfirmed_and_keeps_the_previous_e
     let (_, _, report) = observe(&f, "s-1");
     assert_eq!(report.end, RunEnd::Finished);
     assert_eq!(report.runs, 1);
+}
+
+// CTDD: RG-252-12
+#[test]
+fn the_anvil_server_carries_a_long_tool_timeout() {
+    let mcp: serde_json::Value = serde_json::from_str(MCP_JSON).unwrap();
+    assert_eq!(
+        mcp_servers(&mcp, "/w/copy"),
+        expected_mcp_servers("/w/copy")
+    );
 }

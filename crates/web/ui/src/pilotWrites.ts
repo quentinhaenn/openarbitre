@@ -68,7 +68,7 @@ const CONFIRM = new Map([
 /** What the pilot reads before the second act; never empty for a verb served with `confirm`. */
 export const confirmWords = (v: Verb): string => (v.confirm ? (CONFIRM.get(v.action) ?? `${v.label}: this cannot be undone from here.`) : '')
 
-const BEHIND = /^(back-|reopen-)|^(amend|abandon)$/
+const BEHIND = /^(back-|reopen-)|^(amend|delegate|undelegate|abandon)$/
 
 /** The verbs a row shows first, the others it can send, and those the engine refuses now. */
 export const groupVerbs = (vs: Verb[]): { main: Verb[]; more: Verb[]; off: Verb[] } => ({
@@ -77,7 +77,7 @@ export const groupVerbs = (vs: Verb[]): { main: Verb[]; more: Verb[]; off: Verb[
   off: vs.filter((v) => !v.enabled),
 })
 
-const WITH_PROJECT = new Set(['agents.chantier.decide', 'agents.chantier.reopen', 'agents.chantier.end', 'agents.chantier.abandon', 'agents.chantier.settle', 'agents.reconcile'])
+const WITH_PROJECT = new Set(['agents.chantier.decide', 'agents.chantier.delegate', 'agents.chantier.reopen', 'agents.chantier.end', 'agents.chantier.abandon', 'agents.chantier.settle', 'agents.reconcile'])
 const WITH_CITES = new Set(['agents.chantier.decide', 'agents.chantier.reopen'])
 
 /** The input of a verb's call: what was served, plus `project`, `cites` and the note where that call takes them. */

@@ -796,6 +796,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "cycle",
         "decision",
         "decision_warnings",
+        "delegated",
         "digest",
         "end",
         "freed",
@@ -846,6 +847,8 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     );
     // served only while a refusal of the current attempt is stored
     documented.push("launch_refused");
+    // ST-252: declared by the descriptor, served only on a hold or with an intention
+    documented.extend(["hold", "intention"]);
     documented.sort_unstable();
     assert_eq!(doc, documented);
 }
@@ -2537,6 +2540,18 @@ mod lock {
         sym.body_hash.clone()
     }
 
+    /// The seal of a test (RG-252-6, amended): the sha256 of the signature skeleton and the body
+    /// hash, computed here from the source text, never through `tests_at` or `seal_at`.
+    fn seal_hash(src: &str, name: &str) -> String {
+        let idx = extract_rust(src);
+        let sym = idx
+            .symbols
+            .iter()
+            .find(|s| s.symbol_id == name)
+            .expect("symbol");
+        sha256_hex(format!("{}{}", sym.signature_skeleton, sym.body_hash).as_bytes())
+    }
+
     fn cited() -> Vec<String> {
         vec!["REF-01".into()]
     }
@@ -2628,7 +2643,7 @@ mod lock {
                 .collect()
         };
         let got = seal_skeleton(&d, &head, &cited(), &fails).unwrap();
-        let hash = body_hash(TEST_SRC, "discount_above_half_is_refused");
+        let hash = seal_hash(TEST_SRC, "discount_above_half_is_refused");
         assert_eq!(
             got.tests,
             [Sealed {
@@ -2671,7 +2686,7 @@ mod lock {
         let want = Lock {
             tests: vec![Sealed {
                 symbol: "crates/a/tests/t.rs#t1".into(),
-                body_hash: body_hash(tagged, "t1"),
+                body_hash: seal_hash(tagged, "t1"),
             }],
             files: vec![],
         };
@@ -2767,7 +2782,7 @@ mod lock {
         let lock = Lock {
             tests: vec![Sealed {
                 symbol: SYMBOL.into(),
-                body_hash: body_hash(TEST_SRC, "discount_above_half_is_refused"),
+                body_hash: seal_hash(TEST_SRC, "discount_above_half_is_refused"),
             }],
             files: vec![],
         };
@@ -2775,7 +2790,7 @@ mod lock {
         let head = commit(&d, &[(TEST_FILE, &edited)], "weaken the test");
         let allowed = [TEST_FILE.to_string()];
         let got = code_violations(&d, "ST-9", &lock, (&base, &head), &allowed).unwrap();
-        let now = body_hash(&edited, "discount_above_half_is_refused");
+        let now = seal_hash(&edited, "discount_above_half_is_refused");
         let detail = format!("{} -> {now}", lock.tests[0].body_hash);
         assert_eq!(got, [viol(SYMBOL, Kind::SealedChanged, &detail)]);
     }

@@ -18,6 +18,9 @@ rt = []
 name = "all"
 
 [[test]]
+name = "lock"
+
+[[test]]
 name = "rt"
 required-features = ["rt"]
 

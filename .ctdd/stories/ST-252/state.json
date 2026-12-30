@@ -1,0 +1,56 @@
+{
+  "feature": "ST-252 · A work item runs its C-TDD cycle by itself",
+  "current_phase": "8_review",
+  "phases": {
+    "4_plan": {
+      "status": "done",
+      "by": "delegated orchestrator",
+      "file": ".ctdd/stories/ST-252/01_sheet.md"
+    },
+    "5_da": {
+      "status": "done",
+      "by": "delegated orchestrator",
+      "file": ".ctdd/stories/ST-252/02_da.md"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "seal": {
+        "commit": "5cbc265486c296de2638bacf910d1c524118db8b",
+        "sha256": {
+          "crates/agents/src/adapters/vibe.rs": "e9425ede7854c57333304b8d525b19a24cfc34fb9d247a14955a0c0ad4a6a958",
+          "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
+          "crates/agents/src/chantier.rs": "36c079eb32673970e8d80bceb21bd1076955d840e2ada9ef74669ac125ce3f53",
+          "crates/agents/src/machine.rs": "aa8ad66325400824556ba8c21db5efcc66e8ef3e0901c3cc13ac1e30dac557d5",
+          "crates/agents/src/sheet.rs": "555b110c3053706adb988f6f98dfe3550de081f4f74fa9efaae3d46817704a56",
+          "crates/agents/tests/adapter_vibe.rs": "80b9f06ffd6fe4997bb8b08e868858b4660b153c65e4557d9765fd8e782a1ef7",
+          "crates/agents/tests/all.rs": "085d9830cd1c077d9caf2d4cab7f766f69739f66d13089c01c60d4337fa24db8",
+          "crates/agents/tests/bound.rs": "5b936c59f9a61e7a234ebbe230f2c756881437b448409ea904e10f5edd8de411",
+          "crates/agents/tests/delegation.rs": "f9e9a4a8bf14b695c02b34df8baa6128403f5234a787a72ad2cb159c0c18972c",
+          "crates/agents/tests/transition.rs": "c4c24af43c4e5c454289d922626452346fd5fe4b38bf54b9e822755feec0dce8",
+          "crates/agents/tests/view.rs": "3483f9a35f2dade58e41d62c1fec5a2ae2d4b039eae03d86cf019a8d5f8e61c6",
+          "crates/agents/tests/view_common/mod.rs": "b836d01512ab607c6dd0c25b4183d75e4e9ec22298e5468f6b48a0cf4b3cd955",
+          "crates/agents/tests/view_props.rs": "5e57c557733804071d4b0525e3a3ebd77405a24caad3377bc1ee97b55720c3ed",
+          "crates/cli/src/wiring/agents_chantier_tests.rs": "bfba8b5fad8396526454603effc70dd5f518d2583af19450aa75e5c14eef1076",
+          "crates/cli/src/wiring/agents_chantier_view_tests.rs": "b89351544943337c087c6b6fe076d76a1f9d646595ff90401e38255014251614",
+          "crates/cli/src/wiring/agents_delegation_cycle_tests.rs": "3da6d2c3d351d003f38ee7408bff74f4de753d6cc828d18f221b4aa0b13f9749",
+          "crates/cli/src/wiring/agents_delegation_tests.rs": "10eb11aa5af3493c0f8f45d36a87377691991f82a80f161c327e0a4eb5f9af49",
+          "crates/cli/src/wiring/agents_gate_tests.rs": "bf04b2556533a4fa6bb2509ac70489735267309e364664df1fb070f960066621",
+          "crates/cli/tests/conformance.rs": "8417865d489e486aaa49bce2f6774d5ec230cec6178b9fffbd5808e175e0edd2",
+          "crates/ctdd/tests/all.rs": "8e8abc7cb7e43d41f1a2e762a436e16b1001294436b6dbd9c892103cdb853b47",
+          "crates/ctdd/tests/lock.rs": "a50022717099cb536e6639da2220ffa74be1fb9f8d5e4d16cb6e876bc7dcd8a6"
+        }
+      },
+      "note": "Domain half: 46 red tests observed by the orchestrator (1063 run), written by one Mistral Flash session cut once by its token limit and continued. After the coder's hand-over the orchestrator sent row 2 back to its author (it asked for a decision refused today) with three new cases (auto phases, the skeleton's base), then one wrong attempt value; resealed. Wiring half: 15 red tests of the actions and of the proof, then 14 of the cycle, 1 of show and 26 of the served view, observed by the orchestrator; two Mistral Flash sessions, each cut by the token limit and continued. The contested-test case was sent back once (no delegation in its record). The 25 golden files gain the delegate row by a script of the orchestrator, computed from the sheet, not from the output. The call-recipe test showed that the rows must serve no option: expectation corrected by its author. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file. The first wiring coder skipped a sealed test whose package has no manifest, to please old fixtures: refused by the orchestrator. A fresh Mistral Flash author wrote the red test of that hole and gave the fixtures a real package; no assertion changed."
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "Domain half: one fresh Mistral Nano session. Its first version widened decide_with to please a wrong test and could panic on an auto last phase: both refused by the orchestrator and corrected. Wiring half: three fresh Mistral Nano sessions (actions and proof; view and push; continuation, on a closed plan of the orchestrator). Then five short Nano sessions for the review findings and the live run's findings (mandate, sheet parser, refusals, tool list of a session)."
+    },
+    "8_review": {
+      "status": "done",
+      "by": "delegated orchestrator",
+      "file": ".ctdd/stories/ST-252/03_review.md",
+      "note": "Two independent Mistral Flash reviews. No human validation is claimed: the final reception is the pilot's."
+    }
+  }
+}

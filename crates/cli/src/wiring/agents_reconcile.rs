@@ -252,6 +252,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                 _ => {}
             }
         }
+        // RG-252-8: the runs that ended without handing over, after the plan and before the
+        // report, outside any lock this run holds (the pushes take their own).
+        self.continue_ended(ctx).await?;
         self.deliver_questions(ctx).await?;
         let planned: BTreeSet<&str> = plan
             .iter()

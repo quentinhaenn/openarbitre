@@ -135,3 +135,10 @@ test('a row without a work item name is no view; malformed parts read as absent'
   assert.deepEqual(toView({ chantier: 'at-10', blocking: { owner: 'pilot' }, last_transition: { kind: 'created' } }), { chantier: 'at-10', project: '' })
   assert.deepEqual(toView({ chantier: 'at-10', blocking: { condition: 'working', owner: 7, since: 'x', until: null, detail: ['a', 3, null] } }), { chantier: 'at-10', project: '', blocking: { condition: 'working', owner: '', detail: ['a'] } })
 })
+
+// CTDD: RG-252-9
+test('a served hold reaches the view, absent when not served', () => {
+  assert.deepEqual(toView({ chantier: 'at-10', project: 'atlas', hold: 'quota' }), { chantier: 'at-10', project: 'atlas', hold: 'quota' })
+  assert.deepEqual(toView({ chantier: 'at-10', project: 'atlas', hold: '' }), { chantier: 'at-10', project: 'atlas' })
+  assert.deepEqual(toView({ chantier: 'at-10', project: 'atlas' }), { chantier: 'at-10', project: 'atlas' })
+})

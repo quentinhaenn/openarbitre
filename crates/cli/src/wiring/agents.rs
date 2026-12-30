@@ -39,6 +39,8 @@ mod change_tests;
 mod chantier;
 #[path = "agents_dates.rs"]
 mod dates;
+#[path = "agents_delegation.rs"]
+mod delegation;
 #[path = "agents_end.rs"]
 mod end;
 #[path = "agents_epic.rs"]
@@ -1056,6 +1058,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(wake::descriptors())
         .chain(orchestrator::descriptors())
         .chain(chantier::descriptors())
+        .chain(delegation::descriptors())
         .chain(progress::descriptors())
         .chain(phase_docs::descriptors())
         .chain(work::descriptors())
@@ -1127,6 +1130,10 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 reconcile::DECLARE_LOST => self.declare_lost(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => {
                     let r = self.chantier_action(n, &input, ctx).await;
+                    self.restate(ctx, &input, r).await
+                }
+                n if delegation::NAMES.contains(&n) => {
+                    let r = self.delegation_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await
                 }
                 progress::LIST => self.progress_list(ctx).await,
