@@ -61,6 +61,7 @@ sheet revised later wins (amended at the coder's hand-over). Every other phase s
 `anvil_ctdd::lock::check_green` gives `test_not_green` for a failed one, `not_compiling`, `not_run`; any finding refuses the submit.
 `skeleton` and `code` submits refuse a copy with any uncommitted or untracked file (ignored files excepted):
 `copy_not_clean`. Under a delegation a skeleton that seals no test is refused `nothing_sealed`.
+Amended after the review: the hash of a sealed test covers its attributes, its signature and its body, so an `#[ignore]` or a `#[cfg]` added above it is `sealed_changed`; an `ignored` line is not a pass, whatever a same-named neighbour prints.
 
 **RG-252-7 Running a sealed test.** `run_sealed` runs with `--all-features`. A test under `src/` runs with `--lib` when the
 package has `src/lib.rs`, else `--bins`. A test under `tests/` runs with `--test <file>` when the package gives that file its
