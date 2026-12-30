@@ -51,6 +51,26 @@ fn check(copy: &Path, head: &str) -> Result<String, String> {
             .map(|s| s.trim_end().to_owned())
             .map_err(message)
     };
+    let metadata = fs::canonicalize(git(&["rev-parse", "--absolute-git-dir"])?).map_err(message)?;
+    let common = fs::canonicalize(git(&[
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+    ])?)
+    .map_err(message)?;
+    if metadata.parent() != Some(common.join("worktrees").as_path()) {
+        return Err("expected a registered linked worktree".into());
+    }
+    // A copy of a worktree still points at the original registration.
+    let link = fs::read_to_string(metadata.join("gitdir")).map_err(message)?;
+    if metadata
+        .join(link.trim_end_matches(['\r', '\n']))
+        .canonicalize()
+        .map_err(message)?
+        != copy.join(".git")
+    {
+        return Err("worktree registration belongs to another copy".into());
+    }
     if !copy
         .join(".git")
         .symlink_metadata()
@@ -58,7 +78,13 @@ fn check(copy: &Path, head: &str) -> Result<String, String> {
         .is_file()
         || Path::new(&git(&["rev-parse", "--show-toplevel"])?) != copy
         || git(&["rev-parse", "HEAD"])? != head
-        || !git(&["status", "--porcelain", "--untracked-files=normal"])?.is_empty()
+        || !git(&[
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+            "--ignore-submodules=none",
+        ])?
+        .is_empty()
     {
         return Err("expected a clean linked worktree at the given commit".into());
     }
@@ -147,53 +173,66 @@ fn execute(args: &[String], provider: &Path, agent: bool) -> Result<Value, Strin
     )?;
     private_file(&out.join("session-id"), id.as_bytes())?;
     let start = Instant::now();
-    let response = command(provider, &copy)
-        .args(["--session-id", &id, "--model", plan.model, "--workdir"])
-        .arg(&copy)
-        .args([
-            "--approval-policy",
-            "ask",
-            "--enabled-tools",
-            "read_file",
-            "--max-price",
-            "0",
-            "--time-limit",
-            "420",
-            "--max-tokens",
-            "120000",
-            "--max-turns",
-            "12",
-            "--prompt-file",
-        ])
-        .arg(prompt)
-        .arg("--output-dir")
-        .arg(&out)
-        .output()
-        .map_err(message)?;
-    if check(&copy, head)? != branch {
-        return Err("branch changed during handoff".into());
-    }
-    if !response.status.success() {
-        return Err(format!("provider exited with {}", response.status));
-    }
-    let export: Value =
-        serde_json::from_slice(&fs::read(out.join("export.json")).map_err(message)?)
+    let dispatch = || -> Result<Value, String> {
+        let response = command(provider, &copy)
+            .args(["--session-id", &id, "--model", plan.model, "--workdir"])
+            .arg(&copy)
+            .args([
+                "--approval-policy",
+                "ask",
+                "--enabled-tools",
+                "read_file",
+                "--max-price",
+                "0",
+                "--time-limit",
+                "420",
+                "--max-tokens",
+                "120000",
+                "--max-turns",
+                "12",
+                "--prompt-file",
+            ])
+            .arg(prompt)
+            .arg("--output-dir")
+            .arg(&out)
+            .output()
             .map_err(message)?;
-    if !plan.accepts(&id, &export)
-        || std::str::from_utf8(&response.stdout)
-            .map_err(message)?
-            .trim()
-            .is_empty()
-    {
-        return Err("invalid export or empty proposal".into());
-    }
-    private_file(&out.join("proposal.txt"), &response.stdout)?;
-    receipt["status"] = json!("proposal");
+        if check(&copy, head)? != branch {
+            return Err("branch changed during handoff".into());
+        }
+        if !response.status.success() {
+            return Err(format!("provider exited with {}", response.status));
+        }
+        let export: Value =
+            serde_json::from_slice(&fs::read(out.join("export.json")).map_err(message)?)
+                .map_err(message)?;
+        if !plan.accepts(&id, &export)
+            || std::str::from_utf8(&response.stdout)
+                .map_err(message)?
+                .trim()
+                .is_empty()
+        {
+            return Err("invalid export or empty proposal".into());
+        }
+        private_file(&out.join("proposal.txt"), &response.stdout)?;
+        Ok(export)
+    };
+    let result = dispatch();
     receipt["session_id"] = json!(id);
     receipt["elapsed_ms"] = json!(start.elapsed().as_millis());
-    receipt["usage"] = export["usage"].clone();
-    receipt["cost_usd"] = export["cost_usd"].clone();
-    Ok(receipt)
+    match &result {
+        Ok(export) => {
+            receipt["status"] = json!("proposal");
+            receipt["usage"] = export["usage"].clone();
+            receipt["cost_usd"] = export["cost_usd"].clone();
+        }
+        Err(reason) => {
+            receipt["status"] = json!("failed");
+            receipt["reason"] = json!(reason);
+        }
+    }
+    private_file(&out.join("receipt.json"), receipt.to_string().as_bytes())?;
+    result.map(|_| receipt)
 }
 
 #[cfg(all(test, unix))]
