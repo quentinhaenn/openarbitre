@@ -1129,6 +1129,7 @@ fn the_skeleton_and_code_mandates_name_their_forms() {
         .expect("a launch is owed")
         .message;
     assert!(m.contains("CTDD: RG-"), "{m}");
+    assert!(m.contains("on the line right above `#[test]`"), "{m}");
     assert!(m.contains("agents.chantier.submit"), "{m}");
     // code in progress, with an intention: how to contest a sealed test
     let mut c = advance(

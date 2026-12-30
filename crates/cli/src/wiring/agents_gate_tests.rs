@@ -632,7 +632,9 @@ fn a_sheet_that_works_alone_and_cites_no_rule_is_refused_at_its_hand_over() {
     f.put("st-9", &rec);
     let e = f.submit_as("s-1").expect_err("a sheet nobody can read");
     assert_eq!(e.id(), "precheck_failed");
-    assert!(e.message().contains("no_rule_cited"), "{}", e.message());
+    for part in ["no_rule_cited", "**RG-9-<m>", "**T-<k>", "- Rules:"] {
+        assert!(e.message().contains(part), "{part}: {}", e.message());
+    }
     assert_eq!(
         f.get("st-9").history.len(),
         rec.history.len(),

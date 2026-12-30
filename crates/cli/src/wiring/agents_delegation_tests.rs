@@ -851,6 +851,10 @@ fn a_skeleton_sealing_no_test_is_refused_under_a_delegation_only() {
     let (f, _copy) = skeleton_world("sk-none-delegated", true);
     let e = submit_sk(&f).expect_err("nothing sealed under a delegation");
     assert_eq!(e.id(), "nothing_sealed");
+    // the refusal carries its own remedy: which tags, and where they are read
+    for part in ["// CTDD: RG-9-1", "on the line right above `#[test]`"] {
+        assert!(e.message().contains(part), "{part}: {}", e.message());
+    }
     assert_eq!(
         f.get("st-9").phases[2].state,
         P::InProgress,
