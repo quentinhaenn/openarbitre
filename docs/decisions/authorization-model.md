@@ -75,6 +75,8 @@ So this model stops mistakes and shortcuts, and makes them visible. It is not a 
 
 System is new. Today the background work and a nameless MCP server are the same caller, so closing one would stop the other.
 
+**A delegated decision is not a sixth caller** (ST-252). On a work item the pilot delegated, a session's hand-over makes the system write the decision of an intermediate phase, by a closed table. The entry says `system`, never `pilot`; the grant is `Pilot` only. See [`delegated-decisions.md`](delegated-decisions.md).
+
 **Three kinds of action.** `access` replaces `pilot_only` in the action's descriptor and has no default, so a new action does not compile until someone chooses.
 
 - `Pilot`: the pilot, and System for its four writes. The 70 of today, the take-over (step 0), and 14 more at step 3.
