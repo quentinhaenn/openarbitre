@@ -15,12 +15,13 @@
     "6_skeleton": {
       "status": "done",
       "seal": {
-        "commit": "4b94b5ba52ca1edf2aa7f04baf7b693fab5a3e93",
+        "commit": "d0e2202afa11d0f547f04bca937cde39d6994eea",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
           "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
           "crates/agents/src/chantier.rs": "36c079eb32673970e8d80bceb21bd1076955d840e2ada9ef74669ac125ce3f53",
           "crates/agents/src/machine.rs": "aa8ad66325400824556ba8c21db5efcc66e8ef3e0901c3cc13ac1e30dac557d5",
+          "crates/agents/src/sheet.rs": "555b110c3053706adb988f6f98dfe3550de081f4f74fa9efaae3d46817704a56",
           "crates/agents/tests/adapter_vibe.rs": "984cbde6fe23a7522209ed82d6a8fa43954f1d956e86c7030700951a10c40dfa",
           "crates/agents/tests/all.rs": "085d9830cd1c077d9caf2d4cab7f766f69739f66d13089c01c60d4337fa24db8",
           "crates/agents/tests/bound.rs": "5b936c59f9a61e7a234ebbe230f2c756881437b448409ea904e10f5edd8de411",
@@ -33,7 +34,7 @@
           "crates/cli/src/wiring/agents_chantier_view_tests.rs": "b89351544943337c087c6b6fe076d76a1f9d646595ff90401e38255014251614",
           "crates/cli/src/wiring/agents_delegation_cycle_tests.rs": "3da6d2c3d351d003f38ee7408bff74f4de753d6cc828d18f221b4aa0b13f9749",
           "crates/cli/src/wiring/agents_delegation_tests.rs": "a31f27db8420093f8b80998d6895c7716eefe621f3b5a5a461607445b4f28a0f",
-          "crates/cli/src/wiring/agents_gate_tests.rs": "8b62d2d882020e1bee63e686b94c7a0f00637cd55234e089840486b613f44393",
+          "crates/cli/src/wiring/agents_gate_tests.rs": "b9149fa46672a2984f6f631811852f760f37c0e735f6de9b033076587978307b",
           "crates/cli/tests/conformance.rs": "8417865d489e486aaa49bce2f6774d5ec230cec6178b9fffbd5808e175e0edd2",
           "crates/ctdd/tests/all.rs": "8e8abc7cb7e43d41f1a2e762a436e16b1001294436b6dbd9c892103cdb853b47",
           "crates/ctdd/tests/lock.rs": "a50022717099cb536e6639da2220ffa74be1fb9f8d5e4d16cb6e876bc7dcd8a6"
