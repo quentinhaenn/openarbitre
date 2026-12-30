@@ -35,7 +35,10 @@ fn scratch(run: fn(Live, &Path, &str)) {
     for (k, v) in [("user.name", "t"), ("user.email", "t@example.com")] {
         git(&repo, &["config", k, v]);
     }
-    git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    // a long command of the closed list, for the stop
+    std::fs::write(repo.join("Makefile"), "wait-st251:\n\ttail -f Makefile\n").unwrap();
+    git(&repo, &["add", "Makefile"]);
+    git(&repo, &["commit", "-q", "-m", "one"]);
     // The store, the copies and the session files live in the same directory, removed at the end.
     let (store, repo_s) = (root.join("anvil.db"), repo.to_str().unwrap().to_string());
     let vars: Vec<(OsString, OsString)> = vec![("HOME".into(), home.into())];
@@ -90,6 +93,15 @@ fn until(live: Live, id: &str, secs: u64, done: impl Fn(&Json) -> bool) -> Json 
     panic!("not settled within {secs}s: {last}");
 }
 
+/// The processes that run the second session's long command, empty when none.
+fn tail_pids() -> String {
+    let out = Command::new("pgrep")
+        .args(["-f", "^(make wait-st251|tail -f Makefile)"])
+        .output()
+        .expect("pgrep");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 fn run_live(live: Live, store: &Path, repo: &str) {
     assert_eq!(live(&["module", "enable", "--module", "agents"]).0, 0);
     // ST-134: a launch needs a project that owns the repository; RG-192-10: the role's card
@@ -128,7 +140,9 @@ fn run_live(live: Live, store: &Path, repo: &str) {
     assert_eq!(d["tool"].as_str(), Some("vibe"), "{d}");
     assert_eq!(d["end"].as_str(), Some("finished"), "{d}");
     assert!(
-        d["answer"].as_str().is_some_and(|a| a.contains("done")),
+        d["answer"]
+            .as_str()
+            .is_some_and(|a| a.to_lowercase().contains("done")),
         "{d}"
     );
     assert_eq!(d["runs"].as_i64(), Some(1), "{d}");
@@ -186,14 +200,16 @@ fn run_live(live: Live, store: &Path, repo: &str) {
         "--effort",
         "low",
         "--prompt",
-        "Run the shell command: sleep 60",
+        "Run the shell command `make wait-st251` once, in the foreground, and answer with its output.",
     ]);
     assert_eq!(code, 0, "second launch: {d}");
     println!("second launch: {d}");
     let id2 = d["session"].as_str().unwrap().to_string();
 
     until(live, &id2, 60, |r| {
-        r["run_end"].as_str() == Some("working") && r["state"].as_str() == Some("active")
+        r["run_end"].as_str() == Some("working")
+            && r["state"].as_str() == Some("active")
+            && !tail_pids().is_empty()
     });
     let (code, d) = live(&["agents", "session", "stop", "--id", &id2]);
     assert_eq!(code, 0, "stop: {d}");
@@ -202,12 +218,8 @@ fn run_live(live: Live, store: &Path, repo: &str) {
     let row = until(live, &id2, 30, |r| r["run_end"].as_str() != Some("working"));
     assert_eq!(row["state"].as_str(), Some("stopped"), "{row}");
     assert_eq!(row["run_end"].as_str(), Some("interrupted"), "{row}");
-    let out = Command::new("pgrep")
-        .args(["-f", "sleep 60"])
-        .output()
-        .expect("pgrep");
-    let left = String::from_utf8_lossy(&out.stdout);
-    assert!(left.trim().is_empty(), "a sleep 60 is left: {left}");
+    let left = tail_pids();
+    assert!(left.is_empty(), "a child of the run is left: {left}");
 
     let (code, d) = live(&["agents", "session", "result", "--id", &id2]);
     assert_eq!(code, 0, "result of the stopped session: {d}");

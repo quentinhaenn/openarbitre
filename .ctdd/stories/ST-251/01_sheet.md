@@ -22,6 +22,8 @@ its result and its consumption, without copying anything between terminals.
   declaration for this launch (`ModelSource::Launch`, word `launch`). Without it nothing changes. The
   session record's `tool` is `vibe` or `claude`. The Claude quota gate does not hold a launch whose
   explicit or declared model is Vibe's: that model is known before the gate, only the router's choice comes after.
+  An agent session may name a `mistral-` model only (no paid call by default); a Claude model named by an
+  agent is refused `model_reserved`: the declaration and the router keep that choice for the pilot.
 - RG-3 Launch. Files of a session live in `<data>/sessions/<id>/vibe/` (0700; files 0600), created
   once: a second launch of the same id is refused and starts nothing. The process is detached, in its
   own group, holds the kernel lease on `run.log` (`lease::take`, `Taken::launch`), and is reaped by its
