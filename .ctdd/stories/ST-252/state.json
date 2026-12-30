@@ -15,23 +15,29 @@
     "6_skeleton": {
       "status": "in_progress",
       "seal": {
-        "commit": "5f620768e2ae76c770bc99ee16785c1d933ad255",
+        "commit": "34b94e54f2bf1200ee560de48d8901ddebf3f97b",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
           "crates/agents/src/chantier.rs": "36c079eb32673970e8d80bceb21bd1076955d840e2ada9ef74669ac125ce3f53",
+          "crates/agents/src/machine.rs": "aa8ad66325400824556ba8c21db5efcc66e8ef3e0901c3cc13ac1e30dac557d5",
           "crates/agents/tests/adapter_vibe.rs": "984cbde6fe23a7522209ed82d6a8fa43954f1d956e86c7030700951a10c40dfa",
           "crates/agents/tests/all.rs": "085d9830cd1c077d9caf2d4cab7f766f69739f66d13089c01c60d4337fa24db8",
           "crates/agents/tests/bound.rs": "5b936c59f9a61e7a234ebbe230f2c756881437b448409ea904e10f5edd8de411",
-          "crates/agents/tests/delegation.rs": "60fbfb49cfd2d0e3f88e4bb1f600575c56eab8a41b2f4a71d12efcc09c30074b",
+          "crates/agents/tests/delegation.rs": "8089b800ab5f28c36add5d08d4354dc6e0853c544c04df9775d131f988883356",
           "crates/agents/tests/transition.rs": "c4c24af43c4e5c454289d922626452346fd5fe4b38bf54b9e822755feec0dce8",
           "crates/agents/tests/view.rs": "3483f9a35f2dade58e41d62c1fec5a2ae2d4b039eae03d86cf019a8d5f8e61c6",
           "crates/agents/tests/view_common/mod.rs": "b836d01512ab607c6dd0c25b4183d75e4e9ec22298e5468f6b48a0cf4b3cd955",
           "crates/agents/tests/view_props.rs": "5e57c557733804071d4b0525e3a3ebd77405a24caad3377bc1ee97b55720c3ed",
+          "crates/cli/src/wiring/agents_delegation_tests.rs": "c6ad6239f3b75f4323af167219fbb9cf79682e7c0ad5979ffa38415a9150054c",
           "crates/ctdd/tests/all.rs": "8e8abc7cb7e43d41f1a2e762a436e16b1001294436b6dbd9c892103cdb853b47",
           "crates/ctdd/tests/lock.rs": "a50022717099cb536e6639da2220ffa74be1fb9f8d5e4d16cb6e876bc7dcd8a6"
         }
       },
-      "note": "Domain half: 46 red tests observed by the orchestrator (1063 run) in anvil-agents and anvil-ctdd, written by one Mistral Flash session cut once by its token limit and continued. The wiring half follows. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file."
+      "note": "Domain half: 46 red tests observed by the orchestrator (1063 run), written by one Mistral Flash session cut once by its token limit and continued. After the coder's hand-over the orchestrator sent row 2 back to its author (it asked for a decision refused today) with three new cases (auto phases, the skeleton's base), then one wrong attempt value; resealed. The wiring half follows. SHA-256 of the whole file for a test file, from the test module's cfg attribute through EOF for a source file."
+    },
+    "7_implementation": {
+      "status": "in_progress",
+      "note": "Domain half: one fresh Mistral Nano session. Its first version widened decide_with to please a wrong test and could panic on an auto last phase: both refused by the orchestrator and corrected."
     }
   }
 }
