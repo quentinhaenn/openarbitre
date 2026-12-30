@@ -1,13 +1,16 @@
 //! Pilot actions on gestures, `resolve`, `settings set` and the redeposit (ST-44). The rules
 //! live in `anvil_agents::pilot`; this file reads, decides, writes (`03_archi.md`).
 
+use anvil_agents::app::grant::{self, Effect};
 use anvil_agents::exec::D_EXEC_MAX_SECS;
+#[cfg(test)]
+use anvil_agents::pilot::Authorized;
 use anvil_agents::pilot::{
-    Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Shown, Unreadable, conform,
-    defer, done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
+    DEFER_MAX_MINUTES, Extension, Facts, SendBack, Shown, Unreadable, conform, defer, done,
+    resolve, revoke, send_back, validate_targets, withdraw,
 };
-use anvil_agents::refusal::{CHANGED, EXECUTING, Refusal, UNKNOWN};
-use anvil_agents::reply::{Carrier, CopyCheck, allowed};
+use anvil_agents::refusal::{EXECUTING, Refusal, UNKNOWN};
+use anvil_agents::reply::{Carrier, allowed};
 use anvil_core::{
     ActionDescriptor, ActionError, Context, Item, ItemOp, Output, Recipient, Repo, Store,
     StoredStatus, Value, playable,
@@ -330,64 +333,44 @@ impl<R: Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let l = pilot_load(&ctx.store, id).await?;
-        let merging = l.ext.scope == "merge";
-        let shown = Shown {
-            branch: if merging { seen.branch } else { "" },
-            head: if merging { seen.head } else { "" },
-            ..seen
+        let outcome = grant::grant(
+            &l.facts(),
+            seen,
+            self.origin_check(ctx, &l.ext),
+            async |shown| {
+                if let Some(m) = self.merge_read(&ctx.store, ctx.projects, &l.ext).await? {
+                    grant::check_target(shown, &m.branch, &m.head).map_err(refused)?;
+                    self.merge_holds(&ctx.store, &l.ext, &m).await?;
+                }
+                Ok(())
+            },
+            async {
+                self.go_state(ctx, &l.ext)
+                    .await
+                    .map_err(|Unreadable(why)| tool_error(why))
+            },
+            || ctx.clock.now() as i64,
+        )
+        .await?;
+        let (writes, result) = match outcome {
+            Effect::Unchanged => return Ok(changed_obj(id, false)),
+            Effect::Granted(a) => (
+                vec![("authorized", a.encode()), ("stale", String::new())],
+                Ok(changed_obj(id, true)),
+            ),
+            Effect::Stale { stale, revoke } => {
+                let mut writes = vec![("stale", stale.encode())];
+                if revoke {
+                    writes.push(("authorized", String::new()));
+                }
+                (writes, Err(refused(stale.refusal(&l.ext.revision))))
+            }
         };
-        let Shown {
-            fingerprint,
-            branch,
-            head,
-        } = shown;
-        if grant_checks(&l.facts(), &shown).map_err(refused)? == Go::Unchanged {
-            let CopyCheck::Read(gone) = self.origin_check(ctx, &l.ext).await else {
-                return Ok(changed_obj(id, false));
-            };
-            let stale = grant_copy(&gone, ctx.clock.now() as i64).expect("a stale state");
-            let own = vec![("stale", stale.encode()), ("authorized", String::new())];
-            let w = fields(id, own);
-            ctx.store.apply(&w).await.map_err(map_apply)?;
-            return Err(refused(stale.refusal(&l.ext.revision)));
-        }
-        let merge = self.merge_read(&ctx.store, ctx.projects, &l.ext).await?;
-        if let Some(m) = &merge {
-            if m.branch != branch {
-                let why = format!(
-                    "the pull request merges into {}: display it again",
-                    m.branch
-                );
-                return Err(refused(Refusal::new(CHANGED, "target_branch", why)));
-            }
-            if m.head != head {
-                let why = format!("the pull request is at {}: display it again", m.head);
-                return Err(refused(Refusal::new(CHANGED, "head", why)));
-            }
-            self.merge_holds(&ctx.store, &l.ext, m).await?;
-        }
-        let state = self
-            .go_state(ctx, &l.ext)
+        ctx.store
+            .apply(&fields(id, writes))
             .await
-            .map_err(|Unreadable(why)| tool_error(why))?;
-        let now = ctx.clock.now();
-        if let Some(stale) = grant_copy(&state, now as i64) {
-            let w = fields(id, vec![("stale", stale.encode())]);
-            ctx.store.apply(&w).await.map_err(map_apply)?;
-            return Err(refused(stale.refusal(&l.ext.revision)));
-        }
-        let a = Authorized {
-            fingerprint: fingerprint.to_string(),
-            at: now as i64,
-            target_branch: branch.into(),
-            head: head.into(),
-        };
-        let w = fields(
-            id,
-            vec![("authorized", a.encode()), ("stale", String::new())],
-        );
-        ctx.store.apply(&w).await.map_err(map_apply)?;
-        Ok(changed_obj(id, true))
+            .map_err(map_apply)?;
+        result
     }
 
     /// The copy of a gesture against its stored revision.

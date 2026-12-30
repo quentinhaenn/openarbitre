@@ -141,9 +141,18 @@ pub fn verify(lock: &Lock, now: &[Sealed]) -> Vec<Violation> {
     out
 }
 
-/// Active stories holding the law or generated spec of this domain (ST-249).
+/// Stories of `locks` holding a file of `domain`.
 pub fn locked_by(locks: &[(String, Vec<String>)], domain: &str) -> Vec<String> {
-    todo!()
+    let held = [alloc::format!("laws/{domain}.law"), spec_path(domain)];
+    locks
+        .iter()
+        .filter(|(_, files)| files.iter().any(|f| held.contains(f)))
+        .map(|(story, _)| story.clone())
+        .collect()
+}
+
+pub fn spec_path(domain: &str) -> String {
+    alloc::format!("laws/{domain}.spec")
 }
 
 #[cfg(test)]

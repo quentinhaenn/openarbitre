@@ -141,7 +141,7 @@ pub(crate) async fn events<S: Store>(
 
 /// Effective calendar snapshot age in milliseconds on a refresh (ST-249).
 pub fn max_age(input: Option<i64>) -> u64 {
-    todo!()
+    input.and_then(|n| u64::try_from(n).ok()).unwrap_or(120_000)
 }
 
 #[cfg(test)]

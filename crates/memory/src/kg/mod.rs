@@ -43,11 +43,14 @@ pub struct Refusal {
 
 /// Scope of a question raised for a graph constraint violation (ST-249).
 pub fn question_scope<'a>(ends: impl IntoIterator<Item = &'a Scope>) -> Option<Scope> {
-    todo!()
+    ends.into_iter()
+        .max_by_key(|s| (s.project.is_some(), core::cmp::Reverse(*s)))
+        .cloned()
 }
 
 pub fn question_can_raise(scope: &Scope, endpoint: &Scope) -> bool {
-    todo!()
+    scope.environment == endpoint.environment
+        && (endpoint.project.is_none() || scope.project == endpoint.project)
 }
 
 #[cfg(test)]
