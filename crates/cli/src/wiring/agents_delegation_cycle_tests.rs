@@ -20,17 +20,17 @@
 //! - A Claude session gives no report (RG-252-8): the report, not the tool word, is the gate.
 
 use anvil_agents::adapters::docker::SimDocker;
-use anvil_agents::chantier::{Actor, Entry};
+use anvil_agents::chantier::{Actor, Entry, State};
 use anvil_agents::delegation::continue_key;
 use anvil_agents::launcher::{LaunchSpec, Launcher};
 use anvil_agents::provider::{RunEnd, RunReport};
 use anvil_core::{
-    Author, ItemOp, ItemType, LocalBoxFuture, Module, ModuleStore, Principal, Recipient, SimRepo,
-    Status,
+    Author, Clock, ItemOp, ItemType, LocalBoxFuture, Module, ModuleStore, Principal, Recipient,
+    SimRepo, Status, StoredStatus,
 };
 
 use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
-use super::super::chantier::{LIST, SHOW};
+use super::super::chantier::{LIST, SHOW, SUBMIT};
 use super::super::reconcile::RECONCILE;
 use super::super::session::{REFRESH, token_digest};
 use super::super::*;
@@ -244,6 +244,73 @@ fn list_row(f: &Fx, c: &str) -> Value {
         .find(|r| txt(r, "chantier") == c)
         .expect("a row")
         .clone()
+}
+
+/// `(chantier, session, attempt)` of every launched row of a reconcile report.
+fn launched(out: &Value) -> Vec<(String, String, String)> {
+    let Value::Object(o) = out else { panic!("{out:?}") };
+    let Some(Value::List(rows)) = o.get("launched") else {
+        panic!("{out:?}")
+    };
+    rows.iter()
+        .map(|r| (cell(r, "chantier"), cell(r, "session"), cell(r, "attempt")))
+        .collect()
+}
+
+/// The open decision items (RG-252-3: when the system decides, no item is opened).
+fn open_decisions(f: &Fx) -> usize {
+    f.items()
+        .iter()
+        .filter(|i| i.kind == ItemType::PendingDecision && i.stored == StoredStatus::Active)
+        .count()
+}
+
+/// The System reconciliation starts the session of attempt `n` of `c`; returns its id.
+fn started(f: &Fx, n: u32) -> String {
+    let out = reconcile(f);
+    let rows = launched(&out);
+    assert_eq!(rows.len(), 1, "one launch per reconciliation: {rows:?}");
+    assert_eq!(
+        (rows[0].0.as_str(), rows[0].2.as_str()),
+        (C, n.to_string().as_str())
+    );
+    rows[0].1.clone()
+}
+
+/// The session `sid` hands the current phase of `c` over with `extra` inputs (verdict, note): its
+/// copy is cleared (no git in it, so the prechecks that read a copy do not run), it proves itself
+/// by the process token, submits, and ends (a session ends by itself after a hand-over).
+fn hand_over(f: &Fx, sid: &str, c: &str, extra: &[(&str, &str)]) -> Value {
+    f.put_field("session", sid, "copy", "");
+    prove(f, sid);
+    let mut kv = vec![("chantier", c)];
+    kv.extend(extra.iter().copied());
+    let out = f
+        .run_as(Some(sid), SUBMIT, val(&kv, &[]))
+        .expect("the hand-over is accepted");
+    f.put_field("session", sid, "state", "stopped");
+    out
+}
+
+/// The pilot's one validation of the sheet, written through the domain: the `decide` action
+/// refuses the sheet of an item that names no story, and the fixture item is not story-named so
+/// that no document precheck reads a copy. The decision item the hand-over opened is closed as
+/// the action's own write would close it.
+fn pilot_validates_sheet(f: &Fx, c: &str) {
+    let decision = f.field("chantier", c, "decision");
+    let step = f.get(c).decide("validate", f.clock.now()).expect("validated");
+    f.put(c, &step.next);
+    if !decision.is_empty() {
+        f.put_field("chantier", c, "decision", "");
+        let ctx = f.ctx(None);
+        let op = ItemOp::SetStatus {
+            id: decision,
+            to: StoredStatus::Done,
+        };
+        block_on(ctx.store.apply_items(&[], &[op]))
+            .expect("ready")
+            .expect("applied");
+    }
 }
 
 // ---- RG-252-8: a session that ends without handing over ----
@@ -505,4 +572,89 @@ fn an_undetermined_run_is_stopped_once_then_continued() {
         "once, not on every reconciliation"
     );
     assert_eq!(pushes(&f, "s-1").len(), 1);
+}
+
+// ---- RG-252-3: the whole cycle under a delegation ----
+
+// CTDD: RG-252-3
+#[test]
+fn a_delegated_item_runs_its_whole_cycle_without_the_pilot() {
+    let f = world("full-cycle");
+    for role in ["planner", "devil-advocate", "skeleton", "codeur", "reviewer"] {
+        f.run(
+            "agents.role.set",
+            &[("role", role), ("model", "mistral-large-2"), ("effort", "")],
+            &[],
+        )
+        .expect("declared");
+    }
+    f.open(C, "planner").expect("opened");
+    grant(&f, C);
+
+    // attempt 1, the sheet: started by the System reconciliation, handed over by its session
+    let s1 = started(&f, 1);
+    let out = hand_over(&f, &s1, C, &[]);
+    assert_eq!(txt(&out, "state"), "to_validate", "the sheet is the pilot's");
+    assert_eq!(open_decisions(&f), 1, "the sheet waits for the pilot");
+    pilot_validates_sheet(&f, C);
+
+    // da, skeleton, code: each handed over with `validate`, decided by the system in the same write.
+    // An attempt is the 1-based position of the entry that opened it (RG-208), so with the
+    // `delegated` entry second the attempts are 1, 4, 6, 8, 10.
+    let mut sessions = vec![s1];
+    for (attempt, phase) in [(4u32, "da"), (6, "skeleton"), (8, "code")] {
+        let sid = started(&f, attempt);
+        let out = hand_over(&f, &sid, C, &[("verdict", "validate")]);
+        assert_eq!(txt(&out, "phase"), phase);
+        assert_eq!(
+            txt(&out, "state"),
+            "validated",
+            "{phase} is decided by the system in the same write"
+        );
+        assert_eq!(open_decisions(&f), 0, "no decision item on the way ({phase})");
+        sessions.push(sid);
+    }
+
+    // review, the last phase: the system leaves it to the pilot
+    let s5 = started(&f, 10);
+    let out = hand_over(&f, &s5, C, &[("verdict", "validate")]);
+    assert_eq!(txt(&out, "state"), "to_validate");
+    sessions.push(s5);
+
+    // the whole history: kind, phase, by; no pilot action after the sheet's validation
+    let rec = f.get(C);
+    let history: Vec<(String, String, String)> = rec
+        .history
+        .iter()
+        .map(|e| (e.kind.clone(), e.phase.clone(), e.by.clone()))
+        .collect();
+    let word = |k: &str, p: &str, by: &str| (k.to_string(), p.to_string(), by.to_string());
+    let expected = vec![
+        word("created", "", "system"),
+        word("delegated", "", "pilot"),
+        word("submitted", "sheet", &sessions[0]),
+        word("validated", "sheet", "pilot"),
+        word("submitted", "da", &sessions[1]),
+        word("validated", "da", "system"),
+        word("submitted", "skeleton", &sessions[2]),
+        word("validated", "skeleton", "system"),
+        word("submitted", "code", &sessions[3]),
+        word("validated", "code", "system"),
+        word("submitted", "review", &sessions[4]),
+    ];
+    assert_eq!(history, expected);
+
+    // one session per attempt, each distinct
+    let mut seen = std::collections::BTreeSet::new();
+    for (sid, want) in sessions.iter().zip(["1", "4", "6", "8", "10"]) {
+        assert!(seen.insert(sid.clone()), "each session is distinct");
+        assert_eq!(f.field("session", sid, "attempt"), want);
+    }
+    assert_eq!(f.session_ids().len(), 5, "one session per attempt");
+
+    // the last state: review to validate, one open decision item
+    let last = rec.phases.last().expect("a phase");
+    assert_eq!(last.name, "review");
+    assert_eq!(last.state, State::ToValidate);
+    assert_eq!(open_decisions(&f), 1, "only the review waits for the pilot");
 }
