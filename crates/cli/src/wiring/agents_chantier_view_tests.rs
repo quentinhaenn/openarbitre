@@ -235,7 +235,8 @@ fn catalogue_accepts_the_new_properties() {
             "answer",
             "head",
             "base",
-            "target"
+            "target",
+            "on"
         ]
     );
     assert!(matches!(

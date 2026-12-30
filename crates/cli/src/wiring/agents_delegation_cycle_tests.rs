@@ -640,6 +640,117 @@ fn a_continue_push_for_a_run_already_past_is_skipped_and_starts_nothing() {
 
 // CTDD: RG-252-8
 #[test]
+fn a_continue_push_whose_session_the_pilot_stopped_since_is_skipped_and_starts_nothing() {
+    let f = world("cont-stopped-since");
+    f.up_to(C, 3);
+    grant(&f, C);
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
+    // a working copy, so the delivery would go through but for the rule under test
+    let copy = f
+        .dir
+        .join("copy")
+        .join("s-1")
+        .to_string_lossy()
+        .into_owned();
+    f.put_field("session", "s-1", "copy", &copy);
+    f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
+    reconcile(&f);
+    assert_eq!(
+        pushes(&f, "s-1").len(),
+        1,
+        "the run-1 continuation is queued"
+    );
+    // the pilot stopped the session since the push was queued; the run number is unchanged
+    f.put_field("session", "s-1", "stopped_by", "pilot");
+    let launched_before = f.sim.launched().len();
+    f.run(REFRESH, &[], &[]).expect("refresh");
+    assert_eq!(
+        pushes(&f, "s-1"),
+        vec![(
+            continue_key("s-1", 1),
+            "continue".to_string(),
+            "skipped".to_string()
+        )],
+        "a session the pilot stopped since is not continued"
+    );
+    assert_eq!(
+        f.sim.resumed(),
+        Vec::<(String, Option<String>)>::new(),
+        "nothing is started"
+    );
+    assert_eq!(
+        f.sim.launched().len(),
+        launched_before,
+        "no session is launched"
+    );
+}
+
+// CTDD: RG-252-8
+#[test]
+fn a_continue_push_whose_report_is_unread_stays_pending_and_starts_nothing() {
+    let f = world("cont-unread");
+    f.up_to(C, 3);
+    grant(&f, C);
+    plant(
+        &f,
+        "s-1",
+        C,
+        "codeur",
+        "vibe",
+        ("", "stopped", ""),
+        "stopped",
+    );
+    // a working copy, so the delivery would go through but for the rule under test
+    let copy = f
+        .dir
+        .join("copy")
+        .join("s-1")
+        .to_string_lossy()
+        .into_owned();
+    f.put_field("session", "s-1", "copy", &copy);
+    // a pending continuation of a session whose report the tool cannot read: the run number
+    // cannot be confirmed, so the push waits (red today: it is delivered)
+    let key = continue_key("s-1", 1);
+    for (k, v) in [
+        ("session", "s-1"),
+        ("origin", "system"),
+        ("kind", "continue"),
+        ("text", "continue the run"),
+        ("state", "pending"),
+        ("attempts", "0"),
+        ("created_at", "1000"),
+    ] {
+        f.put_field("push", &key, k, v);
+    }
+    let launched_before = f.sim.launched().len();
+    f.run(REFRESH, &[], &[]).expect("refresh");
+    assert_eq!(
+        pushes(&f, "s-1"),
+        vec![(key, "continue".to_string(), "pending".to_string())],
+        "an unread report never confirms the run: the push waits"
+    );
+    assert_eq!(
+        f.sim.resumed(),
+        Vec::<(String, Option<String>)>::new(),
+        "nothing is started"
+    );
+    assert_eq!(
+        f.sim.launched().len(),
+        launched_before,
+        "no session is launched"
+    );
+}
+
+// CTDD: RG-252-8
+#[test]
 fn an_undetermined_run_is_stopped_once_then_continued() {
     let f = world("cont-undetermined");
     f.up_to(C, 3);

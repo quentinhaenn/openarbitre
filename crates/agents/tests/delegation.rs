@@ -1159,6 +1159,63 @@ fn a_system_note_is_announced_as_the_session_s_note() {
     assert!(!m.contains("Pilot's note"), "{m}");
 }
 
+// CTDD: RG-252-11
+#[test]
+fn the_hand_over_line_says_to_commit_first_for_sheet_skeleton_and_code_only() {
+    const COMMIT_FIRST: &str = "commit, then hand over with agents.chantier.submit";
+    let message = |roles: &[&str]| {
+        let mut c = advance(Chantier::create(&builtin_full(), "system", 1), roles);
+        push(&mut c, "delegated", "", "pilot", "");
+        owed_launch(&c, "st-252", Some("ST-252"))
+            .expect("a launch is owed")
+            .message
+    };
+    for (phase, roles) in [
+        ("sheet", &[][..]),
+        ("skeleton", &["planner", "devil-advocate"][..]),
+        ("code", &["planner", "devil-advocate", "skeleton"][..]),
+    ] {
+        assert!(
+            message(roles).contains(COMMIT_FIRST),
+            "{phase} says to commit first: {COMMIT_FIRST}"
+        );
+    }
+    for (phase, roles) in [
+        ("da", &["planner"][..]),
+        (
+            "review",
+            &["planner", "devil-advocate", "skeleton", "codeur"][..],
+        ),
+    ] {
+        assert!(
+            !message(roles).contains(COMMIT_FIRST),
+            "{phase} reads only and commits nothing"
+        );
+    }
+}
+
+// CTDD: RG-252-11
+#[test]
+fn a_system_note_reads_as_the_note_of_the_session_that_gave_it() {
+    // review under a delegation: the reviewer sends code back with a note, the system reopens
+    // code with it in the same write, and the next code launch announces whose note it is
+    let mut c = advance(
+        Chantier::create(&builtin_full(), "system", 1),
+        &["planner", "devil-advocate", "skeleton", "codeur"],
+    );
+    push(&mut c, "delegated", "", "pilot", "");
+    let said = Said {
+        verdict: "back-code",
+        note: "fix the edge",
+    };
+    let s = accepted_submit(c.submit_said(&who(&c, "reviewer"), &sub(&c, "h5"), &said, 5));
+    let m = owed_launch(&s.next, "st-252", Some("ST-252"))
+        .expect("a launch is owed")
+        .message;
+    assert!(m.contains("Note of session s-2: fix the edge"), "{m}");
+    assert!(!m.contains("Pilot's note"), "{m}");
+}
+
 /// Green against the skeleton: the record fields are implemented plumbing (RG-252-2, 10).
 #[test]
 fn an_item_with_verdict_intent_and_delegated_entries_roundtrips() {

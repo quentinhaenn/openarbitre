@@ -19,7 +19,7 @@ const wire = (answer: Result | null = { ok: true, data: {} }) => {
 
 test('golden 05: every served gesture once, in served order, nothing added', () => {
   const vs = itemVerbs(golden('05_rejection_outstanding'))
-  assert.deepEqual(ids(vs), ['validate', 'resume', 'back-sheet', 'back-da', 'back-skeleton', 'reopen-sheet', 'reopen-da', 'reopen-skeleton', 'reopen-code', 'amend', 'abandon', 'stop', 'declare_lost', 'declare_ended', 'reconcile_now'])
+  assert.deepEqual(ids(vs), ['validate', 'resume', 'back-sheet', 'back-da', 'back-skeleton', 'reopen-sheet', 'reopen-da', 'reopen-skeleton', 'reopen-code', 'amend', 'delegate', 'abandon', 'stop', 'declare_lost', 'declare_ended', 'reconcile_now'])
   assert.deepEqual(vs[1], verb())
   assert.deepEqual(vs.at(-1), { action: 'reconcile_now', label: 'Reconcile now', name: 'agents.reconcile', input: { chantier: 'at-10' }, enabled: true, reason: '', takesNote: false, confirm: false })
 })
@@ -66,10 +66,11 @@ test('validate is decided where the document is read, amend needs a phase list; 
   assert.deepEqual(['validate', 'amend', 'resume', 'back-plan', 'abandon', 'stop'].map((action) => wayOf(verb({ action }))), ['page', 'cli', 'send', 'send', 'send', 'send'])
 })
 
-test('grouping: the answer first, sending back, reopening, amending and abandoning behind, refusals apart', () => {
+// CTDD: RG-252-1: delegate is served (golden 05) and groups behind, between amend and abandon
+test('grouping: the answer first, sending back, reopening, amending, delegating and abandoning behind, refusals apart', () => {
   const g = groupVerbs(itemVerbs(golden('05_rejection_outstanding')))
   assert.deepEqual(ids(g.main), ['validate', 'resume', 'reconcile_now'])
-  assert.deepEqual(ids(g.more), ['back-sheet', 'back-da', 'back-skeleton', 'reopen-sheet', 'reopen-da', 'reopen-skeleton', 'reopen-code', 'amend', 'abandon'])
+  assert.deepEqual(ids(g.more), ['back-sheet', 'back-da', 'back-skeleton', 'reopen-sheet', 'reopen-da', 'reopen-skeleton', 'reopen-code', 'amend', 'delegate', 'abandon'])
   assert.deepEqual(ids(g.off), ['stop', 'declare_lost', 'declare_ended'])
 })
 

@@ -70,6 +70,18 @@ test('the conditions the engine raises have their own question', () => {
   assert.deepEqual(of('observation_unavailable'), ['intervention', 'Anvil cannot see its agent. Is it still working?', 'Check its terminal.'])
 })
 
+// CTDD: RG-252-9
+test('a served hold asks no_live_session in its own words', () => {
+  const of = (hold?: string) => {
+    const n = served('no_live_session', hold === undefined ? {} : { hold })[0]
+    return [n.nature, n.question, n.act]
+  }
+  assert.deepEqual(of('stopped'), ['intervention', 'You stopped its agent. Start another one?', 'Resume starts a new agent.'])
+  assert.deepEqual(of('quota'), ['intervention', 'Its agent reached the limit of its provider. Start another one?', 'Resume starts a new agent: wait for the limit to reset first.'])
+  assert.deepEqual(of('runs'), ['intervention', 'Its agent ended three times without handing over. Start another one?', 'Resume starts a new agent.'])
+  assert.deepEqual(of(), ['intervention', 'Its agent ended without a result. Start another one?', 'Resume starts a new agent.'])
+})
+
 test('why a launch was refused decides the question', () => {
   const of = (launch_refused: object) => served('launch_refused', { launch_refused })[0]
   const plain = of({ id: 'copy_missing', message: 'no copy' })

@@ -415,6 +415,15 @@ fn outcome_of_reads_the_should_panic_line_and_one_failure_among_the_same_named()
     assert_eq!(outcome_of(stdout, true, "t"), None);
 }
 
+// CTDD: RG-252-7
+#[test]
+fn outcome_of_lets_no_neighbour_answer_for_an_ignored_test() {
+    // the sealed test is ignored and a same-named neighbour passes: the neighbour does not
+    // answer for it (red today: the neighbour's `ok` makes the outcome Passed)
+    let stdout = "running 2 tests\ntest a::t ... ignored\ntest b::t ... ok\n\ntest result: ok. 1 passed; 1 ignored\n";
+    assert_eq!(outcome_of(stdout, true, "t"), None);
+}
+
 // ---- the submit proofs: real tiny cargo packages in temporary git repositories ----
 
 pub(super) fn git(dir: &Path, args: &[&str]) {
@@ -752,6 +761,38 @@ fn a_code_submit_runs_the_sealed_tests_and_refuses_a_red_one() {
     f.agents.repo.set_head(&copy.dir.to_string_lossy(), &h2);
     let out = submit_code(&f).expect("green");
     assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+// CTDD: RG-252-6
+#[test]
+fn a_code_submit_refuses_an_attribute_added_above_a_sealed_test() {
+    let (f, copy, _s, _h) = code_world("proof-ignore", LIB_OK);
+    let history = f.get("st-9").history.len();
+    // the coder adds `#[ignore]` above the sealed test, its body untouched: the seal hashes the
+    // body only, so the lock check sees no change (red until the seal covers the whole item)
+    let ignored = TEST_TAGGED.replace("#[test]", "#[ignore]\n#[test]");
+    let h2 = copy.commit(
+        &[("crates/a/tests/t.rs", &ignored)],
+        "ignore the sealed test",
+    );
+    f.agents.repo.set_head(&copy.dir.to_string_lossy(), &h2);
+    let e = submit_code(&f).expect_err("an attribute above a sealed test");
+    assert!(
+        e.message().contains("sealed_changed"),
+        "{} refuses sealed_changed",
+        e.message()
+    );
+    assert!(
+        e.message().contains("crates/a/tests/t.rs#t1"),
+        "{} names the test",
+        e.message()
+    );
+    assert_eq!(
+        f.get("st-9").phases[3].state,
+        P::InProgress,
+        "nothing moved"
+    );
+    assert_eq!(f.get("st-9").history.len(), history, "nothing moved");
 }
 
 // CTDD: RG-252-6
