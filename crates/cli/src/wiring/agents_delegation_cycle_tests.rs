@@ -19,6 +19,8 @@
 //!   (gesture) naming the session, its item active and addressed to the pilot.
 //! - A Claude session gives no report (RG-252-8): the report, not the tool word, is the gate.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use anvil_agents::adapters::docker::SimDocker;
 use anvil_agents::chantier::{Actor, Entry, State};
 use anvil_agents::delegation::continue_key;
@@ -702,4 +704,108 @@ fn a_review_sent_back_to_code_starts_code_again_with_the_note_in_its_prompt() {
         !prompt.contains("Pilot's note"),
         "a system note is never announced as the pilot's: {prompt}"
     );
+}
+
+// ---- RG-252-13: interruption ----
+
+/// The crash the tests inject: a server killed at a seam.
+struct Crash;
+
+fn crash_at(f: &Fx, label: &'static str) {
+    f.agents.set_seam(move |at| {
+        if at == label {
+            std::panic::panic_any(Crash);
+        }
+    });
+}
+
+fn no_seam(f: &Fx) {
+    f.agents.set_seam(|_| {});
+}
+
+// CTDD: RG-252-13
+#[test]
+fn a_crash_right_after_a_submits_write_loses_nothing_and_repeats_nothing() {
+    let f = world("crash-submit");
+    f.up_to(C, 1); // da in progress, attempt 3
+    grant(&f, C);
+    plant(
+        &f,
+        "s-1",
+        C,
+        "devil-advocate",
+        "vibe",
+        ("busy", "blocked", ""),
+        "active",
+    );
+    prove(&f, "s-1");
+    let launched_before = f.sim.launched().len();
+    // seam `submitted` (to be added with RG-252-13): in `submit_by`, after the step's write
+    crash_at(&f, "submitted");
+    let caught = catch_unwind(AssertUnwindSafe(|| {
+        let _ = f.run_as(
+            Some("s-1"),
+            SUBMIT,
+            val(&[("chantier", C), ("verdict", "validate")], &[]),
+        );
+    }));
+    assert!(caught.is_err(), "the server died right after the write");
+    no_seam(&f);
+    // the decision is in the submit's write; no session holds the new attempt yet
+    let rec = f.get(C);
+    let last = rec.history.last().expect("an entry");
+    assert_eq!(
+        (last.kind.as_str(), last.phase.as_str(), last.by.as_str()),
+        ("validated", "da", "system")
+    );
+    assert_eq!(open_decisions(&f), 0, "the system decides: no decision item");
+    assert_eq!(
+        f.session_ids().len(),
+        1,
+        "no session of the new attempt yet"
+    );
+    // the launch is owed: the next reconciliation starts exactly one session, two start one
+    let first = reconcile(&f);
+    assert_eq!(launched(&first).len(), 1, "{first:?}");
+    let second = reconcile(&f);
+    assert_eq!(
+        launched(&second),
+        Vec::<(String, String, String)>::new(),
+        "nothing is repeated"
+    );
+    assert_eq!(
+        f.sim.launched().len(),
+        launched_before + 1,
+        "the tool was reached once"
+    );
+    assert_eq!(f.session_ids().len(), 2);
+}
+
+// CTDD: RG-252-12
+#[test]
+fn an_accepted_hand_over_queues_no_push_for_a_vibe_session_and_one_for_a_claude_one() {
+    let f = world("handover-push");
+    f.up_to(C, 3);
+    f.up_to("d", 3);
+    plant(&f, "s-v", C, "codeur", "vibe", ("busy", "blocked", ""), "active");
+    plant(&f, "s-c", "d", "codeur", "claude", ("busy", "blocked", ""), "active");
+    prove(&f, "s-v");
+    prove(&f, "s-c");
+    let out = f
+        .run_as(Some("s-v"), SUBMIT, val(&[("chantier", C)], &[]))
+        .expect("accepted");
+    assert_eq!(txt(&out, "state"), "to_validate");
+    let out = f
+        .run_as(Some("s-c"), SUBMIT, val(&[("chantier", "d")], &[]))
+        .expect("accepted");
+    assert_eq!(txt(&out, "state"), "to_validate");
+    assert_eq!(
+        pushes(&f, "s-v"),
+        Vec::<(String, String, String)>::new(),
+        "a Vibe session ends by itself: no closing push"
+    );
+    let pc = pushes(&f, "s-c");
+    assert_eq!(pc.len(), 1, "a Claude session is told to stop");
+    assert_eq!(pc[0].1, "handover");
+    assert_eq!(pc[0].2, "pending");
 }
