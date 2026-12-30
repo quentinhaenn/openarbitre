@@ -15,7 +15,7 @@
     "6_skeleton": {
       "status": "done",
       "seal": {
-        "commit": "6f8c5b579d3802ebb2dadbe2503dc2e95888de40",
+        "commit": "f80809f822524b012851b61e5b80fd49aff3aaac",
         "sha256": {
           "crates/agents/src/adapters/vibe.rs": "547f6e62835154b0f5cc13a203c355a63d0f43dedd3eb6536cb5f69f580d3cfb",
           "crates/agents/src/app/submit.rs": "2efe41d4d597deebf075e7f95fb5c1a6c2a8eb61634b772f6ac239de3614dcaf",
@@ -24,14 +24,15 @@
           "crates/agents/tests/adapter_vibe.rs": "984cbde6fe23a7522209ed82d6a8fa43954f1d956e86c7030700951a10c40dfa",
           "crates/agents/tests/all.rs": "085d9830cd1c077d9caf2d4cab7f766f69739f66d13089c01c60d4337fa24db8",
           "crates/agents/tests/bound.rs": "5b936c59f9a61e7a234ebbe230f2c756881437b448409ea904e10f5edd8de411",
-          "crates/agents/tests/delegation.rs": "c84f552d19a9ba520dcd2edb96abd21aa082cd8eec995f8ebee5afe9de726211",
+          "crates/agents/tests/delegation.rs": "24ec43a155d6fa06b7a6a07f7c13f010508d97103663235f6581eafe294d59b8",
           "crates/agents/tests/transition.rs": "c4c24af43c4e5c454289d922626452346fd5fe4b38bf54b9e822755feec0dce8",
           "crates/agents/tests/view.rs": "3483f9a35f2dade58e41d62c1fec5a2ae2d4b039eae03d86cf019a8d5f8e61c6",
           "crates/agents/tests/view_common/mod.rs": "b836d01512ab607c6dd0c25b4183d75e4e9ec22298e5468f6b48a0cf4b3cd955",
           "crates/agents/tests/view_props.rs": "5e57c557733804071d4b0525e3a3ebd77405a24caad3377bc1ee97b55720c3ed",
           "crates/cli/src/wiring/agents_chantier_tests.rs": "ae90ceee5d852e6b06d4229d8ee4410c22216ac618cdb0ae0bb63f2bfb073a14",
-          "crates/cli/src/wiring/agents_delegation_cycle_tests.rs": "0cf83d56a9a8fbc4e186bdbb1a6f0a8669394a65a9a91ca7ef57d9ccbb8933b7",
-          "crates/cli/src/wiring/agents_delegation_tests.rs": "79da67e54b12d7a647500124c65dde6e6caf53f7abb545784fa55db709213d3f",
+          "crates/cli/src/wiring/agents_chantier_view_tests.rs": "b89351544943337c087c6b6fe076d76a1f9d646595ff90401e38255014251614",
+          "crates/cli/src/wiring/agents_delegation_cycle_tests.rs": "3da6d2c3d351d003f38ee7408bff74f4de753d6cc828d18f221b4aa0b13f9749",
+          "crates/cli/src/wiring/agents_delegation_tests.rs": "a31f27db8420093f8b80998d6895c7716eefe621f3b5a5a461607445b4f28a0f",
           "crates/cli/src/wiring/agents_gate_tests.rs": "8b62d2d882020e1bee63e686b94c7a0f00637cd55234e089840486b613f44393",
           "crates/ctdd/tests/all.rs": "8e8abc7cb7e43d41f1a2e762a436e16b1001294436b6dbd9c892103cdb853b47",
           "crates/ctdd/tests/lock.rs": "a50022717099cb536e6639da2220ffa74be1fb9f8d5e4d16cb6e876bc7dcd8a6"
