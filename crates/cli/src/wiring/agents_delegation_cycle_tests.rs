@@ -658,3 +658,48 @@ fn a_delegated_item_runs_its_whole_cycle_without_the_pilot() {
     assert_eq!(last.state, State::ToValidate);
     assert_eq!(open_decisions(&f), 1, "only the review waits for the pilot");
 }
+
+// CTDD: RG-252-3
+#[test]
+fn a_review_sent_back_to_code_starts_code_again_with_the_note_in_its_prompt() {
+    let f = world("back-code");
+    f.up_to(C, 4); // review in progress, attempt 9
+    grant(&f, C);
+    plant(&f, "s-r", C, "reviewer", "vibe", ("busy", "blocked", ""), "active");
+    prove(&f, "s-r");
+    const NOTE: &str = "fix the edge case";
+    f.run_as(
+        Some("s-r"),
+        SUBMIT,
+        val(
+            &[("chantier", C), ("verdict", "back-code"), ("note", NOTE)],
+            &[],
+        ),
+    )
+    .expect("the hand-over is accepted");
+    let rec = f.get(C);
+    let last = rec.history.last().expect("an entry");
+    assert_eq!(
+        (last.kind.as_str(), last.phase.as_str(), last.by.as_str()),
+        ("reopened", "code", "system"),
+        "the system reopens code in the same write"
+    );
+    assert_eq!(last.note, NOTE, "the reopened entry carries the verdict's note");
+    let submitted = &rec.history[rec.history.len() - 2];
+    assert_eq!(submitted.kind, "submitted");
+    assert_eq!(submitted.verdict, "back-code");
+    assert_eq!(submitted.note, NOTE);
+    assert_eq!(open_decisions(&f), 0, "the system decides: no decision item");
+    // code starts again on the owed launch of the next reconciliation, the note in its prompt
+    let out = reconcile(&f);
+    let rows = launched(&out);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((rows[0].0.as_str(), rows[0].2.as_str()), (C, "12"));
+    let spec = f.sim.launched().pop().expect("a launch");
+    let prompt = spec.prompt.expect("a prompt");
+    assert!(prompt.contains(NOTE), "{prompt}");
+    assert!(
+        !prompt.contains("Pilot's note"),
+        "a system note is never announced as the pilot's: {prompt}"
+    );
+}
