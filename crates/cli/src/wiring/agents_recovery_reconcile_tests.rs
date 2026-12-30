@@ -21,6 +21,7 @@ use anvil_core::{Author, Clock, Module, ModuleStore, SimClock, SimForge, SimRepo
 
 use super::super::session::recs;
 use super::*;
+use crate::modules::review_port::StoreReviews;
 
 #[allow(clippy::duplicate_mod)] // the F-STORE helper is also included by the launch tests
 #[path = "../../../agents/tests/common/mvp_fault_launcher.rs"]
@@ -46,6 +47,7 @@ pub(super) fn world_on(tag: &str, launcher: impl Launcher + 'static) -> Fx {
     f.agents = Agents::new(repo, Shared(f.forge.clone()))
         .with_docker(SimDocker::default())
         .with_launcher(launcher)
+        .with_reviews(Box::new(StoreReviews::at(f.store.path().to_path_buf())))
         .with_data(f.dir.clone());
     f.open(C, "planner").unwrap();
     f
