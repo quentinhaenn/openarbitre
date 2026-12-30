@@ -75,6 +75,10 @@ required-features = ["test-actions"]
 name = "agents_setup_live"
 
 [[test]]
+name = "agents_vibe_live"
+required-features = ["test-actions"]
+
+[[test]]
 name = "agents_wake_live"
 
 [[test]]
