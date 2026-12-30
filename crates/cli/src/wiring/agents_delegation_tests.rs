@@ -231,6 +231,19 @@ fn open_refuses_a_session_a_non_story_name_and_a_bad_intention() {
     assert_eq!(f.get("st-9").intent, "a\nbcd");
 }
 
+// CTDD: RG-252-10
+#[test]
+fn open_refuses_an_intention_of_only_spaces_and_line_breaks() {
+    let f = world("open-blank");
+    // red today: the character count sees the spaces and accepts the blank intention
+    let e = open(&f, None, "st-9", "  \n \n  ").expect_err("a blank intention");
+    assert_eq!(e.id(), "input_invalid");
+    assert_eq!(f.session_ids().len(), 0, "nothing started");
+    // nothing was written: the same name still opens with a real intention
+    let out = open(&f, None, "st-9", "Run the cycle alone.").expect("opened");
+    assert_eq!(txt(&out, "state"), "opened");
+}
+
 // ---- RG-252-7: running a sealed test ----
 
 /// A package layout on disk (no git, no build): `sealed_command` only reads paths.
@@ -389,6 +402,19 @@ fn outcome_of_reads_the_sealed_tests_own_line_not_the_whole_run() {
     );
 }
 
+#[test]
+fn outcome_of_reads_the_should_panic_line_and_one_failure_among_the_same_named() {
+    // a `should panic` test prints `test a::t - should panic ... ok`: passed for `t`
+    let stdout = "running 1 test\ntest a::t - should panic ... ok\n\ntest result: ok. 1 passed\n";
+    assert_eq!(outcome_of(stdout, true, "t"), Some(Ran::Passed));
+    // two tests with the same last segment: one failure among the matching lines is Failed
+    let stdout = "running 2 tests\ntest a::t ... ok\ntest b::t ... FAILED\n\ntest result: FAILED. 1 passed; 1 failed\n";
+    assert_eq!(outcome_of(stdout, false, "t"), Some(Ran::Failed));
+    // an ignored test did not run
+    let stdout = "running 1 test\ntest a::t ... ignored\n\ntest result: ok. 0 passed; 1 ignored\n";
+    assert_eq!(outcome_of(stdout, true, "t"), None);
+}
+
 // ---- the submit proofs: real tiny cargo packages in temporary git repositories ----
 
 pub(super) fn git(dir: &Path, args: &[&str]) {
@@ -451,6 +477,14 @@ impl Copy {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
     }
+
+    /// Delete a tracked file and commit the deletion; returns the new head.
+    pub(super) fn remove(&self, rel: &str, msg: &str) -> String {
+        std::fs::remove_file(self.dir.join(rel)).unwrap();
+        git(&self.dir, &["add", "-A"]);
+        git(&self.dir, &["commit", "-q", "-m", msg]);
+        rev(&self.dir)
+    }
 }
 
 impl Drop for Copy {
@@ -474,6 +508,8 @@ pub(super) const GITIGNORE: &str = "target/\nCargo.lock\n*.log\n";
 /// The sheet of st-9: one task citing RG-9-1 and naming the lib of the tiny package.
 pub(super) const SHEET_252: &str =
     "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: crates/a/src/lib.rs\n- Reuse: y\n";
+/// The sheet of st-9 when the manifest itself is a planned file (RG-252-6: no manifest).
+pub(super) const SHEET_252_MANIFEST: &str = "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: crates/a/src/lib.rs, crates/a/Cargo.toml\n- Reuse: y\n";
 /// The files of the tiny package at the skeleton commit.
 pub(super) const PKG_AT_SKELETON: [(&str, &str); 4] = [
     ("crates/a/Cargo.toml", MANIFEST),
@@ -567,6 +603,15 @@ pub(super) fn code_record(skel: &str) -> Chantier {
 /// code session `s-code` (attempt 7, base the skeleton commit) presenting its token.
 /// Returns the fixture, the copy, the skeleton commit and the head.
 pub(super) fn code_world(tag: &str, lib_head: &str) -> (Fx, Copy, String, String) {
+    code_world_sheet(tag, lib_head, SHEET_252)
+}
+
+/// `code_world` with another sheet document: the files it names are the planned ones.
+pub(super) fn code_world_sheet(
+    tag: &str,
+    lib_head: &str,
+    sheet: &str,
+) -> (Fx, Copy, String, String) {
     let f = fx_builtin(tag);
     let copy = Copy::new(tag);
     let s = copy.commit(&PKG_AT_SKELETON, "skeleton");
@@ -575,7 +620,7 @@ pub(super) fn code_world(tag: &str, lib_head: &str) -> (Fx, Copy, String, String
     f.agents.repo.add(&dir, "main", &h);
     f.open("st-9", "planner").unwrap();
     f.put("st-9", &code_record(&s));
-    doc(&f, "sheet", SHEET_252);
+    doc(&f, "sheet", sheet);
     task(&f, "T-1", "done");
     f.session("s-code", "st-9", "codeur");
     for (k, v) in [
@@ -707,6 +752,32 @@ fn a_code_submit_runs_the_sealed_tests_and_refuses_a_red_one() {
     f.agents.repo.set_head(&copy.dir.to_string_lossy(), &h2);
     let out = submit_code(&f).expect("green");
     assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+// CTDD: RG-252-6
+#[test]
+fn a_code_submit_refuses_a_sealed_test_whose_package_has_no_manifest() {
+    // the sheet plans the manifest itself, so its deletion is not an unplanned change
+    let (f, copy, _s, _h) = code_world_sheet("proof-nomanifest", LIB_OK, SHEET_252_MANIFEST);
+    let history = f.get("st-9").history.len();
+    // the package's Cargo.toml is deleted and the deletion committed at the head
+    let h2 = copy.remove("crates/a/Cargo.toml", "drop the manifest");
+    f.agents.repo.set_head(&copy.dir.to_string_lossy(), &h2);
+    // the sealed test cannot run in the copy: refused not_run, naming the test
+    // (red today: the submit skips it and is accepted)
+    let e = submit_code(&f).expect_err("no manifest, no proof");
+    assert_eq!(e.id(), "not_run", "{}", e.message());
+    assert!(
+        e.message().contains("crates/a/tests/t.rs#t1"),
+        "{} names the test",
+        e.message()
+    );
+    assert_eq!(
+        f.get("st-9").phases[3].state,
+        P::InProgress,
+        "nothing moved"
+    );
+    assert_eq!(f.get("st-9").history.len(), history, "nothing moved");
 }
 
 // CTDD: RG-252-6

@@ -20,6 +20,11 @@ const LAW_SHEET: &str = "**T-1 t**\n- Rules: REF-01\n- Files: crates/a/src/x.rs\
 const SKELETON_SHEET: &str = "**RG-9-1 x**\n**RG-9-2 y**\n**T-1 t**\n- Rules: RG-9-1, RG-9-2\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
 const TEST_FILE: &str = "crates/a/tests/t.rs";
 const TEST: &str = "// CTDD: RG-9-2\n#[test]\nfn t1() {\n    assert_eq!(1, 1);\n}\n";
+/// The manifest of the copy's tiny package (RG-252-6): a sealed test runs only in its package.
+const MANIFEST: &str =
+    "[package]\nname = \"a\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n";
+/// target/, Cargo.lock and *.log never make the copy dirty: the sealed test builds in it.
+const GITIGNORE: &str = "target/\nCargo.lock\n*.log\n";
 const OWN: &str = ".ctdd/stories/ST-9/zones.toml";
 const STATE_FILE: &str = ".ctdd/stories/ST-9/state.json";
 
@@ -449,7 +454,11 @@ fn code_ready(tag: &str) -> Fx {
     let f = fx_builtin(tag);
     f.sheet_repo(STD_X);
     f.sheet_doc(SKELETON_SHEET);
+    // a real tiny package: the sealed test really runs and passes at the head (RG-252-6)
+    f.write_copy("crates/a/Cargo.toml", MANIFEST);
+    f.write_copy("crates/a/src/lib.rs", "");
     f.write_copy(TEST_FILE, TEST);
+    f.write_copy(".gitignore", GITIGNORE);
     let skeleton = f.commit_copy("skeleton");
     f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &skeleton)]);
     f.copy_session("s-2", "codeur", "code", &skeleton);
