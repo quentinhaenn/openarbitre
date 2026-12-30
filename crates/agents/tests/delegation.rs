@@ -315,7 +315,7 @@ fn an_auto_phase_is_validated_by_the_session_under_a_delegation() {
     );
     assert!(s.open.is_none());
     assert_eq!(s.next.phases[0].state, State::Validated);
-    assert_eq!(s.next.attempt(), 4);
+    assert_eq!(s.next.attempt(), 0, "every phase validated: attempt is 0");
 }
 
 // ---- RG-252-3: the decision table, one test per row ----
