@@ -796,6 +796,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "cycle",
         "decision",
         "decision_warnings",
+        "delegated",
         "digest",
         "end",
         "freed",
@@ -846,6 +847,8 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     );
     // served only while a refusal of the current attempt is stored
     documented.push("launch_refused");
+    // ST-252: declared by the descriptor, served only on a hold or with an intention
+    documented.extend(["hold", "intention"]);
     documented.sort_unstable();
     assert_eq!(doc, documented);
 }
