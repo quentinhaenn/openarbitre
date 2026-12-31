@@ -1,6 +1,7 @@
 //! ST-253 T-1, T-3, T-5: the limits and the cost of a work item (RG-253-1, 2, 4, 6), pure.
-//! Each test is tagged `// CTDD: RG-253-<n>` directly above `#[test]`. The RG-253-1 and
-//! RG-253-2 tests live here, in the integration target, rather than beside the rules in `src/`.
+//! Red until the coder writes the rules; each test is tagged `// CTDD: RG-253-<n>` directly
+//! above `#[test]`. The RG-253-1 and RG-253-2 tests live here, in the integration target,
+//! rather than beside the stubs in `src/`.
 
 use anvil_agents::cost::{Lacking, Row, Sum, budget_hold, spent_of, sum_of};
 use anvil_agents::provider::{Figures, RunEnd, RunReport, Tokens, figures_of};

@@ -157,7 +157,7 @@ pub fn figures_of(r: &RunReport) -> Option<Figures> {
     if r.end == RunEnd::Working {
         return None;
     }
-    let (input, cached, output) = match &r.tokens {
+    let (input, cached, output) = match r.tokens {
         Some(t) => (Some(t.input), Some(t.cached), Some(t.output)),
         None => (None, None, None),
     };

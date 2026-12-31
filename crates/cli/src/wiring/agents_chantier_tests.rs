@@ -779,6 +779,8 @@ fn a_corrupted_phases_field_is_a_tool_error_and_a_problem_never_a_panic() {
 fn the_output_of_show_has_the_fields_st_52_reads() {
     let f = fx("schema");
     f.open("c", "story-writer").unwrap();
+    // RG-253-3: a budget is set, so `show` serves it once the code writes it
+    f.put_field(CAT, "c", "budget", "500");
     let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
     let Value::Object(o) = &shown else { panic!() };
     // `blocking` is raised or not by the facts: asserted in `agents_chantier_view_tests.rs`
@@ -791,6 +793,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "actions",
         "alert",
         "attempt",
+        "budget",
         "chantier",
         "current",
         "cycle",
@@ -849,6 +852,8 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     documented.push("launch_refused");
     // ST-252: declared by the descriptor, served only on a hold or with an intention
     documented.extend(["hold", "intention"]);
+    // RG-253-3: declared by the descriptor, served only when a budget is set
+    documented.push("budget");
     documented.sort_unstable();
     assert_eq!(doc, documented);
 }

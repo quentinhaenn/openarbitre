@@ -20,7 +20,8 @@ use anvil_agents::settings::RunLimits;
 use anvil_core::{Author, Module, ModuleStore, Principal, SimRepo, Status, Value, check_principal};
 
 use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
-use super::super::chantier::{BUDGET, COST, LIST, SHOW};
+use super::super::chantier::{BUDGET, COST, DECIDE, LIST, SHOW};
+use super::super::end::END;
 use super::super::reconcile::RECONCILE;
 use super::super::session::{LAUNCH, REFRESH, RUN_LIMITS};
 use super::super::wake::{RESUME, SEND};
@@ -182,7 +183,6 @@ fn the_run_limits_action_is_pilot_only_and_stores_the_setting() {
     let a = all.iter().find(|a| a.name == RUN_LIMITS).expect("declared");
     // green against the stub: the descriptor is plumbing
     assert!(a.pilot_only && a.mutating, "{a:?}");
-    // red against the stub: the call writes nothing and reads back the defaults
     let out = f
         .run_as(
             None,
@@ -209,7 +209,6 @@ fn a_launch_carries_the_run_limits() {
     reconcile(&f);
     let launched = f.sim.launched();
     assert!(!launched.is_empty(), "the owed launch ran");
-    // red against the stub: the spec carries no limits
     let spec = launched.last().unwrap();
     assert_eq!(spec.max_tokens, Some(1000), "{spec:?}");
     assert_eq!(spec.time_limit_secs, Some(60), "{spec:?}");
@@ -225,7 +224,6 @@ fn a_resume_carries_the_run_limits() {
     plant(&f, "s-1", C, "planner", "vibe", "stopped");
     let out = f.run(RESUME, &[("id", "s-1")], &[]);
     assert!(out.is_ok(), "{out:?}");
-    // red against the stub: the resume carries the default limits
     assert_eq!(
         f.sim.resumed_limits().last(),
         Some(&RunLimits {
@@ -246,7 +244,6 @@ fn an_ended_run_keeps_its_figures_at_the_continuation() {
     plant(&f, "s-1", C, "codeur", "vibe", "stopped");
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     reconcile(&f);
-    // red against the stub: nothing is kept
     assert_eq!(f.field("session", "s-1", "runs"), "1");
     assert_eq!(f.field("session", "s-1", "input"), "100");
     assert_eq!(f.field("session", "s-1", "cached"), "60");
@@ -289,11 +286,61 @@ fn a_released_session_keeps_its_figures_before_the_files_go() {
     ))
     .expect("ready");
     assert_eq!(r, Ok(()));
-    // red against the stub: the figures are not kept
     assert_eq!(f.field("session", "s-1", "input"), "100");
     assert_eq!(f.field("session", "s-1", "output"), "20");
     assert_eq!(f.field("session", "s-1", "released"), "1");
     assert!(!dir.exists(), "the private files are gone");
+}
+
+// CTDD: RG-253-2
+#[test]
+fn the_end_pass_keeps_the_figures_of_a_released_sessions_ended_run() {
+    let f = world("rg253-end-keep");
+    // an ended item, as the ST-39 end tests build it: every phase validated, the review merged
+    f.up_to(C, 5);
+    f.run(
+        "agents.chantier.review",
+        &[("chantier", C), ("locator", "acme/app#7")],
+        &[],
+    )
+    .unwrap();
+    f.merged_as_validated(C);
+    plant(&f, "s-1", C, "planner", "vibe", "stopped");
+    f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
+    // the production caller of release_session is the end pass, not a direct call
+    f.run(END, &[("chantier", C)], &[]).expect("the end pass");
+    assert_eq!(f.field("session", "s-1", "released"), "1");
+    // RG-253-2: the caller reads the ended run's report and keeps its figures before the files go
+    assert_eq!(f.field("session", "s-1", "runs"), "1");
+    assert_eq!(f.field("session", "s-1", "input"), "100");
+    assert_eq!(f.field("session", "s-1", "cached"), "60");
+    assert_eq!(f.field("session", "s-1", "output"), "20");
+}
+
+// CTDD: RG-253-2
+#[test]
+fn the_wake_tick_keeps_the_figures_of_the_ended_run_it_reads() {
+    let f = world("rg253-tick-keep");
+    f.open(C, "planner").unwrap();
+    plant(&f, "s-1", C, "planner", "vibe", "stopped");
+    f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
+    // a continuation push queued for the run that just ended, as continue_ended writes it
+    for (k, v) in [
+        ("session", "s-1"),
+        ("origin", "system"),
+        ("kind", "continue"),
+        ("text", "continue"),
+        ("state", "pending"),
+        ("attempts", "0"),
+        ("created_at", "1000"),
+    ] {
+        f.put_field("push", "continue:s-1:1", k, v);
+    }
+    f.run(REFRESH, &[], &[]).expect("the tick");
+    // RG-253-2: the tick's continue check keeps the read report's figures in the record
+    assert_eq!(f.field("session", "s-1", "runs"), "1");
+    assert_eq!(f.field("session", "s-1", "input"), "100");
+    assert_eq!(f.field("session", "s-1", "output"), "20");
 }
 
 // ---- RG-253-3: the budget action ----
@@ -304,7 +351,6 @@ fn the_pilot_sets_a_budget_and_show_serves_it() {
     let f = world("rg253-budget-set");
     f.open(C, "planner").unwrap();
     let rev = f.get(C).rev();
-    // red against the stub: the action writes nothing
     let out = f
         .run_as(
             None,
@@ -350,7 +396,6 @@ fn the_budget_action_is_pilot_only_and_refuses_a_stale_rev() {
         session: Some("s-1".into()),
     };
     assert_eq!(check_principal(a, &who).unwrap_err().id(), "pilot_only");
-    // red against the stub: a stale rev is not refused yet
     let e = f
         .run_as(
             None,
@@ -363,7 +408,6 @@ fn the_budget_action_is_pilot_only_and_refuses_a_stale_rev() {
         )
         .expect_err("a stale rev");
     assert_eq!(e.id(), "rev_stale");
-    // red against the stub: tokens of at least 1
     let rev = f.get(C).rev();
     let e = f
         .run_as(
@@ -389,7 +433,6 @@ fn a_spent_item_shows_the_budget_hold_and_raising_the_budget_clears_it() {
     plant(&f, "s-1", C, "planner", "vibe", "stopped");
     plant_figures(&f, "s-1", "100", "0", "0"); // spent 100
     f.put_field("chantier", C, "budget", "100");
-    // red against the stub: no hold is served
     assert_eq!(txt(&show(&f, C), "hold"), "budget");
     let listed = f.run(LIST, &[], &[]).expect("list");
     let row = rows(&listed, "chantiers")
@@ -431,7 +474,6 @@ fn a_spent_item_queues_no_continuation_and_shows_the_hold() {
     f.sim.set_report("an-s-1", report(RunEnd::Finished, 1));
     plant_figures(&f, "s-1", "100", "60", "20"); // spent (100 - 60) + 20 = 60
     f.put_field("chantier", C, "budget", "60");
-    // red against the stub: the continuation is queued whatever the budget
     reconcile(&f);
     assert_eq!(pushes(&f, "s-1"), Vec::new(), "no push while spent");
     assert_eq!(txt(&show(&f, C), "hold"), "budget");
@@ -455,7 +497,6 @@ fn a_spent_item_refuses_the_hand_launch_and_the_hand_resume() {
     f.put_field("session", "s-1", "attempt", "");
     plant_figures(&f, "s-1", "100", "0", "0");
     f.put_field("chantier", C, "budget", "100");
-    // red against the stub: no gate yet
     let e = f
         .run(
             LAUNCH,
@@ -475,6 +516,25 @@ fn a_spent_item_refuses_the_hand_launch_and_the_hand_resume() {
 
 // CTDD: RG-253-5
 #[test]
+fn a_decision_launch_while_spent_is_refused_and_stores_no_refusal() {
+    let f = world("rg253-decision-launch");
+    f.open(C, "planner").unwrap();
+    plant(&f, "s-1", C, "planner", "vibe", "stopped");
+    plant_figures(&f, "s-1", "100", "0", "0"); // spent 100
+    f.put_field("chantier", C, "budget", "100");
+    // the pilot resumes the item: the decision moves the attempt and launch_next owes the launch
+    let out = f
+        .run(DECIDE, &[("chantier", C), ("option", "resume")], &[])
+        .expect("the resume moves the item");
+    // RG-253-5: the gate at reserve refuses the launch with budget_spent
+    assert_eq!(txt(&out, "launch_refused"), "budget_spent");
+    assert_eq!(txt(&out, "launched"), "");
+    // budget_spent is never stored, so nothing accumulates against the item
+    assert_eq!(f.field("chantier", C, "launch_refused_id"), "");
+}
+
+// CTDD: RG-253-5
+#[test]
 fn a_spent_item_plans_no_owed_launch() {
     let f = world("rg253-owed");
     f.open(C, "planner").unwrap();
@@ -486,7 +546,6 @@ fn a_spent_item_plans_no_owed_launch() {
     f.put_field("session", "s-0", "attempt", "");
     plant_figures(&f, "s-0", "100", "0", "0");
     f.put_field("chantier", C, "budget", "100");
-    // red against the stub: the owed launch is planned and run
     let out = reconcile(&f);
     assert!(
         rows(&out, "launched").is_empty(),
@@ -522,7 +581,6 @@ fn a_spent_item_delivers_no_push_and_raises_no_late_alert() {
     let key = txt(&out, "push");
     // the push is late: older than D_PUSH_MS (ten minutes)
     f.clock.advance(700_000);
-    // red against the stub: the tick delivers the push and raises the late alert
     f.run(REFRESH, &[], &[]).expect("refresh");
     let ps = pushes(&f, "s-1");
     assert_eq!(ps.len(), 1, "{ps:?}");
@@ -574,7 +632,6 @@ fn the_cost_read_serves_per_session_per_role_and_in_total() {
     plant(&f, "s-2", C, "planner", "vibe", "stopped");
     plant_figures(&f, "s-1", "100", "60", "20");
     f.put_field("session", "s-2", "runs", "2");
-    // red against the stub: empty groups are served
     let out = f.run(COST, &[("chantier", C)], &[]).expect("the cost read");
     let sessions = rows(&out, "sessions");
     assert_eq!(sessions.len(), 2, "{sessions:?}");

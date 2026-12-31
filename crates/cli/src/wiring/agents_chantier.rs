@@ -17,7 +17,6 @@ use anvil_agents::chantier::{
     State as Phase, Step, Submission, Submitter, builtin_full, cite_from_line, cite_line,
     decode_specs, encode_specs, validate_cycle,
 };
-use anvil_agents::cost::{Row, budget_hold, spent_of, sum_of};
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::delegation::After;
 use anvil_agents::delivery::concerned;
@@ -1207,7 +1206,7 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
         .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
     );
     // RG-252-1, 9, 10: the delegation and the intention of the work item.
-    // RG-253-3: the pilot's token budget, when set.
+    // RG-253-3: the budget of the work item, absent when none is set.
     if let Value::Object(o) = &mut out {
         o.insert("delegated".into(), Value::Bool(st.rec.delegated()));
         if !st.rec.intent.is_empty() {
@@ -1244,15 +1243,15 @@ pub(super) fn budget_spent(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) 
         return false;
     };
     let mine = mine_of(all, reg, st);
-    let rows: Vec<Row> = mine
+    let rows: Vec<anvil_agents::cost::Row> = mine
         .iter()
-        .map(|r| Row {
+        .map(|r| anvil_agents::cost::Row {
             id: r.id.clone(),
             role: r.role.clone(),
             figures: r.figures,
         })
         .collect();
-    budget_hold(Some(budget), spent_of(&rows))
+    anvil_agents::cost::budget_hold(Some(budget), anvil_agents::cost::spent_of(&rows))
 }
 
 /// Whether a chantier record's budget is spent by the sessions of `all` that name it
@@ -1265,16 +1264,16 @@ pub(super) fn budget_spent_of(
     let Some(budget) = c.budget else {
         return false;
     };
-    let rows: Vec<Row> = all
+    let rows: Vec<anvil_agents::cost::Row> = all
         .iter()
         .filter(|r| r.chantier == name)
-        .map(|r| Row {
+        .map(|r| anvil_agents::cost::Row {
             id: r.id.clone(),
             role: r.role.clone(),
             figures: r.figures,
         })
         .collect();
-    budget_hold(Some(budget), spent_of(&rows))
+    anvil_agents::cost::budget_hold(Some(budget), anvil_agents::cost::spent_of(&rows))
 }
 
 /// The clone the validated change was recorded from: that of the session that submitted the
@@ -2747,39 +2746,35 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
         // RG-252-9: what follows the ended run of the held session, before the view is computed
+        let mut hold_word: Option<String> = None;
         if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
             facts.after = Some(ended.after);
-            if let After::Hold(word) = ended.after
-                && let Value::Object(o) = &mut out
-            {
-                o.insert("hold".into(), Value::Str(word.into()));
+            if let After::Hold(word) = ended.after {
+                hold_word = Some(word.to_string());
             }
         }
-        // RG-253-4: the budget hold is derived from the spend, before any other word but
-        // stopped and quota (da amendment 2). The hold is derived, never stored.
-        if st.rec.budget.is_some() {
+        // RG-253-4: the budget hold is derived, never stored; it is served even when
+        // `ended_of` returns nothing (the item is not delegated, or no session holds the
+        // attempt). The display order follows the after_run rows: stopped, quota, budget, runs.
+        if hold_word.is_none() {
+            use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
             let mine = mine_of(&seen.all, &reg, st);
-            let rows: Vec<Row> = mine
+            let rows: Vec<CostRow> = mine
                 .iter()
-                .map(|r| Row {
+                .map(|r| CostRow {
                     id: r.id.clone(),
                     role: r.role.clone(),
                     figures: r.figures,
                 })
                 .collect();
-            let spent = spent_of(&rows);
-            if budget_hold(st.rec.budget, spent)
-                && let Value::Object(o) = &mut out
-            {
-                // stopped and quota precede the budget; budget precedes runs
-                let current = match o.get("hold") {
-                    Some(Value::Str(s)) => Some(s.as_str()),
-                    _ => None,
-                };
-                if !matches!(current, Some("stopped" | "quota")) {
-                    o.insert("hold".into(), Value::Str("budget".into()));
-                }
+            if budget_hold(st.rec.budget, spent_of(&rows)) {
+                hold_word = Some("budget".to_string());
             }
+        }
+        if let Some(word) = hold_word
+            && let Value::Object(o) = &mut out
+        {
+            o.insert("hold".into(), Value::Str(word));
         }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
@@ -2810,11 +2805,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             unreachable!("input conforms to an object schema")
         };
         let Some(&Value::Int(tokens)) = o.get("tokens") else {
-            return Err(to_error(Refusal::new(
-                INPUT_INVALID,
-                "tokens",
-                "required: an integer of at least 1",
-            )));
+            unreachable!("tokens is required")
         };
         if tokens < 1 {
             return Err(to_error(Refusal::new(
@@ -2823,141 +2814,154 @@ impl<R: anvil_core::Repo> Agents<R> {
                 "an integer of at least 1",
             )));
         }
-        let rev = rev_of(ctx, input)?;
+        let project = s(input, "project");
+        let rev = match o.get("rev") {
+            Some(&Value::Int(r)) => r as u64,
+            _ => 0,
+        };
         let data = self.data()?;
         let _lock = lock(&data)?;
-        let st = write_stored(ctx, chant, &s(input, "project"))
+        let st = write_stored(ctx, chant, &project)
             .await?
             .ok_or_else(unknown_chantier)?;
-        if st.rec.rev() != rev {
-            let why = format!(
-                "the work item is at rev {} (you sent {})",
-                st.rec.rev(),
-                rev
-            );
-            return Err(to_error(Refusal::new(REV_STALE, "rev", why)));
+        if rev != st.rec.rev() {
+            let why = format!("the work item is at rev {} (you sent {rev})", st.rec.rev());
+            let stale = Refusal::new(REV_STALE, "rev", why);
+            return Err(stale_error(chant, &st, stale));
         }
-        let w = record(CAT, &st.key, vec![("budget", tokens.to_string())]);
+        let mut next = st.rec.clone();
+        next.budget = Some(tokens as u64);
+        let w = record(CAT, &st.key, next.fields());
         ctx.store.apply(&w).await.map_err(map_apply)?;
         let mut out = object([("chantier", Value::Str(chant.into()))]);
         if let Value::Object(o) = &mut out {
             o.insert("budget".into(), Value::Int(tokens));
-            o.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+            o.insert("rev".into(), Value::Int(next.rev() as i64));
         }
         Ok(out)
     }
 
     /// `agents.chantier.cost {chantier, project?}` (RG-253-6), a read open to the same
-    /// callers as `show`, dispatched beside it. Serves the kept figures of the item's
-    /// sessions, per session, per role and in total, with the `lacking` counts.
+    /// callers as `show`, dispatched beside it: the kept figures of the item's sessions,
+    /// per session, per role and in total, with the `lacking` counts.
     async fn cost<S: Store>(
         &self,
         chant: &str,
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
+        use anvil_agents::cost::{Row as CostRow, sum_of};
         let st = read_stored(ctx, chant, &s(input, "project"))
             .await?
             .ok_or_else(unknown_chantier)?;
-        let all = recs(&ctx.store).await?;
         let reg = scope::Registry(ctx.projects);
+        let all = recs(&ctx.store).await?;
         let mine = mine_of(&all, &reg, &st);
-        // Per-session rows: id, role, and the kept figures.
-        let rows: Vec<Row> = mine
+        let rows: Vec<CostRow> = mine
             .iter()
-            .map(|r| Row {
+            .map(|r| CostRow {
                 id: r.id.clone(),
                 role: r.role.clone(),
                 figures: r.figures,
             })
             .collect();
-        let session_rows: Vec<Value> = rows
+        // Per session.
+        let sessions: Vec<Value> = rows
             .iter()
             .map(|r| {
                 let f = &r.figures;
-                let mut o = vec![
-                    ("id", Value::Str(r.id.clone())),
-                    ("role", Value::Str(r.role.clone())),
+                let mut row = vec![
+                    ("id".to_string(), Value::Str(r.id.clone())),
+                    ("role".to_string(), Value::Str(r.role.clone())),
                 ];
-                if let Some(v) = f.runs {
-                    o.push(("runs", Value::Int(v as i64)));
+                if let Some(runs) = f.runs {
+                    row.push(("runs".into(), Value::Int(runs as i64)));
                 }
-                if let (Some(i), Some(c)) = (f.input, f.cached) {
-                    o.push(("input_not_cached", Value::Int(i.saturating_sub(c) as i64)));
+                if let (Some(input), Some(cached)) = (f.input, f.cached) {
+                    row.push((
+                        "input_not_cached".into(),
+                        Value::Int(input.saturating_sub(cached) as i64),
+                    ));
                 }
-                if let Some(v) = f.cached {
-                    o.push(("input_cached", Value::Int(v as i64)));
+                if let Some(cached) = f.cached {
+                    row.push(("input_cached".into(), Value::Int(cached as i64)));
                 }
-                if let Some(v) = f.output {
-                    o.push(("output", Value::Int(v as i64)));
+                if let Some(output) = f.output {
+                    row.push(("output".into(), Value::Int(output as i64)));
                 }
-                if let Some(v) = f.cost_usd {
-                    o.push(("cost_usd", Value::Str(format!("{v}"))));
+                if let Some(cost) = f.cost_usd {
+                    row.push(("cost_usd".into(), Value::Str(format!("{cost}"))));
                 }
-                if let Some(v) = f.ran_ms {
-                    o.push(("ran_ms", Value::Int(v as i64)));
+                if let Some(ran_ms) = f.ran_ms {
+                    row.push(("ran_ms".into(), Value::Int(ran_ms as i64)));
                 }
-                object(o)
+                Value::Object(row.into_iter().collect())
             })
             .collect();
-        // Per-role and total groups.
-        let mut by_role: std::collections::BTreeMap<String, Vec<Row>> =
+        // Per role and in total.
+        let group = |rows: &[CostRow]| -> Value {
+            let s = sum_of(rows);
+            let mut g = Vec::new();
+            let opt_u64 =
+                |k: &str, v: Option<u64>| v.map(|n| (k.to_string(), Value::Int(n as i64)));
+            if let Some(v) = opt_u64("runs", s.runs) {
+                g.push(v);
+            }
+            if let Some(v) = opt_u64("input_not_cached", s.input_not_cached) {
+                g.push(v);
+            }
+            if let Some(v) = opt_u64("input_cached", s.input_cached) {
+                g.push(v);
+            }
+            if let Some(v) = opt_u64("output", s.output) {
+                g.push(v);
+            }
+            if let Some(c) = s.cost_usd {
+                g.push(("cost_usd".into(), Value::Str(format!("{c}"))));
+            }
+            if let Some(v) = opt_u64("ran_ms", s.ran_ms) {
+                g.push(v);
+            }
+            let l = &s.lacking;
+            g.push((
+                "lacking".into(),
+                Value::Object(
+                    [
+                        ("runs", l.runs),
+                        ("input_not_cached", l.input_not_cached),
+                        ("input_cached", l.input_cached),
+                        ("output", l.output),
+                        ("cost_usd", l.cost_usd),
+                        ("ran_ms", l.ran_ms),
+                    ]
+                    .into_iter()
+                    .map(|(k, n)| (k.to_string(), Value::Int(n as i64)))
+                    .collect(),
+                ),
+            ));
+            Value::Object(g.into_iter().collect())
+        };
+        // Group by role.
+        let mut by_role: std::collections::BTreeMap<String, Vec<CostRow>> =
             std::collections::BTreeMap::new();
         for r in &rows {
             by_role.entry(r.role.clone()).or_default().push(r.clone());
         }
-        let group_value = |sum: &anvil_agents::cost::Sum| -> Value {
-            let mut o = Vec::new();
-            if let Some(v) = sum.runs {
-                o.push(("runs", Value::Int(v as i64)));
-            }
-            if let Some(v) = sum.input_not_cached {
-                o.push(("input_not_cached", Value::Int(v as i64)));
-            }
-            if let Some(v) = sum.input_cached {
-                o.push(("input_cached", Value::Int(v as i64)));
-            }
-            if let Some(v) = sum.output {
-                o.push(("output", Value::Int(v as i64)));
-            }
-            if let Some(v) = sum.cost_usd {
-                o.push(("cost_usd", Value::Str(format!("{v}"))));
-            }
-            if let Some(v) = sum.ran_ms {
-                o.push(("ran_ms", Value::Int(v as i64)));
-            }
-            let l = &sum.lacking;
-            o.push((
-                "lacking",
-                object([
-                    ("runs", Value::Int(l.runs as i64)),
-                    ("input_not_cached", Value::Int(l.input_not_cached as i64)),
-                    ("input_cached", Value::Int(l.input_cached as i64)),
-                    ("output", Value::Int(l.output as i64)),
-                    ("cost_usd", Value::Int(l.cost_usd as i64)),
-                    ("ran_ms", Value::Int(l.ran_ms as i64)),
-                ]),
-            ));
-            object(o)
-        };
-        let role_rows: Vec<Value> = by_role
-            .iter()
+        let roles: Vec<Value> = by_role
+            .into_iter()
             .map(|(role, rs)| {
-                let sum = sum_of(rs);
-                let mut map = std::collections::BTreeMap::new();
-                map.insert("role".to_string(), Value::Str(role.clone()));
-                if let Value::Object(g) = group_value(&sum) {
-                    map.extend(g);
+                let mut g = group(&rs);
+                if let Value::Object(o) = &mut g {
+                    o.insert("role".into(), Value::Str(role));
                 }
-                Value::Object(map)
+                g
             })
             .collect();
-        let total = group_value(&sum_of(&rows));
         Ok(object([
             ("chantier", Value::Str(chant.into())),
-            ("sessions", Value::List(session_rows)),
-            ("roles", Value::List(role_rows)),
-            ("total", total),
+            ("sessions", Value::List(sessions)),
+            ("roles", Value::List(roles)),
+            ("total", group(&rows)),
         ]))
     }
 
@@ -3003,29 +3007,33 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let g = gather(st, &seen, &reg);
                     let mut facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
                     self.review_facts(ctx, st, &mut facts).await?;
-                    // RG-252-9: the hold of an ended run, before the view is computed
+                    // RG-252-9: the hold of an ended run, before the view is computed.
+                    // RG-253-4: the budget hold is derived; the display order follows the
+                    // after_run rows: stopped, quota, budget, runs.
+                    let mut hold_word: Option<String> = None;
                     if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
                         facts.after = Some(ended.after);
                         if let After::Hold(word) = ended.after {
-                            fields.push(("hold", text(word)));
+                            hold_word = Some(word.to_string());
                         }
                     }
-                    // RG-253-4: the budget hold, derived from the spend, after stopped and
-                    // quota but before runs (da amendment 2).
-                    if c.budget.is_some() && !fields.iter().any(|(k, _)| *k == "hold") {
+                    if hold_word.is_none() {
+                        use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
                         let mine = mine_of(&seen.all, &reg, st);
-                        let rows: Vec<Row> = mine
+                        let rows: Vec<CostRow> = mine
                             .iter()
-                            .map(|r| Row {
+                            .map(|r| CostRow {
                                 id: r.id.clone(),
                                 role: r.role.clone(),
                                 figures: r.figures,
                             })
                             .collect();
-                        let spent = spent_of(&rows);
-                        if budget_hold(c.budget, spent) {
-                            fields.push(("hold", text("budget")));
+                        if budget_hold(c.budget, spent_of(&rows)) {
+                            hold_word = Some("budget".to_string());
                         }
+                    }
+                    if let Some(word) = hold_word {
+                        fields.push(("hold", text(&word)));
                     }
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
@@ -3317,8 +3325,7 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// RG-216-6: stores `e` as the `launch_refused_*` fields of `name` for `attempt`, under the
     /// lock with the record re-read (M-3); `tries` counts on from the stored refusal. No history
-    /// entry, `rev` unchanged. A hand launch never calls it. RG-253-5: `budget_spent` is never
-    /// stored, so nothing accumulates against the item while the budget is spent.
+    /// entry, `rev` unchanged. A hand launch never calls it.
     pub(super) async fn store_refusal<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -3329,7 +3336,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         if matches!(
             e.id(),
-            BUDGET_SPENT | LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED
+            LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED | BUDGET_SPENT
         ) {
             return Ok(());
         }

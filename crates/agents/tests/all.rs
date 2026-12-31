@@ -13,8 +13,6 @@ mod adapter_resume;
 mod claude_last_sign;
 #[path = "claude_model.rs"]
 mod claude_model;
-#[path = "cost.rs"]
-mod cost;
 #[path = "delivery.rs"]
 mod delivery;
 #[path = "docker.rs"]

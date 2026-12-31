@@ -50,7 +50,7 @@ struct RunSpec<'a> {
     run_dir: &'a Path,
     /// The mandate prompt: the launch's prompt, the resume's message.
     prompt: &'a str,
-    /// The run's limits (ST-253 RG-253-1): argued into `--max-tokens` and `--time-limit`.
+    /// The run's limits (ST-253 RG-253-1), argued into `--max-tokens` and `--time-limit`.
     limits: RunLimits,
 }
 
@@ -538,8 +538,7 @@ fn session_end(vibe: &Path, state: &SessionState) -> RunEnd {
 
 /// The observation words of an end (RG-7): `working` and `finished` as status, the stopped
 /// ends as state, `undetermined` as status; `stopped` when Anvil stopped the session (RG-9).
-/// RG-253-7: a session Anvil stopped reads `stopped` whatever the end of its last run —
-/// the `finished` row becomes no status, state `stopped`, when the state says stopped.
+/// RG-253-7: a session Anvil stopped reads `stopped` whatever the end of its last run.
 fn words(end: RunEnd, stopped: bool) -> (Option<&'static str>, Option<&'static str>) {
     match end {
         RunEnd::Working => (Some("busy"), None),
@@ -715,8 +714,8 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// RG-4's arguments after the session-id/resume pair, in order. The run limits come from the
-/// pilot's setting (ST-253 RG-253-1), never from literals.
+/// RG-4's arguments after the session-id/resume pair, in order. The run limits
+/// (ST-253 RG-253-1) are argued from `limits`, never from literals.
 fn tool_args(
     copy: &str,
     rights: &Rights,
@@ -886,9 +885,10 @@ impl Launcher for Vibe {
             args.push(e.clone());
         }
         let reference = format!("{REF_PREFIX}{id}");
+        let d = RunLimits::default();
         let limits = RunLimits {
-            max_tokens: spec.max_tokens.unwrap_or(20_000_000),
-            time_limit_secs: spec.time_limit_secs.unwrap_or(3600),
+            max_tokens: spec.max_tokens.unwrap_or(d.max_tokens),
+            time_limit_secs: spec.time_limit_secs.unwrap_or(d.time_limit_secs),
         };
         self.start(
             taken,

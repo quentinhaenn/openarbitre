@@ -2352,7 +2352,8 @@ pub(super) async fn session_limit<S: Store>(
 }
 
 /// `agents.settings.run-limits` (pilot only, RG-253-1): stores `max_tokens` and
-/// `time_limit_secs` as `run_max_tokens` and `run_time_limit_secs` of the pilot settings record.
+/// `time_limit_secs` as `run_max_tokens` and `run_time_limit_secs` of the pilot settings
+/// record.
 pub(super) async fn run_limits_set<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
