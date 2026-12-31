@@ -261,14 +261,27 @@ impl<R: Repo> Agents<R> {
                 }
             }
         }
-        // Stub (RG-253-5): the coder passes the item's budget fact, read from its record and
-        // the kept figures of its sessions.
+        // RG-253-5: the item's budget fact, read from its record and the kept figures of
+        // its sessions.
+        let budget_spent = {
+            use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
+            let mine = mine_of(all, &reg, st);
+            let rows: Vec<CostRow> = mine
+                .iter()
+                .map(|r| CostRow {
+                    id: r.id.clone(),
+                    role: r.role.clone(),
+                    figures: r.figures,
+                })
+                .collect();
+            budget_hold(st.rec.budget, spent_of(&rows))
+        };
         let after = after_run(
             run.end,
             continued,
             holder.stopped_by == "pilot",
             waiting,
-            false,
+            budget_spent,
         );
         Ok(Some(Ended {
             session,
@@ -348,7 +361,7 @@ impl<R: Repo> Agents<R> {
                     "pending",
                     now,
                 );
-                // Stub (RG-253-2): the coder keeps the ended run's figures in its record.
+                // RG-253-2: keep the ended run's figures in its record.
                 w.extend(super::session::keep_write(
                     &ended.session,
                     &Read::Seen(ended.run.clone()),
