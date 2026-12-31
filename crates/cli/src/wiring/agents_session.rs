@@ -736,25 +736,40 @@ pub(super) async fn settings<S: Store>(
 }
 
 /// The run limits of the pilot settings record (ST-253 RG-253-1), read at each launch and
-/// each resume. Stub: the coder reads `run_max_tokens` and `run_time_limit_secs` through
-/// `RunLimits::from_texts`; the default is returned whatever the record holds.
+/// each resume.
 pub(super) async fn run_limits<S: Store>(
     view: &ModuleStore<'_, S>,
 ) -> Result<RunLimits, ActionError> {
-    let _ = view;
-    Ok(RunLimits::default())
+    let st = view.state("settings", "pilot").await.map_err(map_store)?;
+    let t = |k: &str| st.as_ref().and_then(|s| s.text(k));
+    Ok(RunLimits::from_texts(
+        t("run_max_tokens").as_deref(),
+        t("run_time_limit_secs").as_deref(),
+    ))
 }
 
 /// The write that keeps a seen report's figures in the session record (ST-253 RG-253-2):
 /// the report's figures when its end is not `working`, no write otherwise, through one
-/// helper at every site that reads a report and already writes. Stub: the coder writes them
-/// through `Figures::fields`; no write is returned whatever the report.
+/// helper at every site that reads a report and already writes.
 pub(super) fn keep_write(
     id: &str,
     report: &Read<RunReport>,
 ) -> Vec<(String, String, anvil_core::Change)> {
-    let _ = (id, report);
-    Vec::new()
+    let Read::Seen(r) = report else {
+        return Vec::new();
+    };
+    let Some(figures) = anvil_agents::provider::figures_of(r) else {
+        return Vec::new();
+    };
+    let fields: Vec<(&str, String)> = figures
+        .fields()
+        .into_iter()
+        .map(|(k, v)| (k, v))
+        .collect();
+    if fields.is_empty() {
+        return Vec::new();
+    }
+    record("session", id, fields)
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {
@@ -2334,18 +2349,33 @@ pub(super) async fn session_limit<S: Store>(
     ]))
 }
 
-/// `agents.settings.run-limits` (pilot only, RG-253-1). Stub: the coder stores `max_tokens`
-/// and `time_limit_secs` as `run_max_tokens` and `run_time_limit_secs` of the pilot settings
-/// record; the call writes nothing and reads back the defaults.
+/// `agents.settings.run-limits` (pilot only, RG-253-1): stores `max_tokens` and
+/// `time_limit_secs` as `run_max_tokens` and `run_time_limit_secs` of the pilot settings record.
 pub(super) async fn run_limits_set<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
 ) -> Result<Output, ActionError> {
-    let _ = (input, ctx);
-    let d = RunLimits::default();
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    let Some(&Value::Int(max_tokens)) = o.get("max_tokens") else {
+        unreachable!("max_tokens is required")
+    };
+    let Some(&Value::Int(time_limit_secs)) = o.get("time_limit_secs") else {
+        unreachable!("time_limit_secs is required")
+    };
+    let fields = vec![
+        ("run_max_tokens", max_tokens.to_string()),
+        ("run_time_limit_secs", time_limit_secs.to_string()),
+    ];
+    ctx.store
+        .apply(&record("settings", "pilot", fields))
+        .await
+        .map_err(map_apply)?;
+    let limits = run_limits(&ctx.store).await?;
     Ok(object([
-        ("max_tokens", Value::Int(d.max_tokens as i64)),
-        ("time_limit_secs", Value::Int(d.time_limit_secs as i64)),
+        ("max_tokens", Value::Int(limits.max_tokens as i64)),
+        ("time_limit_secs", Value::Int(limits.time_limit_secs as i64)),
     ]))
 }
 

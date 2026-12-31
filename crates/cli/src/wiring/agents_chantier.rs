@@ -17,6 +17,7 @@ use anvil_agents::chantier::{
     State as Phase, Step, Submission, Submitter, builtin_full, cite_from_line, cite_line,
     decode_specs, encode_specs, validate_cycle,
 };
+use anvil_agents::cost::{Row, budget_hold, spent_of, sum_of};
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::delegation::After;
 use anvil_agents::delivery::concerned;
@@ -2715,11 +2716,60 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(with_view(out, &view(&facts)))
     }
 
-    /// `agents.chantier.budget {chantier, rev, tokens, project?}` (RG-253-3). Stub: the coder
-    /// writes the budget under the item lock, the record re-read, a stale `rev` refused
-    /// `rev_stale`, in one apply with no history entry, no phase move, no decision item; the
-    /// call writes nothing and serves what is stored.
+    /// `agents.chantier.budget {chantier, rev, tokens, project?}` (RG-253-3): writes the budget
+    /// under the item lock, the record re-read, a stale `rev` refused `rev_stale`, in one apply
+    /// with no history entry, no phase move, no decision item; a second call replaces the value.
     async fn budget<S: Store>(
+        &self,
+        chant: &str,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let Value::Object(o) = input else {
+            unreachable!("input conforms to an object schema")
+        };
+        let Some(&Value::Int(tokens)) = o.get("tokens") else {
+            return Err(to_error(Refusal::new(
+                INPUT_INVALID,
+                "tokens",
+                "required: an integer of at least 1",
+            )));
+        };
+        if tokens < 1 {
+            return Err(to_error(Refusal::new(
+                INPUT_INVALID,
+                "tokens",
+                "an integer of at least 1",
+            )));
+        }
+        let rev = rev_of(ctx, input)?;
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = write_stored(ctx, chant, &s(input, "project"))
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        if st.rec.rev() != rev {
+            let why = format!(
+                "the work item is at rev {} (you sent {})",
+                st.rec.rev(),
+                rev
+            );
+            return Err(to_error(Refusal::new(REV_STALE, "rev", why)));
+        }
+        let w = record(CAT, &st.key, vec![("budget", tokens.to_string())]);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        let mut out = object([("chantier", Value::Str(chant.into()))]);
+        if let Value::Object(o) = &mut out {
+            o.insert("budget".into(), Value::Int(tokens));
+            o.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+        }
+        Ok(out)
+    }
+
+    /// `agents.chantier.cost {chantier, project?}` (RG-253-6), a read open to the same
+    /// callers as `show`, dispatched beside it. Serves the kept figures of the item's
+    /// sessions, per session, per role and in total, with the `lacking` counts.
+    async fn cost<S: Store>(
         &self,
         chant: &str,
         input: &Value,
@@ -2728,48 +2778,108 @@ impl<R: anvil_core::Repo> Agents<R> {
         let st = read_stored(ctx, chant, &s(input, "project"))
             .await?
             .ok_or_else(unknown_chantier)?;
-        let mut out = object([("chantier", Value::Str(chant.into()))]);
-        if let Value::Object(o) = &mut out {
-            if let Some(b) = st.rec.budget {
-                o.insert("budget".into(), Value::Int(b as i64));
-            }
-            o.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+        let all = recs(&ctx.store).await?;
+        let reg = scope::Registry(ctx.projects);
+        let mine = mine_of(&all, &reg, &st);
+        // Per-session rows: id, role, and the kept figures.
+        let rows: Vec<Row> = mine
+            .iter()
+            .map(|r| Row {
+                id: r.id.clone(),
+                role: r.role.clone(),
+                figures: r.figures,
+            })
+            .collect();
+        let session_rows: Vec<Value> = rows
+            .iter()
+            .map(|r| {
+                let f = &r.figures;
+                let mut o = vec![
+                    ("id", Value::Str(r.id.clone())),
+                    ("role", Value::Str(r.role.clone())),
+                ];
+                if let Some(v) = f.runs {
+                    o.push(("runs", Value::Int(v as i64)));
+                }
+                if let (Some(i), Some(c)) = (f.input, f.cached) {
+                    o.push(("input_not_cached", Value::Int(i.saturating_sub(c) as i64)));
+                }
+                if let Some(v) = f.cached {
+                    o.push(("input_cached", Value::Int(v as i64)));
+                }
+                if let Some(v) = f.output {
+                    o.push(("output", Value::Int(v as i64)));
+                }
+                if let Some(v) = f.cost_usd {
+                    o.push(("cost_usd", Value::Str(format!("{v}"))));
+                }
+                if let Some(v) = f.ran_ms {
+                    o.push(("ran_ms", Value::Int(v as i64)));
+                }
+                object(o)
+            })
+            .collect();
+        // Per-role and total groups.
+        let mut by_role: std::collections::BTreeMap<String, Vec<Row>> =
+            std::collections::BTreeMap::new();
+        for r in &rows {
+            by_role
+                .entry(r.role.clone())
+                .or_default()
+                .push(r.clone());
         }
-        Ok(out)
-    }
-
-    /// `agents.chantier.cost {chantier, project?}` (RG-253-6), a read open to the same
-    /// callers as `show`, dispatched beside it. Stub: the coder serves the kept figures of
-    /// the item's sessions, per session, per role and in total, with the `lacking` counts;
-    /// empty groups are served whatever the records hold.
-    async fn cost<S: Store>(
-        &self,
-        chant: &str,
-        input: &Value,
-        ctx: &Context<'_, S>,
-    ) -> Result<Output, ActionError> {
-        read_stored(ctx, chant, &s(input, "project"))
-            .await?
-            .ok_or_else(unknown_chantier)?;
-        let zero = || {
-            object(
-                [
-                    "runs",
-                    "input_not_cached",
-                    "input_cached",
-                    "output",
-                    "cost_usd",
-                    "ran_ms",
-                ]
-                .into_iter()
-                .map(|k| (k, Value::Int(0))),
-            )
+        let group_value = |sum: &anvil_agents::cost::Sum| -> Value {
+            let mut o = Vec::new();
+            if let Some(v) = sum.runs {
+                o.push(("runs", Value::Int(v as i64)));
+            }
+            if let Some(v) = sum.input_not_cached {
+                o.push(("input_not_cached", Value::Int(v as i64)));
+            }
+            if let Some(v) = sum.input_cached {
+                o.push(("input_cached", Value::Int(v as i64)));
+            }
+            if let Some(v) = sum.output {
+                o.push(("output", Value::Int(v as i64)));
+            }
+            if let Some(v) = sum.cost_usd {
+                o.push(("cost_usd", Value::Str(format!("{v}"))));
+            }
+            if let Some(v) = sum.ran_ms {
+                o.push(("ran_ms", Value::Int(v as i64)));
+            }
+            let l = &sum.lacking;
+            o.push((
+                "lacking",
+                object([
+                    ("runs", Value::Int(l.runs as i64)),
+                    ("input_not_cached", Value::Int(l.input_not_cached as i64)),
+                    ("input_cached", Value::Int(l.input_cached as i64)),
+                    ("output", Value::Int(l.output as i64)),
+                    ("cost_usd", Value::Int(l.cost_usd as i64)),
+                    ("ran_ms", Value::Int(l.ran_ms as i64)),
+                ]),
+            ));
+            object(o)
         };
+        let role_rows: Vec<Value> = by_role
+            .iter()
+            .map(|(role, rs)| {
+                let sum = sum_of(rs);
+                let mut map = std::collections::BTreeMap::new();
+                map.insert("role".to_string(), Value::Str(role.clone()));
+                if let Value::Object(g) = group_value(&sum) {
+                    map.extend(g);
+                }
+                Value::Object(map)
+            })
+            .collect();
+        let total = group_value(&sum_of(&rows));
         Ok(object([
             ("chantier", Value::Str(chant.into())),
-            ("sessions", Value::List(Vec::new())),
-            ("roles", Value::List(Vec::new())),
-            ("total", object([("lacking", zero())])),
+            ("sessions", Value::List(session_rows)),
+            ("roles", Value::List(role_rows)),
+            ("total", total),
         ]))
     }
 

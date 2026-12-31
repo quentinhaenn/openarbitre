@@ -82,10 +82,13 @@ impl Default for RunLimits {
 impl RunLimits {
     /// From the stored texts of `run_max_tokens` and `run_time_limit_secs` of the pilot
     /// settings record; an absent or invalid value reads as the default (RG-253-1).
-    /// Stub: the coder reads the values; the default is returned whatever the texts.
     pub fn from_texts(max_tokens: Option<&str>, time_limit_secs: Option<&str>) -> Self {
-        let _ = (max_tokens, time_limit_secs);
-        Self::default()
+        let d = Self::default();
+        let whole = |t: Option<&str>| t.and_then(|t| t.parse::<u64>().ok()).filter(|n| *n >= 1);
+        Self {
+            max_tokens: whole(max_tokens).unwrap_or(d.max_tokens),
+            time_limit_secs: whole(time_limit_secs).unwrap_or(d.time_limit_secs),
+        }
     }
 }
 

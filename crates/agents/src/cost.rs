@@ -14,18 +14,22 @@ pub struct Row {
 /// The tokens spent by the item (RG-253-4): `input − cached + output`, saturating, summed
 /// over every session whose figures are kept (released and lost included); a session without
 /// figures adds nothing. A lower bound: a run still working has written nothing.
-/// Stub: the coder sums; 0 is returned whatever the rows.
 pub fn spent_of(rows: &[Row]) -> u64 {
-    let _ = rows;
-    0
+    rows.iter()
+        .map(|r| {
+            let f = &r.figures;
+            match (f.input, f.cached, f.output) {
+                (Some(i), Some(c), Some(o)) => i.saturating_sub(c).saturating_add(o),
+                _ => 0,
+            }
+        })
+        .sum()
 }
 
 /// The budget holds (RG-253-4): a budget is set and the spend reaches it. The hold is
 /// derived, never stored: raising the budget above the spend clears it.
-/// Stub: the coder decides; `false` is returned whatever the arguments.
 pub fn budget_hold(budget: Option<u64>, spent: u64) -> bool {
-    let _ = (budget, spent);
-    false
+    budget.is_some_and(|b| spent >= b)
 }
 
 /// How many sessions of a group do not report each of the six figures (RG-253-6).
@@ -54,8 +58,65 @@ pub struct Sum {
 
 /// The aggregation of one group (RG-253-6): per role and in total. `input_not_cached` is
 /// summed per session (`input − cached`, saturating), not over the group's totals.
-/// Stub: the coder aggregates; every figure is absent and nothing is counted lacking.
 pub fn sum_of(rows: &[Row]) -> Sum {
-    let _ = rows;
-    Sum::default()
+    let n = rows.len() as u64;
+    let mut lacking = Lacking {
+        runs: 0,
+        input_not_cached: 0,
+        input_cached: 0,
+        output: 0,
+        cost_usd: 0,
+        ran_ms: 0,
+    };
+    let mut runs_sum: Option<u64> = None;
+    let mut inc_sum: Option<u64> = None; // input_not_cached
+    let mut cached_sum: Option<u64> = None;
+    let mut output_sum: Option<u64> = None;
+    let mut cost_sum: Option<f64> = None;
+    let mut ran_ms_sum: Option<u64> = None;
+    for r in rows {
+        let f = &r.figures;
+        // runs
+        match f.runs {
+            Some(v) => runs_sum = Some(runs_sum.unwrap_or(0) + v as u64),
+            None => lacking.runs += 1,
+        }
+        // input_not_cached: requires both input and cached
+        match (f.input, f.cached) {
+            (Some(i), Some(c)) => {
+                inc_sum = Some(inc_sum.unwrap_or(0) + i.saturating_sub(c));
+            }
+            _ => lacking.input_not_cached += 1,
+        }
+        // input_cached
+        match f.cached {
+            Some(v) => cached_sum = Some(cached_sum.unwrap_or(0) + v),
+            None => lacking.input_cached += 1,
+        }
+        // output
+        match f.output {
+            Some(v) => output_sum = Some(output_sum.unwrap_or(0) + v),
+            None => lacking.output += 1,
+        }
+        // cost_usd
+        match f.cost_usd {
+            Some(v) => cost_sum = Some(cost_sum.unwrap_or(0.0) + v),
+            None => lacking.cost_usd += 1,
+        }
+        // ran_ms
+        match f.ran_ms {
+            Some(v) => ran_ms_sum = Some(ran_ms_sum.unwrap_or(0) + v),
+            None => lacking.ran_ms += 1,
+        }
+    }
+    let _ = n; // group size is rows.len(), used by the wiring for `lacking`
+    Sum {
+        runs: runs_sum,
+        input_not_cached: inc_sum,
+        input_cached: cached_sum,
+        output: output_sum,
+        cost_usd: cost_sum,
+        ran_ms: ran_ms_sum,
+        lacking,
+    }
 }

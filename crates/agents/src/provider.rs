@@ -153,10 +153,22 @@ impl Figures {
 
 /// What a report gives to keep in the session record (RG-253-2): `None` while the run works
 /// or the report is unread; a later ended run overwrites the figures with its own sums.
-/// Stub: the coder reads the report; `None` is returned whatever the report.
 pub fn figures_of(r: &RunReport) -> Option<Figures> {
-    let _ = r;
-    None
+    if r.end == RunEnd::Working {
+        return None;
+    }
+    let (input, cached, output) = match &r.tokens {
+        Some(t) => (Some(t.input), Some(t.cached), Some(t.output)),
+        None => (None, None, None),
+    };
+    Some(Figures {
+        runs: Some(r.runs),
+        input,
+        cached,
+        output,
+        cost_usd: r.cost_usd,
+        ran_ms: r.ran_ms,
+    })
 }
 
 #[cfg(test)]

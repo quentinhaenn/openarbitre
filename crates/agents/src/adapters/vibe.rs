@@ -50,6 +50,8 @@ struct RunSpec<'a> {
     run_dir: &'a Path,
     /// The mandate prompt: the launch's prompt, the resume's message.
     prompt: &'a str,
+    /// The run's limits (ST-253 RG-253-1): argued into `--max-tokens` and `--time-limit`.
+    limits: RunLimits,
 }
 
 impl Vibe {
@@ -77,6 +79,7 @@ impl Vibe {
             mcp,
             run_dir,
             prompt,
+            limits,
         } = spec;
         let mandate_path = run_dir.join("mandate.md");
         write_file(&mandate_path, &mandate(&state.copy, prompt)).map_err(LaunchError::Refused)?;
@@ -86,6 +89,7 @@ impl Vibe {
             run_dir,
             &mandate_path,
             &state.max_price,
+            limits,
         ));
         let env = run_env(rights, mcp, &state.copy);
         let env_refs: Vec<(&str, Option<&str>)> = env
@@ -534,9 +538,12 @@ fn session_end(vibe: &Path, state: &SessionState) -> RunEnd {
 
 /// The observation words of an end (RG-7): `working` and `finished` as status, the stopped
 /// ends as state, `undetermined` as status; `stopped` when Anvil stopped the session (RG-9).
+/// RG-253-7: a session Anvil stopped reads `stopped` whatever the end of its last run —
+/// the `finished` row becomes no status, state `stopped`, when the state says stopped.
 fn words(end: RunEnd, stopped: bool) -> (Option<&'static str>, Option<&'static str>) {
     match end {
         RunEnd::Working => (Some("busy"), None),
+        RunEnd::Finished if stopped => (None, Some("stopped")),
         RunEnd::Finished => (Some("idle"), None),
         RunEnd::Interrupted | RunEnd::Budget | RunEnd::Quota | RunEnd::Failed => {
             (None, Some(if stopped { "stopped" } else { "failed" }))
@@ -708,13 +715,15 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// RG-4's arguments after the session-id/resume pair, in order.
+/// RG-4's arguments after the session-id/resume pair, in order. The run limits come from the
+/// pilot's setting (ST-253 RG-253-1), never from literals.
 fn tool_args(
     copy: &str,
     rights: &Rights,
     run_dir: &Path,
     mandate: &Path,
     max_price: &str,
+    limits: RunLimits,
 ) -> Vec<String> {
     let mut a = vec!["--approval-policy".into(), rights.policy.into()];
     for t in &rights.tools {
@@ -732,9 +741,9 @@ fn tool_args(
         "--prompt-file".into(),
         mandate.display().to_string(),
         "--time-limit".into(),
-        "3600".into(),
+        limits.time_limit_secs.to_string(),
         "--max-tokens".into(),
-        "20000000".into(),
+        limits.max_tokens.to_string(),
         "--max-price".into(),
         max_price.into(),
     ]);
@@ -877,6 +886,10 @@ impl Launcher for Vibe {
             args.push(e.clone());
         }
         let reference = format!("{REF_PREFIX}{id}");
+        let limits = RunLimits {
+            max_tokens: spec.max_tokens.unwrap_or(20_000_000),
+            time_limit_secs: spec.time_limit_secs.unwrap_or(3600),
+        };
         self.start(
             taken,
             &vibe,
@@ -888,6 +901,7 @@ impl Launcher for Vibe {
                 mcp: &mcp,
                 run_dir: &run_dir,
                 prompt: spec.prompt.as_deref().unwrap_or(""),
+                limits,
             },
         )
     }
@@ -983,9 +997,6 @@ impl Launcher for Vibe {
         message: Option<&str>,
         limits: RunLimits,
     ) -> Result<Resumed, LaunchError> {
-        // Stub (RG-253-1): the coder argues `--max-tokens` and `--time-limit` from `limits`
-        // and the launch spec's, never from the literals of `tool_args`.
-        let _ = limits;
         let id = id_of(reference)
             .ok_or_else(|| LaunchError::Refused(format!("{reference} is not a Vibe reference")))?;
         let vibe = self.sessions.join(&id).join("vibe");
@@ -1035,6 +1046,7 @@ impl Launcher for Vibe {
                 mcp: &mcp,
                 run_dir: &run_dir,
                 prompt: message.unwrap_or(""),
+                limits,
             },
         ) {
             Ok(tool_ref) => Ok(Resumed {
