@@ -81,6 +81,15 @@ impl StoreReviews {
         Self { path }
     }
 
+    /// The store opened once for one reconciliation run (ST-254 RG-254-6): every read of the
+    /// run shares this handle, so the integrity check runs once per run, not once per pull
+    /// request (`all_reviews`, `review_of`, `with`).
+    // Stub: the store is still opened per call, as `at` does.
+    pub(crate) fn open(path: PathBuf) -> Result<Self, ActionError> {
+        let _ = &path;
+        Ok(Self { path })
+    }
+
     /// `f` over the `diff` records; `None` without a store.
     fn with<T>(
         &self,

@@ -771,3 +771,18 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(false)
     }
 }
+
+/// The orphan sweep of one run (ST-254 RG-254-4/5): for each session record that has ended
+/// with a free run lease (da A2: the recorded group in the adapter's `state.json` under
+/// `<data>/sessions/<id>/vibe/`, the lease of its `run.log`), the live processes of its
+/// recorded group are listed (da A9: `ps` and `lsof`, parsed in this wiring) and classified
+/// with `anvil_agents::orphan`. An orphan is stopped one pid at a time (`lease::stop_pid`,
+/// da A1: never the group, re-verified before each signal), a process meeting one condition
+/// only is reported and never signalled, and a process whose group matches no record is never
+/// touched. Each classification is a row `{"session", "pid", "verdict"}` with verdict
+/// `orphan` or `report_only`; the rows are the `orphans` field of the report.
+// Stub: no session is swept, nothing is stopped, no row is reported.
+pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
+    let _ = (data, all);
+    Vec::new()
+}

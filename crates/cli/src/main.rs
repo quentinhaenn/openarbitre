@@ -211,6 +211,7 @@ fn main() {
         std::process::exit(status_line::run(&words[1..]).into());
     }
     modules::exec_envelope_if_asked(&words);
+    modules::turn_if_asked(&words);
     let scan = pre_scan(&words);
     let json = scan.json;
     let serving = words.first() == Some(&"serve");

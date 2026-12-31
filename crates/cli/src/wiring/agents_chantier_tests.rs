@@ -3838,6 +3838,10 @@ mod recovery_decide_tests;
 #[path = "agents_recovery_reconcile_tests.rs"]
 mod recovery_reconcile_tests;
 
+#[cfg(test)]
+#[path = "agents_st254_tests.rs"]
+mod st254_tests;
+
 // CTDD: REF-02, DA-13
 #[test]
 fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays() {

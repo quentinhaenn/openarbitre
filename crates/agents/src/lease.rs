@@ -261,6 +261,30 @@ pub fn stop_group(pgid: i64, path: &Path) -> Stop {
     }
 }
 
+/// The outcome of stopping one classified process (ST-254 RG-254-4, da A1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PidStop {
+    /// Signals were sent and the process is gone (`still` stopped holding).
+    Stopped,
+    /// Still alive after `SIGKILL`.
+    Survives,
+    /// `still` stopped holding before any signal: nothing was sent.
+    Unverified,
+}
+
+/// `SIGTERM`, `STOP_GRACE_SECS` of grace, then `SIGKILL` to the one pid, never the group
+/// (ST-254 RG-254-4, da A1): the orphan sweep stops a classified process only, and `still`
+/// re-verifies it (command line and working folder) immediately before each signal, so a
+/// recycled pid is never signalled. No lease guard, unlike `stop_group`: the sweep runs on a
+/// free lease by definition, so the two-condition classification and `still` are the only
+/// protections (da A1).
+// Stub: nothing is signalled.
+// ponytail: polling `still` at the TICK, as `wait_free` does.
+pub fn stop_pid(pid: i64, still: &dyn Fn() -> bool) -> PidStop {
+    let _ = (pid, still);
+    PidStop::Survives
+}
+
 #[cfg(test)]
 mod tests {
     use super::kill_args;
