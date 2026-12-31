@@ -43,6 +43,9 @@ name = "delegation"
 name = "claude_code"
 
 [[test]]
+name = "cost"
+
+[[test]]
 name = "fixture_atlas"
 
 [[test]]
