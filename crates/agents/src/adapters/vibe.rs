@@ -1232,44 +1232,6 @@ mod tests {
         );
     }
 
-    // CTDD: RG-253-15
-    #[test]
-    fn a_write_session_may_cherry_pick_and_a_read_only_one_may_not() {
-        let has = |r: &Rights, prefix: &str| {
-            r.tool_settings["bash"]["allowlist"]
-                .as_array()
-                .expect("an allowlist")
-                .contains(&json!(prefix))
-        };
-        let r = rights("/w/copy", false, &settings());
-        assert!(
-            has(&r, "git cherry-pick"),
-            "the write allowlist carries git cherry-pick: {}",
-            r.tool_settings["bash"]["allowlist"]
-        );
-        assert!(
-            has(&r, "git -C /w/copy cherry-pick"),
-            "with its git -C form: {}",
-            r.tool_settings["bash"]["allowlist"]
-        );
-        let ro = rights("/w/copy", true, &settings());
-        assert!(
-            !has(&ro, "git cherry-pick"),
-            "a read-only session keeps today's list: {}",
-            ro.tool_settings["bash"]["allowlist"]
-        );
-        assert!(!has(&ro, "git -C /w/copy cherry-pick"));
-        // git push stays always denied
-        let denied = |r: &Rights| {
-            r.tool_settings["bash"]["denylist"]
-                .as_array()
-                .expect("a denylist")
-                .contains(&json!("git push"))
-        };
-        assert!(denied(&r));
-        assert!(denied(&ro));
-    }
-
     #[test]
     fn each_bash_denial_becomes_a_prefix_and_git_push_is_always_denied() {
         let s = json!({"permissions": {"allow": [], "deny": ["Bash(docker:*)"]}});
@@ -1419,4 +1381,46 @@ mod tests {
             assert!(!kept_env(name), "{name}");
         }
     }
+}
+
+// At the top level of the file, not inside `mod tests`: the seal attributes a run by the
+// test's last name segment, and an inline module would prefix the symbol (`tests::`).
+#[cfg(test)]
+// CTDD: RG-253-15
+#[test]
+fn a_write_session_may_cherry_pick_and_a_read_only_one_may_not() {
+    let s = json!({"permissions": {"allow": [], "deny": ["Bash(docker:*)"]}});
+    let has = |r: &Rights, prefix: &str| {
+        r.tool_settings["bash"]["allowlist"]
+            .as_array()
+            .expect("an allowlist")
+            .contains(&json!(prefix))
+    };
+    let r = rights("/w/copy", false, &s);
+    assert!(
+        has(&r, "git cherry-pick"),
+        "the write allowlist carries git cherry-pick: {}",
+        r.tool_settings["bash"]["allowlist"]
+    );
+    assert!(
+        has(&r, "git -C /w/copy cherry-pick"),
+        "with its git -C form: {}",
+        r.tool_settings["bash"]["allowlist"]
+    );
+    let ro = rights("/w/copy", true, &s);
+    assert!(
+        !has(&ro, "git cherry-pick"),
+        "a read-only session keeps today's list: {}",
+        ro.tool_settings["bash"]["allowlist"]
+    );
+    assert!(!has(&ro, "git -C /w/copy cherry-pick"));
+    // git push stays always denied
+    let denied = |r: &Rights| {
+        r.tool_settings["bash"]["denylist"]
+            .as_array()
+            .expect("a denylist")
+            .contains(&json!("git push"))
+    };
+    assert!(denied(&r));
+    assert!(denied(&ro));
 }

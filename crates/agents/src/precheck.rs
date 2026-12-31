@@ -459,60 +459,64 @@ mod tests {
         i.light = false;
         assert_eq!(precheck_code(&i, |_| true), Outcome::default());
     }
+}
 
-    // CTDD: RG-253-14
-    #[test]
-    fn first_error_line_takes_the_first_error_line_of_stderr_then_of_stdout() {
-        // not the first stderr line: cargo prints status lines and warnings to stderr (da A3)
-        assert_eq!(
-            first_error_line(
-                "running 1 test\n",
-                "   Compiling a v0.0.0\nwarning: unused variable\nerror[E0308]: mismatched types\n"
-            ),
-            Some("error[E0308]: mismatched types".to_string())
-        );
-        // no error line on stderr: the first stdout line that starts with error
-        assert_eq!(
-            first_error_line(
-                "error: test failed, to rerun pass `-p a`\n",
-                "warning: unused\n"
-            ),
-            Some("error: test failed, to rerun pass `-p a`".to_string())
-        );
-        // stderr wins over stdout
-        assert_eq!(
-            first_error_line("error: stdout line\n", "error: stderr line\n"),
-            Some("error: stderr line".to_string())
-        );
-        // a line that merely contains the word is not an error line
-        assert_eq!(
-            first_error_line("test result: error\n", "note: error happened\n"),
-            None
-        );
-        // no error line anywhere
-        assert_eq!(
-            first_error_line(
-                "running 1 test\ntest t ... ok\n",
-                "   Compiling a\n    Finished dev\n"
-            ),
-            None
-        );
-        assert_eq!(first_error_line("", ""), None);
-    }
+// At the top level of the file, not inside `mod tests`: the seal attributes a run by the
+// test's last name segment, and an inline module would prefix the symbol (`tests::`).
+#[cfg(test)]
+// CTDD: RG-253-14
+#[test]
+fn first_error_line_takes_the_first_error_line_of_stderr_then_of_stdout() {
+    // not the first stderr line: cargo prints status lines and warnings to stderr (da A3)
+    assert_eq!(
+        first_error_line(
+            "running 1 test\n",
+            "   Compiling a v0.0.0\nwarning: unused variable\nerror[E0308]: mismatched types\n"
+        ),
+        Some("error[E0308]: mismatched types".to_string())
+    );
+    // no error line on stderr: the first stdout line that starts with error
+    assert_eq!(
+        first_error_line(
+            "error: test failed, to rerun pass `-p a`\n",
+            "warning: unused\n"
+        ),
+        Some("error: test failed, to rerun pass `-p a`".to_string())
+    );
+    // stderr wins over stdout
+    assert_eq!(
+        first_error_line("error: stdout line\n", "error: stderr line\n"),
+        Some("error: stderr line".to_string())
+    );
+    // a line that merely contains the word is not an error line
+    assert_eq!(
+        first_error_line("test result: error\n", "note: error happened\n"),
+        None
+    );
+    // no error line anywhere
+    assert_eq!(
+        first_error_line(
+            "running 1 test\ntest t ... ok\n",
+            "   Compiling a\n    Finished dev\n"
+        ),
+        None
+    );
+    assert_eq!(first_error_line("", ""), None);
+}
 
-    // CTDD: RG-253-14
-    #[test]
-    fn first_error_line_is_cut_at_its_bound_with_the_cut_marked() {
-        let long = format!("error: {}", "x".repeat(300));
-        let got = first_error_line("", &long).expect("an error line");
-        assert_eq!(got.chars().count(), ERROR_LINE_MAX + " [cut]".len());
-        assert!(got.starts_with("error: "));
-        assert!(got.ends_with(" [cut]"), "{got:?}");
-        // at the bound exactly: no cut
-        let exact = format!("error: {}", "x".repeat(ERROR_LINE_MAX - "error: ".len()));
-        assert_eq!(first_error_line("", &exact), Some(exact.clone()));
-        // one over: cut
-        let over = format!("{exact}y");
-        assert_eq!(first_error_line("", &over), Some(format!("{exact} [cut]")));
-    }
+#[cfg(test)]
+// CTDD: RG-253-14
+#[test]
+fn first_error_line_is_cut_at_its_bound_with_the_cut_marked() {
+    let long = format!("error: {}", "x".repeat(300));
+    let got = first_error_line("", &long).expect("an error line");
+    assert_eq!(got.chars().count(), ERROR_LINE_MAX + " [cut]".len());
+    assert!(got.starts_with("error: "));
+    assert!(got.ends_with(" [cut]"), "{got:?}");
+    // at the bound exactly: no cut
+    let exact = format!("error: {}", "x".repeat(ERROR_LINE_MAX - "error: ".len()));
+    assert_eq!(first_error_line("", &exact), Some(exact.clone()));
+    // one over: cut
+    let over = format!("{exact}y");
+    assert_eq!(first_error_line("", &over), Some(format!("{exact} [cut]")));
 }
