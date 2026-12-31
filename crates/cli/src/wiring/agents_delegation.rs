@@ -263,7 +263,13 @@ impl<R: Repo> Agents<R> {
         }
         // Stub (RG-253-5): the coder passes the item's budget fact, read from its record and
         // the kept figures of its sessions.
-        let after = after_run(run.end, continued, holder.stopped_by == "pilot", waiting, false);
+        let after = after_run(
+            run.end,
+            continued,
+            holder.stopped_by == "pilot",
+            waiting,
+            false,
+        );
         Ok(Some(Ended {
             session,
             tool_ref,

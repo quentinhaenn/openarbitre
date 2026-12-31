@@ -702,8 +702,18 @@ fn cost_out() -> Vec<Property> {
     fn figure() -> Vec<Property> {
         vec![
             prop("runs", "Runs.", false, int()),
-            prop("input_not_cached", "Input tokens not read from cache.", false, int()),
-            prop("input_cached", "Input tokens read from cache.", false, int()),
+            prop(
+                "input_not_cached",
+                "Input tokens not read from cache.",
+                false,
+                int(),
+            ),
+            prop(
+                "input_cached",
+                "Input tokens read from cache.",
+                false,
+                int(),
+            ),
             prop("output", "Output tokens.", false, int()),
             word("cost_usd", "Cost in dollars, as text.", false),
             prop("ran_ms", "Run time in ms.", false, int()),

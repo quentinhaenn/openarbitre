@@ -299,7 +299,8 @@ mod tests {
         };
         p.stop("vibe-s-1").unwrap();
         p.stop("sim-1").unwrap();
-        p.resume("vibe-s-1", Some("go"), Default::default()).unwrap();
+        p.resume("vibe-s-1", Some("go"), Default::default())
+            .unwrap();
         p.resume("sim-1", None, Default::default()).unwrap();
         assert_eq!(
             p.effective_model("vibe-s-1"),

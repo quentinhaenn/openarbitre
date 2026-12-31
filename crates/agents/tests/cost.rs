@@ -33,8 +33,8 @@ fn full(input: u64, cached: u64, output: u64) -> Figures {
 fn spent_sums_input_not_cached_plus_output_over_the_kept_figures() {
     // red against the stub: nothing is summed yet
     let rows = vec![
-        row("s-1", "codeur", full(100, 60, 20)),  // (100 - 60) + 20 = 60
-        row("s-2", "codeur", full(50, 50, 10)),   // 0 + 10 = 10
+        row("s-1", "codeur", full(100, 60, 20)), // (100 - 60) + 20 = 60
+        row("s-2", "codeur", full(50, 50, 10)),  // 0 + 10 = 10
         row("s-3", "reviewer", Figures::default()), // no figures kept: adds nothing
     ];
     assert_eq!(spent_of(&rows), 70);
@@ -161,7 +161,14 @@ fn run_limits_read_the_stored_values() {
 fn run_limits_default_on_absent_or_invalid_values() {
     let d = RunLimits::default();
     assert_eq!((d.max_tokens, d.time_limit_secs), (20_000_000, 3600));
-    for bad in [None, Some("0"), Some("-1"), Some("x"), Some(""), Some("1.5")] {
+    for bad in [
+        None,
+        Some("0"),
+        Some("-1"),
+        Some("x"),
+        Some(""),
+        Some("1.5"),
+    ] {
         let l = RunLimits::from_texts(bad, bad);
         assert_eq!(
             (l.max_tokens, l.time_limit_secs),

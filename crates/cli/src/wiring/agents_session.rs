@@ -473,6 +473,8 @@ pub(super) struct Rec {
     /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
     pub(super) launching: bool,
     /// The figures kept in the record (ST-253 RG-253-2); all absent when never kept.
+    /// Read by the coder for the spend and the cost read (RG-253-4, 6).
+    #[allow(dead_code)]
     pub(super) figures: anvil_agents::provider::Figures,
 }
 

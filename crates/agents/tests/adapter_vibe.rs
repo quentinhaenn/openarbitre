@@ -1350,7 +1350,9 @@ exit 0
     assert_eq!(report.runs, 1);
     assert_eq!(report.denied, ["Tool call denied: one"]);
 
-    let resumed = adapter.resume("vibe-s-1", Some("continue"), Default::default()).unwrap();
+    let resumed = adapter
+        .resume("vibe-s-1", Some("continue"), Default::default())
+        .unwrap();
     assert_eq!(
         resumed,
         Resumed {
@@ -1622,8 +1624,65 @@ fn a_session_stopped_after_a_finished_run_reads_stopped() {
     assert_eq!(o.status, None, "no status: the session is not idle");
     assert_eq!(o.state.as_deref(), Some("stopped"));
     assert_eq!(mapped, (State::Stopped, false));
-    assert!(!mapped.0.live(), "a stopped session does not count toward the cap");
+    assert!(
+        !mapped.0.live(),
+        "a stopped session does not count toward the cap"
+    );
     // the report is unchanged: the result still says finished
     assert_eq!(report.end, RunEnd::Finished);
-    // a resume makes the session live again: next_run clears stopped (RG-10, unchanged)
+    // the whole chain (a launched run, Anvil's stop, a resume that wakes the session) is
+    // the next test
+}
+
+// CTDD: RG-253-7
+#[test]
+fn a_session_stopped_by_anvil_after_a_finished_run_reads_stopped_and_a_resume_wakes_it() {
+    // the fake writes each run's export finished, as real Vibe does
+    let body = format!("{WRITE_EXPORT}\nexit 0");
+    let f = Fake::new("rg253-stopped-wake", &body);
+    f.set_export_template(base_export("__UUID__"));
+    let adapter = f.adapter();
+    // a run that finished well
+    assert_eq!(adapter.launch(&f.spec()), Ok("vibe-s-1".into()));
+    wait_for("the export of the first run", || {
+        f.run_dir("s-1", 1).join("export.json").exists()
+    });
+    wait_lease_free(&f, "s-1");
+    let (_, mapped, report) = observe(&f, "s-1");
+    assert_eq!(mapped.0, State::Inactive, "a finished run reads idle");
+    assert_eq!(report.end, RunEnd::Finished);
+    // Anvil stops the session after its run ended well (RG-9: no signal on a free lease)
+    adapter.stop("vibe-s-1").unwrap();
+    // red against the stub: a finished run reads idle whatever the stopped state says
+    let (o, mapped, report) = observe(&f, "s-1");
+    assert_eq!(o.status, None, "no status: the session is not idle");
+    assert_eq!(o.state.as_deref(), Some("stopped"));
+    assert_eq!(mapped, (State::Stopped, false));
+    assert!(
+        !mapped.0.live(),
+        "a stopped session does not count toward the cap"
+    );
+    // the report is unchanged: the result still says finished
+    assert_eq!(report.end, RunEnd::Finished);
+    // a resume makes the session live again: next_run clears stopped and the new run reads
+    // by its own end (RG-10, unchanged)
+    let resumed = adapter
+        .resume("vibe-s-1", Some("again"), Default::default())
+        .unwrap();
+    assert_eq!(resumed.tool_ref, "vibe-s-1");
+    assert!(!resumed.copy);
+    wait_for("the export of the second run", || {
+        f.run_dir("s-1", 2).join("export.json").exists()
+    });
+    wait_lease_free(&f, "s-1");
+    let (o, mapped, report) = observe(&f, "s-1");
+    assert_eq!(
+        o.status.as_deref(),
+        Some("idle"),
+        "the new run reads by its own end"
+    );
+    assert_eq!(o.state.as_deref(), None);
+    assert_eq!(mapped.0, State::Inactive);
+    assert!(mapped.0.live(), "a resumed session is live again");
+    assert_eq!(report.end, RunEnd::Finished);
 }

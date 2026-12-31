@@ -17,15 +17,13 @@ use anvil_agents::chantier::{Actor, Entry};
 use anvil_agents::launcher::{LaunchSpec, Launcher};
 use anvil_agents::provider::{RunEnd, RunReport, Tokens};
 use anvil_agents::settings::RunLimits;
-use anvil_core::{
-    Author, Module, ModuleStore, Principal, SimRepo, Status, Value, check_principal,
-};
+use anvil_core::{Author, Module, ModuleStore, Principal, SimRepo, Status, Value, check_principal};
 
 use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
 use super::super::chantier::{BUDGET, COST, LIST, SHOW};
 use super::super::reconcile::RECONCILE;
-use super::super::session::{LAUNCH, RUN_LIMITS};
-use super::super::wake::RESUME;
+use super::super::session::{LAUNCH, REFRESH, RUN_LIMITS};
+use super::super::wake::{RESUME, SEND};
 use super::super::*;
 use crate::store::block_on;
 
@@ -81,6 +79,8 @@ fn plant(f: &Fx, id: &str, c: &str, role: &str, tool: &str, state: &str) -> Stri
         ("state", state.to_string()),
         ("tool", tool.to_string()),
         ("tool_ref", tool_ref.clone()),
+        // the copy the reserve checks before any resume or wake (RG-ST38b-2.2)
+        ("copy", copy.to_string_lossy().into_owned()),
     ] {
         f.put_field("session", id, k, &v);
     }
@@ -450,6 +450,9 @@ fn a_spent_item_refuses_the_hand_launch_and_the_hand_resume() {
     let f = world("rg253-hand-gates");
     f.open(C, "planner").unwrap();
     plant(&f, "s-1", C, "planner", "vibe", "stopped");
+    // the stopped session holds no current attempt: the hand launch reaches the budget
+    // gate, not the launch_exists refusal of a session holding the attempt (RG-208)
+    f.put_field("session", "s-1", "attempt", "");
     plant_figures(&f, "s-1", "100", "0", "0");
     f.put_field("chantier", C, "budget", "100");
     // red against the stub: no gate yet
@@ -478,6 +481,9 @@ fn a_spent_item_plans_no_owed_launch() {
     // a released session of the item spent the budget; no live session holds the attempt
     plant(&f, "s-0", C, "planner", "vibe", "stopped");
     f.put_field("session", "s-0", "released", "1");
+    // it holds no attempt either: the item is owed its launch (RG-216-3 counts the attempt
+    // of every session record, released included)
+    f.put_field("session", "s-0", "attempt", "");
     plant_figures(&f, "s-0", "100", "0", "0");
     f.put_field("chantier", C, "budget", "100");
     // red against the stub: the owed launch is planned and run
@@ -492,6 +498,59 @@ fn a_spent_item_plans_no_owed_launch() {
         .find(|r| txt(r, "chantier") == C)
         .expect("the item is reported in skipped");
     assert_eq!(txt(row, "why"), "budget_spent");
+    // raising the budget lets the item go on: the next reconciliation plans the owed launch
+    f.put_field("chantier", C, "budget", "101");
+    let out = reconcile(&f);
+    assert!(
+        !rows(&out, "launched").is_empty(),
+        "the owed launch runs once the budget is raised: {out:?}"
+    );
+}
+
+// CTDD: RG-253-5
+#[test]
+fn a_spent_item_delivers_no_push_and_raises_no_late_alert() {
+    let f = world("rg253-no-push");
+    f.open(C, "planner").unwrap();
+    plant(&f, "s-1", C, "planner", "vibe", "stopped");
+    plant_figures(&f, "s-1", "100", "0", "0"); // spent 100
+    f.put_field("chantier", C, "budget", "100");
+    // queuing starts no run: the push is queued while spent (da amendment 6)
+    let out = f
+        .run(SEND, &[("id", "s-1"), ("text", "hi")], &[])
+        .expect("the push is queued");
+    let key = txt(&out, "push");
+    // the push is late: older than D_PUSH_MS (ten minutes)
+    f.clock.advance(700_000);
+    // red against the stub: the tick delivers the push and raises the late alert
+    f.run(REFRESH, &[], &[]).expect("refresh");
+    let ps = pushes(&f, "s-1");
+    assert_eq!(ps.len(), 1, "{ps:?}");
+    assert_eq!(
+        ps[0].2, "pending",
+        "the push stays pending while spent: {ps:?}"
+    );
+    assert!(f.sim.resumed().is_empty(), "no resume while spent");
+    assert_eq!(
+        f.field("session", "s-1", "alerts"),
+        "",
+        "no late alert while spent"
+    );
+    assert_eq!(
+        f.field("push", &key, "alerted"),
+        "",
+        "the push is not marked alerted"
+    );
+    // raising the budget lets the item go on: a later tick delivers the pending push
+    f.put_field("chantier", C, "budget", "101");
+    f.run(REFRESH, &[], &[]).expect("refresh");
+    let ps = pushes(&f, "s-1");
+    assert_eq!(ps[0].2, "delivered", "{ps:?}");
+    assert_eq!(
+        f.sim.resumed().len(),
+        1,
+        "the push is delivered once raised"
+    );
 }
 
 // ---- RG-253-6: the cost read ----

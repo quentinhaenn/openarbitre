@@ -254,9 +254,15 @@ fn the_simulator_refuses_a_resume_as_scripted() {
     let sim = SimLauncher::new();
     let r = sim.launch(&spec("an-s-1")).unwrap();
     sim.set_mode(Mode::Refuse("no".into()));
-    assert_eq!(sim.resume(&r, None, Default::default()), Err(LaunchError::Refused("no".into())));
+    assert_eq!(
+        sim.resume(&r, None, Default::default()),
+        Err(LaunchError::Refused("no".into()))
+    );
     sim.set_mode(Mode::Untrusted);
-    assert_eq!(sim.resume(&r, None, Default::default()), Err(LaunchError::Untrusted));
+    assert_eq!(
+        sim.resume(&r, None, Default::default()),
+        Err(LaunchError::Untrusted)
+    );
 }
 
 #[test]

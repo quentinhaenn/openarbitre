@@ -935,7 +935,7 @@ fn row_5_two_continuations_or_a_lost_last_one_hold() {
             Continued { sent, last_lost },
             false,
             false,
-            false
+            false,
         )
     };
     assert_eq!(

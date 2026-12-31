@@ -178,12 +178,7 @@ mod tests {
             ran_ms: Some(1000),
         };
         let fields = f.fields();
-        let get = |k: &str| {
-            fields
-                .iter()
-                .find(|(n, _)| *n == k)
-                .map(|(_, v)| v.clone())
-        };
+        let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
         assert_eq!(Figures::of_texts(get), f);
         // an old record, without the fields, decodes with all absent
         let empty = Figures::of_texts(|_| None);
