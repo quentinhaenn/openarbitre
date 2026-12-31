@@ -416,13 +416,17 @@ pub(super) async fn release_session<S: Store>(
     id: &str,
     report: Option<&anvil_agents::provider::RunReport>,
 ) -> Result<(), ()> {
-    let _ = report;
     let dir = data.join("sessions").join(id);
     // RG-3: a Vibe run still holds its run.log; only a free or missing file lets go.
     if anvil_agents::lease::probe(&dir.join("vibe").join("run.log"))
         != anvil_agents::exec::Probe::Free
     {
         return Err(());
+    }
+    // RG-253-2: keep the report's figures in the record before the private files go.
+    let mut w = Vec::new();
+    if let Some(r) = report {
+        w.extend(super::session::keep_write(id, &anvil_agents::launcher::Read::Seen(r.clone())));
     }
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => {}
@@ -432,7 +436,7 @@ pub(super) async fn release_session<S: Store>(
     if let Some(l) = anvil_agents::lease::session_lease_path(data, id) {
         let _ = std::fs::remove_file(l);
     }
-    let w = record("session", id, vec![("released", "1".into())]);
+    w.extend(record("session", id, vec![("released", "1".into())]));
     view.apply(&w).await.map_err(|_| ())?;
     Ok(())
 }

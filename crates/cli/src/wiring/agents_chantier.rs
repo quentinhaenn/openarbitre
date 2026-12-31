@@ -1206,10 +1206,14 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
         .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
     );
     // RG-252-1, 9, 10: the delegation and the intention of the work item.
+    // RG-253-3: the pilot's token budget, when set.
     if let Value::Object(o) = &mut out {
         o.insert("delegated".into(), Value::Bool(st.rec.delegated()));
         if !st.rec.intent.is_empty() {
             o.insert("intention".into(), Value::Str(st.rec.intent.clone()));
+        }
+        if let Some(b) = st.rec.budget {
+            o.insert("budget".into(), Value::Int(b as i64));
         }
     }
     out
@@ -1230,6 +1234,42 @@ struct Seen {
 pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored) -> Vec<&'a Rec> {
     let of = |x: &&Rec| scope::works_for(reg, x, &st.key, &st.repo);
     all.iter().filter(of).collect()
+}
+
+/// Whether the item's budget is spent (RG-253-4): a budget is set and the spend of the
+/// item's sessions reaches it. The hold is derived, never stored.
+pub(super) fn budget_spent(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> bool {
+    let Some(budget) = st.rec.budget else {
+        return false;
+    };
+    let mine = mine_of(all, reg, st);
+    let rows: Vec<Row> = mine
+        .iter()
+        .map(|r| Row {
+            id: r.id.clone(),
+            role: r.role.clone(),
+            figures: r.figures,
+        })
+        .collect();
+    budget_hold(Some(budget), spent_of(&rows))
+}
+
+/// Whether a chantier record's budget is spent by the sessions of `all` that name it
+/// (RG-253-5). Simpler than `budget_spent`: the sessions carry their `chantier` field.
+pub(super) fn budget_spent_of(c: &anvil_agents::chantier::Chantier, all: &[Rec], name: &str) -> bool {
+    let Some(budget) = c.budget else {
+        return false;
+    };
+    let rows: Vec<Row> = all
+        .iter()
+        .filter(|r| r.chantier == name)
+        .map(|r| Row {
+            id: r.id.clone(),
+            role: r.role.clone(),
+            figures: r.figures,
+        })
+        .collect();
+    budget_hold(Some(budget), spent_of(&rows))
 }
 
 /// The clone the validated change was recorded from: that of the session that submitted the
@@ -2700,6 +2740,32 @@ impl<R: anvil_core::Repo> Agents<R> {
                 o.insert("hold".into(), Value::Str(word.into()));
             }
         }
+        // RG-253-4: the budget hold is derived from the spend, before any other word but
+        // stopped and quota (da amendment 2). The hold is derived, never stored.
+        if st.rec.budget.is_some() {
+            let mine = mine_of(&seen.all, &reg, st);
+            let rows: Vec<Row> = mine
+                .iter()
+                .map(|r| Row {
+                    id: r.id.clone(),
+                    role: r.role.clone(),
+                    figures: r.figures,
+                })
+                .collect();
+            let spent = spent_of(&rows);
+            if budget_hold(st.rec.budget, spent)
+                && let Value::Object(o) = &mut out
+            {
+                // stopped and quota precede the budget; budget precedes runs
+                let current = match o.get("hold") {
+                    Some(Value::Str(s)) => Some(s.as_str()),
+                    _ => None,
+                };
+                if !matches!(current, Some("stopped" | "quota")) {
+                    o.insert("hold".into(), Value::Str("budget".into()));
+                }
+            }
+        }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
             facts.rebind = read;
@@ -2930,6 +2996,23 @@ impl<R: anvil_core::Repo> Agents<R> {
                         facts.after = Some(ended.after);
                         if let After::Hold(word) = ended.after {
                             fields.push(("hold", text(word)));
+                        }
+                    }
+                    // RG-253-4: the budget hold, derived from the spend, after stopped and
+                    // quota but before runs (da amendment 2).
+                    if c.budget.is_some() && !fields.iter().any(|(k, _)| *k == "hold") {
+                        let mine = mine_of(&seen.all, &reg, st);
+                        let rows: Vec<Row> = mine
+                            .iter()
+                            .map(|r| Row {
+                                id: r.id.clone(),
+                                role: r.role.clone(),
+                                figures: r.figures,
+                            })
+                            .collect();
+                        let spent = spent_of(&rows);
+                        if budget_hold(c.budget, spent) {
+                            fields.push(("hold", text("budget")));
                         }
                     }
                     view_part = view_fields(&view(&facts));

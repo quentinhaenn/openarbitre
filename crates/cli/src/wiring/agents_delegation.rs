@@ -261,14 +261,14 @@ impl<R: Repo> Agents<R> {
                 }
             }
         }
-        // Stub (RG-253-5): the coder passes the item's budget fact, read from its record and
-        // the kept figures of its sessions.
+        // RG-253-5: the budget fact, read from the item's record and the kept figures.
+        let budget_spent = super::chantier::budget_spent(st, all, &reg);
         let after = after_run(
             run.end,
             continued,
             holder.stopped_by == "pilot",
             waiting,
-            false,
+            budget_spent,
         );
         Ok(Some(Ended {
             session,

@@ -357,6 +357,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             st.rec
                 .launch_allowed(&rec.role)
                 .map_err(|r| r.to_action_error())?;
+            // RG-253-5: no resume while the budget is spent (da amendment 1).
+            if super::chantier::budget_spent_of(&st.rec, &all, &rec.chantier) {
+                return Err(refuse("budget_spent", "the work item's budget is spent"));
+            }
         }
         let live = siblings(&all, rec, &reg)
             .into_iter()
@@ -1020,12 +1024,20 @@ impl<R: anvil_core::Repo> Agents<R> {
         let data = self.data()?;
         let _lock = lock(&data)?;
         let sessions = recs(&ctx.store).await?;
+        let reg = super::scope::Registry(ctx.projects);
         let mut writes = Vec::new();
         for p in &late {
-            writes.extend(record(PUSH, &p.id, vec![("alerted", "1".into())]));
             let Some(rec) = sessions.iter().find(|r| r.id == p.session) else {
                 continue;
             };
+            // RG-253-5: no late alert while the item's budget is spent; the push stays
+            // pending and is delivered once the pilot raises the budget.
+            if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await? {
+                if super::chantier::budget_spent(&st, &sessions, &reg) {
+                    continue;
+                }
+            }
+            writes.extend(record(PUSH, &p.id, vec![("alerted", "1".into())]));
             let mut alerts = rec.alerts.clone();
             alerts.push((Alert::ReplyUndelivered.as_str().to_string(), now as i64));
             let skip = alerts.len().saturating_sub(KEEP_ALERTS);

@@ -1368,8 +1368,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             .await?;
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
+        let limits = run_limits(&ctx.store).await?;
         let spec = match self
-            .make_copy(&ask, &rec, card, &store, &data, memory)
+            .make_copy(&ask, &rec, card, &store, &data, memory, limits)
             .await
         {
             Ok(spec) => spec,
@@ -1556,6 +1557,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role, ask.expected)
                 .await?;
+            // RG-253-5: no start while the budget is spent.
+            if super::chantier::budget_spent_of(&gate.rec, &all, &ask.chantier) {
+                return Err(refuse("budget_spent", "the work item's budget is spent"));
+            }
             let reg = scope::Registry(ctx.projects);
             let live = cap_count(&all, &reg, &ask.chantier, &ask.repo);
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
@@ -1645,6 +1650,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         store: &Path,
         data: &Path,
         memory: bool,
+        limits: RunLimits,
     ) -> Result<LaunchSpec, ActionError> {
         let failed = |why: String| refuse("copy_failed", why);
         if let Some(parent) = Path::new(&rec.copy).parent() {
@@ -1683,9 +1689,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             tools: card.tools.map(String::from),
             mode: card.mode,
             read_only: card::read_only(card),
-            // Stub (RG-253-1): the coder passes the setting read at the launch.
-            max_tokens: None,
-            time_limit_secs: None,
+            max_tokens: Some(limits.max_tokens),
+            time_limit_secs: Some(limits.time_limit_secs),
         })
     }
 
