@@ -2696,13 +2696,35 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
         // RG-252-9: what follows the ended run of the held session, before the view is computed
+        let mut hold_word: Option<String> = None;
         if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
             facts.after = Some(ended.after);
-            if let After::Hold(word) = ended.after
-                && let Value::Object(o) = &mut out
-            {
-                o.insert("hold".into(), Value::Str(word.into()));
+            if let After::Hold(word) = ended.after {
+                hold_word = Some(word.to_string());
             }
+        }
+        // RG-253-4: the budget hold is derived, never stored; it is served even when
+        // `ended_of` returns nothing (the item is not delegated, or no session holds the
+        // attempt). The display order follows the after_run rows: stopped, quota, budget, runs.
+        if hold_word.is_none() {
+            use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
+            let mine = mine_of(&seen.all, &reg, st);
+            let rows: Vec<CostRow> = mine
+                .iter()
+                .map(|r| CostRow {
+                    id: r.id.clone(),
+                    role: r.role.clone(),
+                    figures: r.figures,
+                })
+                .collect();
+            if budget_hold(st.rec.budget, spent_of(&rows)) {
+                hold_word = Some("budget".to_string());
+            }
+        }
+        if let Some(word) = hold_word
+            && let Value::Object(o) = &mut out
+        {
+            o.insert("hold".into(), Value::Str(word));
         }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
@@ -2936,12 +2958,33 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let g = gather(st, &seen, &reg);
                     let mut facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
                     self.review_facts(ctx, st, &mut facts).await?;
-                    // RG-252-9: the hold of an ended run, before the view is computed
+                    // RG-252-9: the hold of an ended run, before the view is computed.
+                    // RG-253-4: the budget hold is derived; the display order follows the
+                    // after_run rows: stopped, quota, budget, runs.
+                    let mut hold_word: Option<String> = None;
                     if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
                         facts.after = Some(ended.after);
                         if let After::Hold(word) = ended.after {
-                            fields.push(("hold", text(word)));
+                            hold_word = Some(word.to_string());
                         }
+                    }
+                    if hold_word.is_none() {
+                        use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
+                        let mine = mine_of(&seen.all, &reg, st);
+                        let rows: Vec<CostRow> = mine
+                            .iter()
+                            .map(|r| CostRow {
+                                id: r.id.clone(),
+                                role: r.role.clone(),
+                                figures: r.figures,
+                            })
+                            .collect();
+                        if budget_hold(c.budget, spent_of(&rows)) {
+                            hold_word = Some("budget".to_string());
+                        }
+                    }
+                    if let Some(word) = hold_word {
+                        fields.push(("hold", text(&word)));
                     }
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
