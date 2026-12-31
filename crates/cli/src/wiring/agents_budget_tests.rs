@@ -516,6 +516,37 @@ fn a_spent_item_refuses_the_hand_launch_and_the_hand_resume() {
 
 // CTDD: RG-253-5
 #[test]
+fn the_spend_of_a_namesake_item_elsewhere_closes_no_gate() {
+    let mut f = world("rg253-namesake");
+    f.projects = [("p", "/r"), ("q", "/elsewhere")]
+        .map(|(name, repo)| anvil_core::ProjectRef {
+            name: name.into(),
+            repos: vec![repo.into()],
+        })
+        .into();
+    f.open(C, "planner").unwrap();
+    f.put_field("chantier", C, "budget", "100");
+    plant(&f, "s-1", C, "planner", "vibe", "stopped");
+    f.put_field("session", "s-1", "attempt", "");
+    // the item of the same name in another project has spent as much
+    plant(&f, "s-9", C, "planner", "vibe", "stopped");
+    f.put_field("session", "s-9", "repo", "/elsewhere");
+    plant_figures(&f, "s-9", "100", "0", "0");
+    // the hold and both gates read the same sessions
+    assert_eq!(txt(&show(&f, C), "hold"), "");
+    f.run(RESUME, &[("id", "s-1")], &[])
+        .expect("the hand resume is not gated by the namesake");
+    f.put_field("session", "s-1", "state", "stopped");
+    f.run(
+        LAUNCH,
+        &[("chantier", C), ("repo", "/r"), ("role", "planner")],
+        &[],
+    )
+    .expect("the hand launch is not gated by the namesake");
+}
+
+// CTDD: RG-253-5
+#[test]
 fn a_decision_launch_while_spent_is_refused_and_stores_no_refusal() {
     let f = world("rg253-decision-launch");
     f.open(C, "planner").unwrap();
