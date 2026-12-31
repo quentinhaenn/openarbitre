@@ -67,6 +67,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 false,
                 list(string(None)),
             ),
+            word(
+                "why",
+                "The one line of facts why the session has its model (RG-253-9), absent when none.",
+                false,
+            ),
             prop(
                 "handed_over",
                 "True when the session handed something back since launch.",

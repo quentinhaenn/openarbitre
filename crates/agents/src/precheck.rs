@@ -4,6 +4,17 @@
 use crate::sheet::parse_sheet;
 use crate::work::TaskStatus;
 
+/// The bound of a cargo error line kept in a refusal (RG-253-14).
+pub const ERROR_LINE_MAX: usize = 200;
+
+/// The first error line of a cargo run (RG-253-14): the first line of `stderr` that starts
+/// with `error`, else the first line of `stdout` that starts with `error`, cut at
+/// `ERROR_LINE_MAX` characters with the cut marked; `None` when cargo printed no error line.
+pub fn first_error_line(stdout: &str, stderr: &str) -> Option<String> {
+    let _ = (stdout, stderr);
+    None
+}
+
 /// One reason a submit is refused (`precheck_failed`) or warned about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {

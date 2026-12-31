@@ -52,6 +52,7 @@ pub const INBOX_TRIAGE: &str = "agents.inbox.triage";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
 pub const RUN_LIMITS: &str = "agents.settings.run-limits";
 pub const TIER_SET: &str = "agents.settings.tier";
+pub const PROVIDERS: &str = "agents.settings.providers";
 
 pub(super) const CAT: &str = "session";
 const TOKEN_VAR: &str = "ANVIL_SESSION_TOKEN";
@@ -399,6 +400,31 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                         "Seconds of one run.",
                         true,
                         int(1, i64::MAX),
+                    ),
+                ],
+            ))
+        },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                PROVIDERS,
+                "Names the providers a project's code may be sent to (RG-253-8).",
+                vec![
+                    named("project", "Registered project."),
+                    prop(
+                        "providers",
+                        "Unique words among claude and vibe; empty allows none.",
+                        true,
+                        list(string(None)),
+                    ),
+                ],
+                vec![
+                    word("project", "Project set.", true),
+                    prop(
+                        "providers",
+                        "Providers now allowed.",
+                        true,
+                        list(string(None)),
                     ),
                 ],
             ))
@@ -1356,7 +1382,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         if let Some((c, sheet)) = coding {
             let root = Path::new(&ask.repo);
             let sheet = sheet.as_deref();
-            ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store);
+            // Stub (RG-253-15): no fallback head is read yet; the coder reads the session
+            // record of a contested hand-over and adds the `Previous work` block in pack_for.
+            ask.prompt +=
+                &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store, None);
         }
         ask.prompt += &self
             .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id)
@@ -2378,6 +2407,21 @@ pub(super) async fn run_limits_set<S: Store>(
     Ok(object([
         ("max_tokens", Value::Int(limits.max_tokens as i64)),
         ("time_limit_secs", Value::Int(limits.time_limit_secs as i64)),
+    ]))
+}
+
+/// `agents.settings.providers` (pilot only, RG-253-8): stores the canonical-JSON list of
+/// provider words as the field `allowed` of the record `settings` keyed
+/// `key::scoped(project, "providers")`. Stub: it validates and writes nothing until the coder.
+pub(super) async fn providers_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let _ = ctx;
+    let project = s(input, "project");
+    Ok(object([
+        ("project", Value::Str(project)),
+        ("providers", Value::List(vec![])),
     ]))
 }
 

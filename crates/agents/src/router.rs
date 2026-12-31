@@ -58,6 +58,8 @@ pub struct Tiers {
     pub one: Declaration,
     pub two: Declaration,
     pub three: Declaration,
+    /// Tiers the pilot left without a model by setting the word `-` (RG-253-10).
+    pub none: [bool; 3],
 }
 
 impl Tiers {
@@ -77,6 +79,7 @@ impl Tiers {
             one: one(t[0], d.one),
             two: one(t[1], d.two),
             three: one(t[2], d.three),
+            none: [false; 3],
         }
     }
 }
@@ -91,8 +94,19 @@ impl Default for Tiers {
             one: medium("haiku"),
             two: medium("sonnet"),
             three: medium("opus"),
+            none: [false; 3],
         }
     }
+}
+
+/// The declaration of `tier`; `None` when the pilot left the tier without a model (RG-253-10).
+pub fn declaration_of(tiers: &Tiers, tier: Tier) -> Option<Declaration> {
+    let _ = (tiers, tier);
+    Some(match tier {
+        Tier::One => tiers.one.clone(),
+        Tier::Two => tiers.two.clone(),
+        Tier::Three => tiers.three.clone(),
+    })
 }
 
 /// A pin keeps its model and source `Role`, its effort else the tier's; no pin: the tier, source `Router` (RG-137-4).
@@ -165,4 +179,18 @@ pub fn gate(mode: Mode, role: &str, pilot_gesture: bool) -> Result<(), &'static 
         Mode::Economy if role == "setup" || role == "inbox-triager" => Err("quota_economy"),
         _ => Ok(()),
     }
+}
+
+/// The one line of facts why a launch has its model (RG-253-9): role, zone, tests sealed or
+/// not, callers (fan-in), failed passes, quota mode, and the pin or the routed tier and its
+/// source. Facts only: the line never re-decides the choice.
+pub fn why_line(
+    t: &Task,
+    mode: Mode,
+    pin: Option<&Declaration>,
+    tier: Tier,
+    source: ModelSource,
+) -> String {
+    let _ = (t, mode, pin, tier, source);
+    String::new()
 }

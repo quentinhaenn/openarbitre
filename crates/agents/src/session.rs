@@ -133,6 +133,8 @@ pub enum Alert {
     LimitHit,
     /// The turn ended with nothing handed back (ST-194).
     EndedWithoutReturn,
+    /// The ended session waits for the pilot's answer to its decision request (RG-253-13).
+    QuestionWait,
 }
 
 impl Alert {
@@ -146,8 +148,17 @@ impl Alert {
             Alert::ReplyFailed => "reply failed",
             Alert::LimitHit => "limit hit",
             Alert::EndedWithoutReturn => "ended without returning",
+            Alert::QuestionWait => "question waiting",
         }
     }
+}
+
+/// One alert per entry into the wait for the pilot's answer; leaving it re-arms (RG-253-13,
+/// the once-only pattern of `alert_transition`). `(was, now)` gives the flag to store on the
+/// session record and the alert to raise, if any.
+pub fn question_wait(was: bool, now: bool) -> (bool, Option<Alert>) {
+    let _ = was;
+    (now, None)
 }
 
 /// One alert per entry into a state; leaving it re-arms (`prev` = last observed state).

@@ -133,6 +133,8 @@ fn code(i: &Inputs, files: &[&str]) -> Result<String, ()> {
 }
 
 /// The pack text of a codeur's code-phase launch at `base` (`""` when no source gives anything).
+/// `fallback_head` is the head stored on the session record of a contested code hand-over
+/// (RG-253-15); the stub ignores it until the coder adds the `Previous work` block.
 pub(super) fn pack_for(
     root: &Path,
     name: &str,
@@ -140,7 +142,9 @@ pub(super) fn pack_for(
     sheet: Option<&str>,
     base: &str,
     store: &Path,
+    fallback_head: Option<&str>,
 ) -> String {
+    let _ = fallback_head;
     let Some(r) = reads_of(root, name, rec, sheet) else {
         return String::new();
     };

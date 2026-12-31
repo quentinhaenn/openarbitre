@@ -263,12 +263,16 @@ impl<R: Repo> Agents<R> {
         }
         // RG-253-5: the budget fact, read from the item's record and the kept figures.
         let budget_spent = super::chantier::budget_spent(st, all, &reg);
+        // Stub arity (RG-253-12, RG-253-13): the wait still folds the push and the question
+        // together, and no class is read yet; the coder splits them and classifies the run.
         let after = after_run(
             run.end,
             continued,
             holder.stopped_by == "pilot",
             waiting,
             budget_spent,
+            false,
+            anvil_agents::delegation::Class::Unknown,
         );
         Ok(Some(Ended {
             session,

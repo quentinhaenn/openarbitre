@@ -3,6 +3,43 @@
 
 use anvil_core::{Value, decode};
 
+use crate::provider::Provider;
+
+/// The providers a project's code may be sent to (ST-253 RG-253-8): the pilot's setting,
+/// record `settings` keyed `key::scoped(project, "providers")`, field `allowed`. Not set:
+/// as today, both allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AllowedProviders {
+    pub claude: bool,
+    pub vibe: bool,
+}
+
+impl Default for AllowedProviders {
+    fn default() -> Self {
+        Self {
+            claude: true,
+            vibe: true,
+        }
+    }
+}
+
+impl AllowedProviders {
+    /// From the stored canonical-JSON list of provider words; an absent or invalid value
+    /// reads as both allowed (RG-253-8).
+    pub fn from_text(text: Option<&str>) -> Self {
+        let _ = text;
+        Self::default()
+    }
+
+    /// Whether the project's code may go to `p` (RG-253-8).
+    pub fn allows(&self, p: Provider) -> bool {
+        match p {
+            Provider::ClaudeCode => self.claude,
+            Provider::Vibe => self.vibe,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
     pub critical_targets: Vec<String>,

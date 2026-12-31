@@ -330,6 +330,16 @@ fn show_out() -> Vec<Property> {
             false,
             int(),
         ),
+        word(
+            "hold_request",
+            "The decision item the ended session waits for (RG-253-13), absent otherwise.",
+            false,
+        ),
+        word(
+            "why",
+            "The why line of the session holding the current attempt (RG-253-9), absent when none.",
+            false,
+        ),
     ];
     out.extend(view_props());
     out
