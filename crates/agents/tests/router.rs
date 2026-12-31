@@ -387,3 +387,93 @@ fn absent_stored_tier_values_give_the_defaults() {
     let t = Tiers::from_texts(&[(Some("opus"), Some("xhigh")), (None, None), (None, None)]);
     assert_eq!(t.one, decl("opus", Some("xhigh")));
 }
+
+// ---- ST-253 second part: the why line and a tier left without a model ----
+
+// CTDD: RG-253-9
+#[test]
+fn the_why_line_states_the_facts_of_the_choice() {
+    let closed = Task {
+        role: "codeur".into(),
+        has_skeleton: true,
+        zone: Some(Zone::Std),
+        fan_in: Some(0),
+        failed_passes: 2,
+    };
+    assert_eq!(
+        why_line(&closed, Mode::Normal, None, Tier::Two, ModelSource::Router),
+        "role codeur, zone std, tests sealed, callers 0, failed passes 2, quota normal, tier 2 router"
+    );
+    let open = Task {
+        role: "reviewer".into(),
+        has_skeleton: false,
+        zone: Some(Zone::Full),
+        fan_in: None,
+        failed_passes: 0,
+    };
+    assert_eq!(
+        why_line(&open, Mode::Economy, None, Tier::Three, ModelSource::Router),
+        "role reviewer, zone full, tests not sealed, callers unknown, failed passes 0, quota economy, tier 3 router"
+    );
+    // no zone, reserve mode, a launch-named model
+    let bare = Task {
+        role: "planner".into(),
+        has_skeleton: false,
+        zone: None,
+        fan_in: None,
+        failed_passes: 0,
+    };
+    assert_eq!(
+        why_line(&bare, Mode::Reserve, None, Tier::Two, ModelSource::Launch),
+        "role planner, zone none, tests not sealed, callers unknown, failed passes 0, quota reserve, tier 2 launch"
+    );
+    // a pin names its model instead of the tier
+    let pin = decl("opus", Some("high"));
+    assert_eq!(
+        why_line(&closed, Mode::Normal, Some(&pin), Tier::One, ModelSource::Role),
+        "role codeur, zone std, tests sealed, callers 0, failed passes 2, quota normal, pin opus"
+    );
+    // a gen zone and some callers
+    let in_gen = Task {
+        zone: Some(Zone::Gen),
+        fan_in: Some(3),
+        ..closed.clone()
+    };
+    assert_eq!(
+        why_line(&in_gen, Mode::Normal, None, Tier::One, ModelSource::Router),
+        "role codeur, zone gen, tests sealed, callers 3, failed passes 2, quota normal, tier 1 router"
+    );
+}
+
+// CTDD: RG-253-10
+#[test]
+fn a_tier_set_to_the_word_dash_has_no_model_and_the_others_keep_theirs() {
+    let t = Tiers::from_texts(&[
+        (Some("-"), Some("medium")),
+        (Some("sonnet"), Some("high")),
+        (None, None),
+    ]);
+    assert_eq!(t.none, [true, false, false]);
+    assert_eq!(declaration_of(&t, Tier::One), None, "tier 1 has no model");
+    assert_eq!(
+        declaration_of(&t, Tier::Two),
+        Some(decl("sonnet", Some("high")))
+    );
+    assert_eq!(
+        declaration_of(&t, Tier::Three),
+        Some(decl("opus", Some("medium")))
+    );
+    // any other invalid word still reads as the tier's default, not as no model
+    let bad = Tiers::from_texts(&[(Some("-x"), None), (None, None), (None, None)]);
+    assert_eq!(bad.none, [false, false, false]);
+    assert_eq!(
+        declaration_of(&bad, Tier::One),
+        Some(decl("haiku", Some("medium")))
+    );
+    // absent values: every tier keeps its default model
+    let absent = Tiers::from_texts(&[(None, None), (None, None), (None, None)]);
+    assert_eq!(absent.none, [false, false, false]);
+    for tier in [Tier::One, Tier::Two, Tier::Three] {
+        assert!(declaration_of(&absent, tier).is_some(), "{tier:?}");
+    }
+}

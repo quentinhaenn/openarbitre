@@ -136,6 +136,40 @@ mod tests {
     // The RG-253-1 red tests of `RunLimits` live in `crates/agents/tests/cost.rs`, with the
     // other tests of the story: the seal runs them in the integration target.
 
+    // CTDD: RG-253-8
+    #[test]
+    fn allowed_providers_read_the_stored_list_and_fail_open_on_anything_else() {
+        // not set: as today, both allowed
+        let d = AllowedProviders::from_text(None);
+        assert!(d.allows(Provider::ClaudeCode) && d.allows(Provider::Vibe));
+        // a stored list bounds the project to its words
+        let only_claude = AllowedProviders::from_text(Some("[\"claude\"]"));
+        assert!(only_claude.allows(Provider::ClaudeCode));
+        assert!(!only_claude.allows(Provider::Vibe), "vibe is not allowed");
+        let only_vibe = AllowedProviders::from_text(Some("[\"vibe\"]"));
+        assert!(!only_vibe.allows(Provider::ClaudeCode));
+        assert!(only_vibe.allows(Provider::Vibe));
+        let both = AllowedProviders::from_text(Some("[\"claude\",\"vibe\"]"));
+        assert!(both.allows(Provider::ClaudeCode) && both.allows(Provider::Vibe));
+        // empty allowed: no provider is allowed
+        let none = AllowedProviders::from_text(Some("[]"));
+        assert!(!none.allows(Provider::ClaudeCode) && !none.allows(Provider::Vibe));
+        // an absent or invalid value reads as both allowed
+        for bad in [
+            "not json",
+            "{\"claude\":true}",
+            "[\"claude\",\"x\"]",
+            "[\"claude\",\"claude\"]",
+            "42",
+        ] {
+            let a = AllowedProviders::from_text(Some(bad));
+            assert!(
+                a.allows(Provider::ClaudeCode) && a.allows(Provider::Vibe),
+                "{bad:?} reads as both allowed"
+            );
+        }
+    }
+
     #[test]
     fn session_settings_read_whole_values_and_fall_back_on_anything_else() {
         let s = SessionSettings::from_texts(Some("6"), Some("45"), Some("1"));

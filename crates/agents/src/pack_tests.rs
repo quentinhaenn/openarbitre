@@ -130,3 +130,90 @@ fn lines_are_kept_and_escapes_and_tabs_removed() {
         format!("{HEAD}Code:\n```\nabc\nde\n```\n")
     );
 }
+
+// ---- ST-253 RG-253-15: the previous code range ----
+
+/// A `submitted` entry; on one, `base` equals `head`, the commit handed over (RG-76-3).
+fn sub(phase: &str, commit: &str) -> Entry {
+    Entry {
+        kind: "submitted".into(),
+        phase: phase.into(),
+        base: commit.into(),
+        head: commit.into(),
+        ..Entry::default()
+    }
+}
+
+// CTDD: RG-253-15
+#[test]
+fn previous_code_range_reads_its_rows_in_order() {
+    let s1 = sub("skeleton", "aaa");
+    let c1 = sub("code", "bbb");
+    let s2 = sub("skeleton", "ccc");
+    // the current phase is not code
+    assert_eq!(previous_code_range(&[c1.clone()], "skeleton", None), None);
+    assert_eq!(previous_code_range(&[c1.clone()], "review", None), None);
+    // no submitted entry of phase code
+    assert_eq!(previous_code_range(&[s1.clone()], "code", None), None);
+    assert_eq!(previous_code_range(&[], "code", None), None);
+    // no skeleton hand-over after the last code hand-over: the code phase did not
+    // reopen after a new skeleton round
+    assert_eq!(
+        previous_code_range(&[s1.clone(), c1.clone()], "code", None),
+        None
+    );
+    // the range starts at the head of the last skeleton hand-over before the last
+    // code hand-over and ends at the code hand-over, covering every code session
+    // between them
+    assert_eq!(
+        previous_code_range(&[s1.clone(), c1.clone(), s2.clone()], "code", None),
+        Some(("aaa".to_string(), "bbb".to_string()))
+    );
+    // several code hand-overs: the last one and the skeleton hand-over before it
+    let c2 = sub("code", "ddd");
+    let s3 = sub("skeleton", "eee");
+    assert_eq!(
+        previous_code_range(
+            &[s1.clone(), c1.clone(), s2.clone(), c2.clone(), s3.clone()],
+            "code",
+            None
+        ),
+        Some(("ccc".to_string(), "ddd".to_string()))
+    );
+    // a contest (back-skeleton) stores no commit: the fallback head the wiring
+    // stored on the session record is taken
+    let contest = Entry {
+        kind: "submitted".into(),
+        phase: "code".into(),
+        verdict: "back-skeleton".into(),
+        ..Entry::default()
+    };
+    assert_eq!(
+        previous_code_range(
+            &[s1.clone(), contest.clone(), s2.clone()],
+            "code",
+            Some("bbb")
+        ),
+        Some(("aaa".to_string(), "bbb".to_string()))
+    );
+    // no fallback either: none
+    assert_eq!(
+        previous_code_range(&[s1.clone(), contest.clone(), s2.clone()], "code", None),
+        None
+    );
+    // the skeleton hand-over stores no commit: none
+    let bare = Entry {
+        kind: "submitted".into(),
+        phase: "skeleton".into(),
+        ..Entry::default()
+    };
+    assert_eq!(
+        previous_code_range(&[bare, c1.clone(), s2.clone()], "code", None),
+        None
+    );
+    // an empty range names nothing
+    assert_eq!(
+        previous_code_range(&[sub("skeleton", "bbb"), c1.clone(), s2.clone()], "code", None),
+        None
+    );
+}
