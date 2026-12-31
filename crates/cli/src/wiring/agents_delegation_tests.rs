@@ -324,6 +324,38 @@ fn sealed_command_runs_a_src_test_of_a_bin_only_package_with_the_bins() {
 
 // CTDD: RG-252-7
 #[test]
+fn sealed_command_reads_the_targets_of_its_own_package_in_a_workspace() {
+    // `cargo metadata` lists every member: `a` has a lib, `b` only a program
+    let copy = pkg(
+        "workspace",
+        &[
+            (
+                "Cargo.toml",
+                "[workspace]\nresolver = \"2\"\nmembers = [\"crates/a\", \"crates/b\"]\n",
+            ),
+            (
+                "crates/a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.0.0\"\n",
+            ),
+            ("crates/a/src/lib.rs", ""),
+            ("crates/a/src/x.rs", "#[test]\nfn t() {}\n"),
+            (
+                "crates/b/Cargo.toml",
+                "[package]\nname = \"b\"\nversion = \"0.0.0\"\n",
+            ),
+            ("crates/b/src/main.rs", "mod x;\nfn main() {}\n"),
+            ("crates/b/src/x.rs", "#[test]\nfn t() {}\n"),
+        ],
+    );
+    let (_, args) = sealed_command(&copy, "crates/b/src/x.rs#t").expect("a command");
+    assert_eq!(selector(&args), ("--bins".into(), String::new()));
+    let (_, args) = sealed_command(&copy, "crates/a/src/x.rs#t").expect("a command");
+    assert_eq!(selector(&args), ("--lib".into(), String::new()));
+    std::fs::remove_dir_all(&copy).unwrap();
+}
+
+// CTDD: RG-252-7
+#[test]
 fn sealed_command_runs_a_tests_file_with_its_own_program_under_its_target_name() {
     let copy = pkg(
         "own-test",
