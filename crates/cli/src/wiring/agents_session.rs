@@ -16,7 +16,7 @@ use anvil_agents::identity::{self, Standing};
 use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Read};
 use anvil_agents::lease;
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
-use anvil_agents::provider::{Provider, provider_of};
+use anvil_agents::provider::{Provider, RunReport, provider_of};
 use anvil_agents::reconcile::{Prereq, SessionVerbFacts};
 use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
 use anvil_agents::role::Declaration;
@@ -28,7 +28,7 @@ use anvil_agents::session::{
     watched_rules,
 };
 use anvil_agents::session::{EndedAs, Lifecycle};
-use anvil_agents::settings::SessionSettings;
+use anvil_agents::settings::{RunLimits, SessionSettings};
 use anvil_agents::setup;
 use anvil_agents::story;
 use anvil_agents::triage;
@@ -50,6 +50,7 @@ pub const REFRESH: &str = "agents.session.refresh";
 pub const STORY_DRAFT: &str = "agents.story.draft";
 pub const INBOX_TRIAGE: &str = "agents.inbox.triage";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
+pub const RUN_LIMITS: &str = "agents.settings.run-limits";
 pub const TIER_SET: &str = "agents.settings.tier";
 
 pub(super) const CAT: &str = "session";
@@ -377,6 +378,31 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ],
             ))
         },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                RUN_LIMITS,
+                "Sets the limits of one run: its tokens and its seconds (RG-253-1).",
+                vec![
+                    prop("max_tokens", "Tokens of one run.", true, int(1, i64::MAX)),
+                    prop(
+                        "time_limit_secs",
+                        "Seconds of one run.",
+                        true,
+                        int(1, i64::MAX),
+                    ),
+                ],
+                vec![
+                    prop("max_tokens", "Tokens of one run.", true, int(1, i64::MAX)),
+                    prop(
+                        "time_limit_secs",
+                        "Seconds of one run.",
+                        true,
+                        int(1, i64::MAX),
+                    ),
+                ],
+            ))
+        },
     ]
 }
 
@@ -446,6 +472,9 @@ pub(super) struct Rec {
     pub(super) started_at: Option<u64>,
     /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
     pub(super) launching: bool,
+    /// The figures kept in the record (ST-253 RG-253-2); all absent when never kept.
+    /// Read by the spend and the cost read (RG-253-4, 6).
+    pub(super) figures: anvil_agents::provider::Figures,
 }
 
 impl Rec {
@@ -645,6 +674,7 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             ended_by_pilot: t("ended_by_pilot") == "1",
             started_at: t("started_at").parse().ok(),
             launching: t("launching") != "0",
+            figures: anvil_agents::provider::Figures::of_texts(|k| st.text(k)),
         });
     }
     Ok(out)
@@ -702,6 +732,39 @@ pub(super) async fn settings<S: Store>(
         t("a_session_secs").as_deref(),
         t("default_sandbox").as_deref(),
     ))
+}
+
+/// The run limits of the pilot settings record (ST-253 RG-253-1), read at each launch and
+/// each resume.
+pub(super) async fn run_limits<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<RunLimits, ActionError> {
+    let st = view.state("settings", "pilot").await.map_err(map_store)?;
+    let t = |k: &str| st.as_ref().and_then(|s| s.text(k));
+    Ok(RunLimits::from_texts(
+        t("run_max_tokens").as_deref(),
+        t("run_time_limit_secs").as_deref(),
+    ))
+}
+
+/// The write that keeps a seen report's figures in the session record (ST-253 RG-253-2):
+/// the report's figures when its end is not `working`, no write otherwise, through one
+/// helper at every site that reads a report and already writes.
+pub(super) fn keep_write(
+    id: &str,
+    report: &Read<RunReport>,
+) -> Vec<(String, String, anvil_core::Change)> {
+    let Read::Seen(r) = report else {
+        return Vec::new();
+    };
+    let Some(figures) = anvil_agents::provider::figures_of(r) else {
+        return Vec::new();
+    };
+    let fields: Vec<(&str, String)> = figures.fields().into_iter().collect();
+    if fields.is_empty() {
+        return Vec::new();
+    }
+    record("session", id, fields)
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {
@@ -1300,8 +1363,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             .await?;
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
+        let limits = run_limits(&ctx.store).await?;
         let spec = match self
-            .make_copy(&ask, &rec, card, &store, &data, memory)
+            .make_copy(&ask, &rec, card, &store, &data, memory, limits)
             .await
         {
             Ok(spec) => spec,
@@ -1488,6 +1552,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role, ask.expected)
                 .await?;
+            // RG-253-5: no start while the budget is spent.
+            if super::chantier::budget_spent_of(&gate.rec, &all, &ask.chantier) {
+                return Err(refuse("budget_spent", "the work item's budget is spent"));
+            }
             let reg = scope::Registry(ctx.projects);
             let live = cap_count(&all, &reg, &ask.chantier, &ask.repo);
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
@@ -1569,6 +1637,8 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// Steps 4 and 5: the copy, then the private files.
+    // ponytail: group the copy inputs (store, data, memory, limits) when the driver is reshaped
+    #[allow(clippy::too_many_arguments)]
     async fn make_copy(
         &self,
         ask: &Start,
@@ -1577,6 +1647,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         store: &Path,
         data: &Path,
         memory: bool,
+        limits: RunLimits,
     ) -> Result<LaunchSpec, ActionError> {
         let failed = |why: String| refuse("copy_failed", why);
         if let Some(parent) = Path::new(&rec.copy).parent() {
@@ -1615,6 +1686,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             tools: card.tools.map(String::from),
             mode: card.mode,
             read_only: card::read_only(card),
+            max_tokens: Some(limits.max_tokens),
+            time_limit_secs: Some(limits.time_limit_secs),
         })
     }
 
@@ -2275,6 +2348,36 @@ pub(super) async fn session_limit<S: Store>(
             "default_sandbox",
             Value::Str(if cfg.default_sandbox { "yes" } else { "no" }.into()),
         ),
+    ]))
+}
+
+/// `agents.settings.run-limits` (pilot only, RG-253-1): stores `max_tokens` and
+/// `time_limit_secs` as `run_max_tokens` and `run_time_limit_secs` of the pilot settings record.
+pub(super) async fn run_limits_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    let Some(&Value::Int(max_tokens)) = o.get("max_tokens") else {
+        unreachable!("max_tokens is required")
+    };
+    let Some(&Value::Int(time_limit_secs)) = o.get("time_limit_secs") else {
+        unreachable!("time_limit_secs is required")
+    };
+    let fields = vec![
+        ("run_max_tokens", max_tokens.to_string()),
+        ("run_time_limit_secs", time_limit_secs.to_string()),
+    ];
+    ctx.store
+        .apply(&record("settings", "pilot", fields))
+        .await
+        .map_err(map_apply)?;
+    let limits = run_limits(&ctx.store).await?;
+    Ok(object([
+        ("max_tokens", Value::Int(limits.max_tokens as i64)),
+        ("time_limit_secs", Value::Int(limits.time_limit_secs as i64)),
     ]))
 }
 

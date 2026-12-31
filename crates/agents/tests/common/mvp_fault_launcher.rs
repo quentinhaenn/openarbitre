@@ -224,7 +224,12 @@ impl<L: Launcher> Launcher for FaultyLauncher<L> {
         }
     }
 
-    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+    fn resume(
+        &self,
+        reference: &str,
+        message: Option<&str>,
+        limits: anvil_agents::settings::RunLimits,
+    ) -> Result<Resumed, LaunchError> {
         let fault = {
             let mut s = self.lock();
             s.calls.resume += 1;
@@ -232,7 +237,7 @@ impl<L: Launcher> Launcher for FaultyLauncher<L> {
         };
         match fault {
             Some(_) => Err(LaunchError::Refused("sim: resume refused".into())),
-            None => self.inner.resume(reference, message),
+            None => self.inner.resume(reference, message, limits),
         }
     }
 

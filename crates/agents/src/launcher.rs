@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::limit::LimitFact;
 use crate::provider::RunReport;
+use crate::settings::RunLimits;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
@@ -51,6 +52,10 @@ pub struct LaunchSpec {
     pub mode: crate::card::Mode,
     /// Read-only rights of the launch (ST-251 RG-5): no edit tools, `ask` policy.
     pub read_only: bool,
+    /// The run's token limit (ST-253 RG-253-1); `None` reads as today's constant.
+    pub max_tokens: Option<u64>,
+    /// The run's time limit in seconds (ST-253 RG-253-1); `None` reads as today's constant.
+    pub time_limit_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,8 +104,14 @@ pub trait Launcher {
     fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError>;
     fn stop(&self, tool_ref: &str) -> Result<(), String>;
     /// Starts the conversation `reference` again in the background, with `message` as its next
-    /// prompt (ST-38b RG-ST38b-2.3).
-    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError>;
+    /// prompt (ST-38b RG-ST38b-2.3). `limits` are the run's limits (ST-253 RG-253-1); the
+    /// default is today's constants.
+    fn resume(
+        &self,
+        reference: &str,
+        message: Option<&str>,
+        limits: RunLimits,
+    ) -> Result<Resumed, LaunchError>;
     /// The model the conversation's last own turn ran with; `None` = not read (ST-38b RG-ST38b-1.5).
     fn effective_model(&self, tool_session: &str) -> Option<String>;
     /// Latest write time (ms since the epoch) of the conversation and its sub-agents; `None` =
@@ -157,6 +168,8 @@ struct Sim {
     reports: Vec<(String, RunReport)>,
     /// `(reference, message)` of each resume.
     resumed: Vec<(String, Option<String>)>,
+    /// The run limits of each resume (ST-253 RG-253-1).
+    resumed_limits: Vec<RunLimits>,
     reads: usize,
     /// `(read number, session name, status, state, waiting_for)`: applied when that read is made.
     after: Vec<(usize, String, [String; 3])>,
@@ -275,6 +288,11 @@ impl SimLauncher {
         self.with(|s| s.resumed.clone())
     }
 
+    /// The run limits each resume was given (ST-253 RG-253-1).
+    pub fn resumed_limits(&self) -> Vec<RunLimits> {
+        self.with(|s| s.resumed_limits.clone())
+    }
+
     /// The run report of the session `name`, as `report` answers it by tool reference
     /// (ST-251 RG-8); a session without one reads `Read::Unread`.
     pub fn set_report(&self, name: &str, r: RunReport) {
@@ -385,10 +403,16 @@ impl Launcher for SimLauncher {
         })
     }
 
-    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+    fn resume(
+        &self,
+        reference: &str,
+        message: Option<&str>,
+        limits: RunLimits,
+    ) -> Result<Resumed, LaunchError> {
         self.with(|s| {
             s.resumed
                 .push((reference.into(), message.map(String::from)));
+            s.resumed_limits.push(limits);
             match s.mode.clone() {
                 Mode::Refuse(why) => Err(LaunchError::Refused(why)),
                 Mode::Untrusted => Err(LaunchError::Untrusted),

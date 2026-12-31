@@ -164,6 +164,8 @@ struct Gathered {
     items: BTreeMap<String, (String, String, Option<Launch>)>,
     /// Unscoped items that owe a launch and stay read-only (RG-134-4).
     unscoped: Vec<String>,
+    /// Items whose budget is spent; no launch is planned, reported in skipped (RG-253-5).
+    budget_spent: Vec<String>,
     /// Last good read of the tool when older than `D_OBSERVE_SECS` (RG-216-17).
     since: Option<u64>,
 }
@@ -274,6 +276,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 rep.skipped.push(object(row));
             }
         }
+        for name in &g.budget_spent {
+            let row = [("chantier", text(name)), ("why", text("budget_spent"))];
+            rep.skipped.push(object(row));
+        }
         for name in &g.unscoped {
             let row = [("chantier", text(name)), ("why", text(LEGACY_UNSCOPED))];
             rep.skipped.push(object(row));
@@ -330,6 +336,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let since = observed_since(all.iter(), at, now);
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         let mut unscoped = Vec::new();
+        let mut budget_spent_items = Vec::new();
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -355,6 +362,13 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             // a launch goes to the repository's project, which must still be the item's
             let owed = owed.filter(|_| !frozen && !scope::moved(&reg, &row));
+            // RG-253-5: no owed launch while the budget is spent; the item is reported
+            // in skipped with why budget_spent.
+            let budget_spent = super::chantier::budget_spent(&st, &all, &reg);
+            if budget_spent {
+                budget_spent_items.push(row.name.clone());
+            }
+            let owed = if budget_spent { None } else { owed };
             let launch = owed.and(owed_launch(&st.rec, &row.name, story.as_deref()));
             let open = !close_item(&stored_items, &st.decision).is_empty();
             items.push(ItemFacts {
@@ -425,6 +439,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             facts,
             items: info,
             unscoped,
+            budget_spent: budget_spent_items,
             since,
         })
     }

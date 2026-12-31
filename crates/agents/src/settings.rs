@@ -62,9 +62,42 @@ impl SessionSettings {
     }
 }
 
+/// The limits of one run (ST-253 RG-253-1): the pilot's setting, read at each launch and
+/// each resume. The default is today's constants of the Vibe adapter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunLimits {
+    pub max_tokens: u64,
+    pub time_limit_secs: u64,
+}
+
+impl Default for RunLimits {
+    fn default() -> Self {
+        Self {
+            max_tokens: 20_000_000,
+            time_limit_secs: 3600,
+        }
+    }
+}
+
+impl RunLimits {
+    /// From the stored texts of `run_max_tokens` and `run_time_limit_secs` of the pilot
+    /// settings record; an absent or invalid value reads as the default (RG-253-1).
+    pub fn from_texts(max_tokens: Option<&str>, time_limit_secs: Option<&str>) -> Self {
+        let d = Self::default();
+        let whole = |t: Option<&str>| t.and_then(|t| t.parse::<u64>().ok()).filter(|n| *n >= 1);
+        Self {
+            max_tokens: whole(max_tokens).unwrap_or(d.max_tokens),
+            time_limit_secs: whole(time_limit_secs).unwrap_or(d.time_limit_secs),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The RG-253-1 red tests of `RunLimits` live in `crates/agents/tests/cost.rs`, with the
+    // other tests of the story: the seal runs them in the integration target.
 
     #[test]
     fn session_settings_read_whole_values_and_fall_back_on_anything_else() {

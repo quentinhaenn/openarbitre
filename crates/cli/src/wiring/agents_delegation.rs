@@ -261,7 +261,15 @@ impl<R: Repo> Agents<R> {
                 }
             }
         }
-        let after = after_run(run.end, continued, holder.stopped_by == "pilot", waiting);
+        // RG-253-5: the budget fact, read from the item's record and the kept figures.
+        let budget_spent = super::chantier::budget_spent(st, all, &reg);
+        let after = after_run(
+            run.end,
+            continued,
+            holder.stopped_by == "pilot",
+            waiting,
+            budget_spent,
+        );
         Ok(Some(Ended {
             session,
             tool_ref,
@@ -331,7 +339,7 @@ impl<R: Repo> Agents<R> {
                     },
                     &key,
                 );
-                let w = new_push(
+                let mut w = new_push(
                     &key,
                     &ended.session,
                     "system",
@@ -340,6 +348,11 @@ impl<R: Repo> Agents<R> {
                     "pending",
                     now,
                 );
+                // RG-253-2: keep the ended run's figures in its record (amendment 4).
+                w.extend(super::session::keep_write(
+                    &ended.session,
+                    &Read::Seen(ended.run.clone()),
+                ));
                 ctx.store.apply(&w).await.map_err(map_apply)?;
                 Ok(())
             }
@@ -359,3 +372,7 @@ mod tests;
 #[cfg(test)]
 #[path = "agents_delegation_cycle_tests.rs"]
 mod cycle_tests;
+
+#[cfg(test)]
+#[path = "agents_budget_tests.rs"]
+mod budget_tests;

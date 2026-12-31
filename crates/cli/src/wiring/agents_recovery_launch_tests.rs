@@ -444,7 +444,7 @@ fn release_removes_the_lease_file() {
     let id = only(&f);
     assert!(lease_path(&f, &id).exists(), "left after the launch");
     let ctx = f.ctx(None);
-    block_on(super::end::release_session(&f.dir, &ctx.store, &id))
+    block_on(super::end::release_session(&f.dir, &ctx.store, &id, None))
         .unwrap()
         .expect("released");
     assert!(!lease_path(&f, &id).exists());
