@@ -3,10 +3,9 @@
 # crates/cli/src/wiring/agents_session.rs, crates/cli/src/wiring/agents_chantier.rs,
 # crates/cli/src/wiring/agents_pilot.rs.
 # Full here: the pilot settings read (settings.rs), the lock and signalling mechanism the
-# tasks build on (lease.rs, reused but for the per-pid stop of da A1), the session launch
-# environment (vibe.rs), the reconcile wiring that signals processes (agents_reconcile.rs),
-# the command dispatch (main.rs), the store opening and its test seam (store.rs), the
-# pilot-only list.
+# tasks build on (lease.rs, reused unmodified), the session launch environment (vibe.rs),
+# the reconcile wiring that signals processes (agents_reconcile.rs), the command dispatch
+# (main.rs), the store opening and its test seam (store.rs), the pilot-only list.
 Full = ["crates/agents/src/launcher.rs", "crates/agents/src/settings.rs", "crates/agents/src/lease.rs", "crates/agents/src/adapters/vibe.rs", "crates/cli/src/wiring/agents_session.rs", "crates/cli/src/wiring/agents_chantier.rs", "crates/cli/src/wiring/agents_pilot.rs", "crates/cli/src/wiring/agents_reconcile.rs", "crates/cli/src/main.rs", "crates/cli/src/store.rs", "crates/cli/tests/pilot_only/ST-254.txt"]
 Std = ["crates/agents/src/turn.rs", "crates/agents/src/orphan.rs", "crates/agents/Cargo.toml", "crates/cli/src/modules.rs", "crates/cli/src/wiring/agents_turn.rs", "crates/cli/src/wiring/review_port.rs", "crates/cli/src/wiring/agents_delivery.rs", "crates/cli/src/wiring/agents_chantier_tests.rs", "crates/cli/src/wiring/agents_st254_tests.rs", "crates/agents/tests/turn.rs", "crates/agents/tests/orphan.rs", "crates/cli/src/wiring/agents_turn_tests.rs"]
 Gen = ["crates/agents/src/lib.rs", ".ctdd/stories/ST-2542/zones.toml"]

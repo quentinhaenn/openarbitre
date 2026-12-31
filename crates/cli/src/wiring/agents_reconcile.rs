@@ -776,7 +776,7 @@ impl<R: anvil_core::Repo> Agents<R> {
 /// with a free run lease (da A2: the recorded group in the adapter's `state.json` under
 /// `<data>/sessions/<id>/vibe/`, the lease of its `run.log`), the live processes of its
 /// recorded group are listed (da A9: `ps` and `lsof`, parsed in this wiring) and classified
-/// with `anvil_agents::orphan`. An orphan is stopped one pid at a time (`lease::stop_pid`,
+/// with `anvil_agents::orphan`. An orphan is stopped one pid at a time (`orphan::stop_pid`,
 /// da A1: never the group, re-verified before each signal), a process meeting one condition
 /// only is reported and never signalled, and a process whose group matches no record is never
 /// touched. Each classification is a row `{"session", "pid", "verdict"}` with verdict

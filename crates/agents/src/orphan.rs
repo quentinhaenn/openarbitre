@@ -1,7 +1,8 @@
-//! The orphan of an ended session (ST-254 RG-254-4/5): the pure classification, no I/O. The
-//! wiring (the `ps` and `lsof` reads, the signals, the report) is in the `anvil` crate. Why
-//! and ceilings: the sheet of ST-254 and its da (A1: one pid at a time, re-verified; A2: the
-//! recorded group lives in the adapter's state.json; A9: ps and lsof).
+//! The orphan of an ended session (ST-254 RG-254-4/5): the pure classification and the
+//! per-pid stop (da A1), std only. The wiring (the `ps` and `lsof` reads, the sweep, the
+//! report) is in the `anvil` crate. Why and ceilings: the sheet of ST-254 and its da (A1: one
+//! pid at a time, re-verified, never the group, no lease guard; A2: the recorded group lives
+//! in the adapter's state.json; A9: ps and lsof).
 
 use std::path::{Path, PathBuf};
 
@@ -60,4 +61,28 @@ pub fn in_copy(command: &str, cwd: Option<&Path>, copy: &Path) -> bool {
 pub fn classify(live: &Live, rec: &Record) -> Verdict {
     let _ = (live, rec);
     Verdict::NotMine
+}
+
+/// The outcome of stopping one classified process (ST-254 RG-254-4, da A1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PidStop {
+    /// Signals were sent and the process is gone (`still` stopped holding).
+    Stopped,
+    /// Still alive after `SIGKILL`.
+    Survives,
+    /// `still` stopped holding before any signal: nothing was sent.
+    Unverified,
+}
+
+/// `SIGTERM`, `STOP_GRACE_SECS` of grace, then `SIGKILL` to the one pid, never the group
+/// (ST-254 RG-254-4, da A1): the orphan sweep stops a classified process only, and `still`
+/// re-verifies it (command line and working folder) immediately before each signal, so a
+/// recycled pid is never signalled. No lease guard, unlike `lease::stop_group`: the sweep
+/// runs on a free lease by definition, so the two-condition classification and `still` are
+/// the only protections (da A1).
+// Stub: nothing is signalled.
+// ponytail: polling `still` at the TICK, as `lease::wait_free` does.
+pub fn stop_pid(pid: i64, still: &dyn Fn() -> bool) -> PidStop {
+    let _ = (pid, still);
+    PidStop::Survives
 }

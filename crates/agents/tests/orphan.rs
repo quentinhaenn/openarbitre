@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anvil_agents::exec::STOP_GRACE_SECS;
-use anvil_agents::lease::{PidStop, stop_pid};
 use anvil_agents::orphan::*;
 
 fn dir(tag: &str) -> PathBuf {
