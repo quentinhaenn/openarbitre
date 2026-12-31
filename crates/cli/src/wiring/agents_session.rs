@@ -1552,11 +1552,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role, ask.expected)
                 .await?;
+            let reg = scope::Registry(ctx.projects);
             // RG-253-5: no start while the budget is spent.
-            if super::chantier::budget_spent_of(&gate.rec, &all, &ask.chantier) {
+            if super::chantier::budget_spent(gate.rec.budget, &gate.key, &ask.repo, &all, &reg) {
                 return Err(refuse("budget_spent", "the work item's budget is spent"));
             }
-            let reg = scope::Registry(ctx.projects);
             let live = cap_count(&all, &reg, &ask.chantier, &ask.repo);
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
             route = gate.route;

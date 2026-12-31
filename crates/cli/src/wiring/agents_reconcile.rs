@@ -364,7 +364,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             let owed = owed.filter(|_| !frozen && !scope::moved(&reg, &row));
             // RG-253-5: no owed launch while the budget is spent; the item is reported
             // in skipped with why budget_spent.
-            let budget_spent = super::chantier::budget_spent(&st, &all, &reg);
+            let budget_spent =
+                super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &all, &reg);
             if budget_spent {
                 budget_spent_items.push(row.name.clone());
             }

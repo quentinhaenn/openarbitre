@@ -1236,37 +1236,21 @@ pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored
     all.iter().filter(of).collect()
 }
 
-/// Whether the item's budget is spent (RG-253-4): a budget is set and the spend of the
-/// item's sessions reaches it. The hold is derived, never stored.
-pub(super) fn budget_spent(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> bool {
-    let Some(budget) = st.rec.budget else {
-        return false;
-    };
-    let mine = mine_of(all, reg, st);
-    let rows: Vec<anvil_agents::cost::Row> = mine
-        .iter()
-        .map(|r| anvil_agents::cost::Row {
-            id: r.id.clone(),
-            role: r.role.clone(),
-            figures: r.figures,
-        })
-        .collect();
-    anvil_agents::cost::budget_hold(Some(budget), anvil_agents::cost::spent_of(&rows))
-}
-
-/// Whether a chantier record's budget is spent by the sessions of `all` that name it
-/// (RG-253-5). Simpler than `budget_spent`: the sessions carry their `chantier` field.
-pub(super) fn budget_spent_of(
-    c: &anvil_agents::chantier::Chantier,
+/// Whether the item's budget is spent (RG-253-4, RG-253-5): a budget is set and the spend of
+/// the sessions `scope::works_for` gives reaches it. The hold is derived, never stored.
+pub(super) fn budget_spent(
+    budget: Option<u64>,
+    key: &str,
+    repo: &str,
     all: &[Rec],
-    name: &str,
+    reg: &scope::Registry<'_>,
 ) -> bool {
-    let Some(budget) = c.budget else {
+    let Some(budget) = budget else {
         return false;
     };
     let rows: Vec<anvil_agents::cost::Row> = all
         .iter()
-        .filter(|r| r.chantier == name)
+        .filter(|r| scope::works_for(reg, r, key, repo))
         .map(|r| anvil_agents::cost::Row {
             id: r.id.clone(),
             role: r.role.clone(),
@@ -2756,20 +2740,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         // RG-253-4: the budget hold is derived, never stored; it is served even when
         // `ended_of` returns nothing (the item is not delegated, or no session holds the
         // attempt). The display order follows the after_run rows: stopped, quota, budget, runs.
-        if hold_word.is_none() {
-            use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
-            let mine = mine_of(&seen.all, &reg, st);
-            let rows: Vec<CostRow> = mine
-                .iter()
-                .map(|r| CostRow {
-                    id: r.id.clone(),
-                    role: r.role.clone(),
-                    figures: r.figures,
-                })
-                .collect();
-            if budget_hold(st.rec.budget, spent_of(&rows)) {
-                hold_word = Some("budget".to_string());
-            }
+        if hold_word.is_none() && budget_spent(st.rec.budget, &st.key, &st.repo, &seen.all, &reg) {
+            hold_word = Some("budget".to_string());
         }
         if let Some(word) = hold_word
             && let Value::Object(o) = &mut out
@@ -3017,20 +2989,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                             hold_word = Some(word.to_string());
                         }
                     }
-                    if hold_word.is_none() {
-                        use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
-                        let mine = mine_of(&seen.all, &reg, st);
-                        let rows: Vec<CostRow> = mine
-                            .iter()
-                            .map(|r| CostRow {
-                                id: r.id.clone(),
-                                role: r.role.clone(),
-                                figures: r.figures,
-                            })
-                            .collect();
-                        if budget_hold(c.budget, spent_of(&rows)) {
-                            hold_word = Some("budget".to_string());
-                        }
+                    if hold_word.is_none()
+                        && budget_spent(c.budget, &st.key, &st.repo, &seen.all, &reg)
+                    {
+                        hold_word = Some("budget".to_string());
                     }
                     if let Some(word) = hold_word {
                         fields.push(("hold", text(&word)));

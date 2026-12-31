@@ -358,7 +358,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .launch_allowed(&rec.role)
                 .map_err(|r| r.to_action_error())?;
             // RG-253-5: no resume while the budget is spent (da amendment 1).
-            if super::chantier::budget_spent_of(&st.rec, &all, &rec.chantier) {
+            if super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &all, &reg) {
                 return Err(refuse("budget_spent", "the work item's budget is spent"));
             }
         }
@@ -443,7 +443,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             .reserve_resume(ctx, &id, by.as_ref(), Plan::Resume)
             .await?;
         let reference = rec.tool_ref.clone().unwrap_or_default();
-        // Stub (RG-253-1): the coder reads the setting here and at each resume.
         let limits = super::session::run_limits(&ctx.store).await?;
         let answer = self.launcher.resume(&reference, prompt.as_deref(), limits);
         let outcome = answer.clone().map_err(drop);
@@ -950,7 +949,6 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         let reference = rec.tool_ref.clone().unwrap_or_default();
         let mut restore = rec.state;
-        // Stub (RG-253-1): the coder reads the setting here and at each resume.
         let limits = super::session::run_limits(&ctx.store).await?;
         let attempt: Result<Resumed, Attempt> = (|| {
             if plan == Delivery::StopThenWake {
@@ -1039,7 +1037,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             // RG-253-5: no late alert while the item's budget is spent; the push stays
             // pending and is delivered once the pilot raises the budget.
             if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await?
-                && super::chantier::budget_spent(&st, &sessions, &reg)
+                && super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &sessions, &reg)
             {
                 continue;
             }

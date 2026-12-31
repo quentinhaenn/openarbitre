@@ -263,19 +263,8 @@ impl<R: Repo> Agents<R> {
         }
         // RG-253-5: the item's budget fact, read from its record and the kept figures of
         // its sessions.
-        let budget_spent = {
-            use anvil_agents::cost::{Row as CostRow, budget_hold, spent_of};
-            let mine = mine_of(all, &reg, st);
-            let rows: Vec<CostRow> = mine
-                .iter()
-                .map(|r| CostRow {
-                    id: r.id.clone(),
-                    role: r.role.clone(),
-                    figures: r.figures,
-                })
-                .collect();
-            budget_hold(st.rec.budget, spent_of(&rows))
-        };
+        let budget_spent =
+            super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, all, &reg);
         let after = after_run(
             run.end,
             continued,
