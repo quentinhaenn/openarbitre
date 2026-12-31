@@ -473,8 +473,7 @@ pub(super) struct Rec {
     /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
     pub(super) launching: bool,
     /// The figures kept in the record (ST-253 RG-253-2); all absent when never kept.
-    /// Read for the spend and the cost read (RG-253-4, 6) — the cost action reads them.
-    #[allow(dead_code)]
+    /// Read by the spend and the cost read (RG-253-4, 6).
     pub(super) figures: anvil_agents::provider::Figures,
 }
 
@@ -761,17 +760,11 @@ pub(super) fn keep_write(
     let Some(figures) = anvil_agents::provider::figures_of(r) else {
         return Vec::new();
     };
-    figures
-        .fields()
-        .into_iter()
-        .map(|(k, v)| {
-            (
-                CAT.to_string(),
-                id.to_string(),
-                anvil_core::Change::field(k, v.as_bytes()),
-            )
-        })
-        .collect()
+    let fields: Vec<(&str, String)> = figures.fields().into_iter().collect();
+    if fields.is_empty() {
+        return Vec::new();
+    }
+    record("session", id, fields)
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {
@@ -1559,6 +1552,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role, ask.expected)
                 .await?;
+            // RG-253-5: no start while the budget is spent.
+            if super::chantier::budget_spent_of(&gate.rec, &all, &ask.chantier) {
+                return Err(refuse("budget_spent", "the work item's budget is spent"));
+            }
             let reg = scope::Registry(ctx.projects);
             let live = cap_count(&all, &reg, &ask.chantier, &ask.repo);
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
@@ -1640,6 +1637,8 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// Steps 4 and 5: the copy, then the private files.
+    // ponytail: group the copy inputs (store, data, memory, limits) when the driver is reshaped
+    #[allow(clippy::too_many_arguments)]
     async fn make_copy(
         &self,
         ask: &Start,
@@ -2368,12 +2367,6 @@ pub(super) async fn run_limits_set<S: Store>(
     let Some(&Value::Int(time_limit_secs)) = o.get("time_limit_secs") else {
         unreachable!("time_limit_secs is required")
     };
-    if max_tokens < 1 || time_limit_secs < 1 {
-        return Err(ActionError::refusal(
-            "input_invalid",
-            "limits must be integers of at least 1",
-        ));
-    }
     let fields = vec![
         ("run_max_tokens", max_tokens.to_string()),
         ("run_time_limit_secs", time_limit_secs.to_string()),
@@ -2382,9 +2375,10 @@ pub(super) async fn run_limits_set<S: Store>(
         .apply(&record("settings", "pilot", fields))
         .await
         .map_err(map_apply)?;
+    let limits = run_limits(&ctx.store).await?;
     Ok(object([
-        ("max_tokens", Value::Int(max_tokens)),
-        ("time_limit_secs", Value::Int(time_limit_secs)),
+        ("max_tokens", Value::Int(limits.max_tokens as i64)),
+        ("time_limit_secs", Value::Int(limits.time_limit_secs as i64)),
     ]))
 }
 

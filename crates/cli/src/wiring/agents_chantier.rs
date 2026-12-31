@@ -1236,6 +1236,46 @@ pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored
     all.iter().filter(of).collect()
 }
 
+/// Whether the item's budget is spent (RG-253-4): a budget is set and the spend of the
+/// item's sessions reaches it. The hold is derived, never stored.
+pub(super) fn budget_spent(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> bool {
+    let Some(budget) = st.rec.budget else {
+        return false;
+    };
+    let mine = mine_of(all, reg, st);
+    let rows: Vec<anvil_agents::cost::Row> = mine
+        .iter()
+        .map(|r| anvil_agents::cost::Row {
+            id: r.id.clone(),
+            role: r.role.clone(),
+            figures: r.figures,
+        })
+        .collect();
+    anvil_agents::cost::budget_hold(Some(budget), anvil_agents::cost::spent_of(&rows))
+}
+
+/// Whether a chantier record's budget is spent by the sessions of `all` that name it
+/// (RG-253-5). Simpler than `budget_spent`: the sessions carry their `chantier` field.
+pub(super) fn budget_spent_of(
+    c: &anvil_agents::chantier::Chantier,
+    all: &[Rec],
+    name: &str,
+) -> bool {
+    let Some(budget) = c.budget else {
+        return false;
+    };
+    let rows: Vec<anvil_agents::cost::Row> = all
+        .iter()
+        .filter(|r| r.chantier == name)
+        .map(|r| anvil_agents::cost::Row {
+            id: r.id.clone(),
+            role: r.role.clone(),
+            figures: r.figures,
+        })
+        .collect();
+    anvil_agents::cost::budget_hold(Some(budget), anvil_agents::cost::spent_of(&rows))
+}
+
 /// The clone the validated change was recorded from: that of the session that submitted the
 /// entry holding it (after a `rebind`, of the last submission with a change before it). `None`
 /// when that session has no record: unreadable, never the item's repository (RG-208-28).
