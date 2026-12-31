@@ -1,0 +1,15 @@
+# Thresholds of the scored run of the decision diff (AR-5). PROPOSED: frozen once the pilot signs.
+# Definitions: .ctdd/stories/ST-207/02d_scoring.md. Whole percents, or a maximum count.
+schema = 1
+
+[min_percent]
+important_recall = 80
+review_worthy_precision = 70
+sufficient_excerpts = 80
+
+[max_count]
+known_critical_missed = 0
+critical_inferred_shown_as_established = 0
+logic_fragment_classed_mechanical = 0
+unverifiable_reference_published = 0
+fragment_accounting_errors = 0

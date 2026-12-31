@@ -157,9 +157,11 @@
    "started": "2026-12-22T03:19:50+01:00"
   },
   "T-17": {
-   "status": "todo",
-   "note": "wave 2: scored run, thresholds file first (AC-14)",
-   "pr": 5
+   "status": "blocked",
+   "note": "definitions v2; Q-3 to Q-5 accepted 2026-12-22; Q-1 (empty template) and Q-2 pending together",
+   "pr": 5,
+   "at": "2026-12-22T11:49:53+01:00",
+   "started": "2026-12-22T04:42:31+01:00"
   },
   "T-18": {
    "status": "dropped",

@@ -287,3 +287,23 @@ On `02c_wave2b.md` v1, before any code. Verdict: do not start coding. 4 blocking
 | M7 | "cycle documents off" is not fully off | P1, L-2 |
 | Minor | unreadable report, words of I1 and I2, lock directory, `interpret_not_found`, server workers | S8, I1, I2, S6, P2, I3 |
 | L-1 | cost understated; other departures unnamed | L-1 to L-5 |
+
+## PR 2c, scoring definitions (2026-12-22)
+
+Independent Opus reviewer on `02d_scoring.md` v1, by reading only, corpus not opened: **freeze after changes**, 5 blocking, 7 major, 1 minor. All accepted; v2 was not read again by the reviewer.
+
+| Id | Finding | Outcome in v2 |
+|---|---|---|
+| DA-1 | a merged case cannot be interpreted: the snapshot lists open pull requests only | "How a case is run". The product's own actions in a separate store, instead of the proposed second path through the library |
+| DA-2 | a zero count passed when nothing was measured | every metric has a total; M1 |
+| DA-3 | one vague decision matched everything | definition of a match |
+| DA-4 | nothing said which report and group decide, nor how failed runs count | M3, M4, M6 |
+| DA-5 | held-out results could reach agents, by the store or by subtraction | M11, Q-5 |
+| DA-6 | "shown as established" was nearly true by construction | metric reworded, unmatched `high` decisions included |
+| DA-7 | the accounting check could not fail; deleted lines and quotes checked wrongly | both script metrics reworded |
+| DA-8 | mechanical blocks: false failures, and unseen ones | all listed, the pilot decides |
+| DA-9 | reading order biased the judgement and doubled the work | M5, M8 |
+| DA-10 | fixing the tool could use up cases or leak a sheet | M9, M10, M11 |
+| DA-11 | `sufficient_excerpts` had two readings | counted per published decision |
+| DA-12 | signing before the label format is known | Q-1, Q-2 |
+| DA-13 | correct silence was invisible | M7 |
