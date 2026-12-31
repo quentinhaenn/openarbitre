@@ -473,7 +473,10 @@ mod tests {
         );
         // no error line on stderr: the first stdout line that starts with error
         assert_eq!(
-            first_error_line("error: test failed, to rerun pass `-p a`\n", "warning: unused\n"),
+            first_error_line(
+                "error: test failed, to rerun pass `-p a`\n",
+                "warning: unused\n"
+            ),
             Some("error: test failed, to rerun pass `-p a`".to_string())
         );
         // stderr wins over stdout

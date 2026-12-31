@@ -430,7 +430,13 @@ fn the_why_line_states_the_facts_of_the_choice() {
     // a pin names its model instead of the tier
     let pin = decl("opus", Some("high"));
     assert_eq!(
-        why_line(&closed, Mode::Normal, Some(&pin), Tier::One, ModelSource::Role),
+        why_line(
+            &closed,
+            Mode::Normal,
+            Some(&pin),
+            Tier::One,
+            ModelSource::Role
+        ),
         "role codeur, zone std, tests sealed, callers 0, failed passes 2, quota normal, pin opus"
     );
     // a gen zone and some callers

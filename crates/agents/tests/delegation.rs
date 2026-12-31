@@ -1477,9 +1477,8 @@ fn classify_reads_its_rows_in_order() {
         assert_eq!(classify(end, &[], None), Unknown, "{end:?}");
     }
     // a needed denial outranks every end word (da A5: an end Failed with a denial)
-    let denial = vec![
-        "Tool call denied: mcp__anvil__agents_chantier_submit (needs approval)".to_string()
-    ];
+    let denial =
+        vec!["Tool call denied: mcp__anvil__agents_chantier_submit (needs approval)".to_string()];
     assert_eq!(classify(RunEnd::Failed, &denial, None), Permission);
     assert_eq!(classify(RunEnd::Quota, &denial, None), Permission);
     assert_eq!(classify(RunEnd::Finished, &denial, None), Permission);
@@ -1523,7 +1522,10 @@ fn needed_denial_reads_only_an_anvil_action_or_a_file_write() {
         ),
         ("Tool call denied: write_file (needs approval)", true),
         ("Tool call denied: edit (needs approval)", true),
-        ("Tool call denied: file_system.write_file (needs approval)", true),
+        (
+            "Tool call denied: file_system.write_file (needs approval)",
+            true,
+        ),
         (
             "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)",
             false,
@@ -1606,7 +1608,10 @@ fn the_class_rows_of_after_run() {
         After::Hold("stopped")
     );
     // class Budget continues bounded: no row of its own; only a spent item budget holds budget
-    assert_eq!(run(RunEnd::Budget, false, 0, Class::Budget), After::Continue);
+    assert_eq!(
+        run(RunEnd::Budget, false, 0, Class::Budget),
+        After::Continue
+    );
     assert_eq!(
         run(RunEnd::Budget, false, 2, Class::Budget),
         After::Hold("runs")
@@ -1651,11 +1656,20 @@ fn the_question_row_of_after_run() {
         )
     };
     // a decision request waiting for the pilot's answer holds question
-    assert_eq!(wait(false, 0, false, Class::Reasoning), After::Hold("question"));
+    assert_eq!(
+        wait(false, 0, false, Class::Reasoning),
+        After::Hold("question")
+    );
     // the question precedes the runs row
-    assert_eq!(wait(false, 2, false, Class::Reasoning), After::Hold("question"));
+    assert_eq!(
+        wait(false, 2, false, Class::Reasoning),
+        After::Hold("question")
+    );
     // the spent budget precedes the question
-    assert_eq!(wait(true, 0, false, Class::Reasoning), After::Hold("budget"));
+    assert_eq!(
+        wait(true, 0, false, Class::Reasoning),
+        After::Hold("budget")
+    );
     // a push already pending still changes nothing, whatever the question
     assert_eq!(wait(false, 0, true, Class::Reasoning), After::Nothing);
     // the stop and the class rows precede the question

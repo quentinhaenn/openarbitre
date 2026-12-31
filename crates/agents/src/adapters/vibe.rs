@@ -1172,7 +1172,14 @@ mod tests {
         if !read_only {
             // RG-253-15: the coder adds `git cherry-pick` to the write prefixes of rights();
             // this expectation is red until then, so the coder never touches a test.
-            prefixes.extend(["git add", "git commit", "git mv", "git rm", "git cherry-pick", "mkdir"]);
+            prefixes.extend([
+                "git add",
+                "git commit",
+                "git mv",
+                "git rm",
+                "git cherry-pick",
+                "mkdir",
+            ]);
         }
         let mut out = Vec::new();
         for p in prefixes {

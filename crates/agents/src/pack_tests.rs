@@ -151,10 +151,19 @@ fn previous_code_range_reads_its_rows_in_order() {
     let c1 = sub("code", "bbb");
     let s2 = sub("skeleton", "ccc");
     // the current phase is not code
-    assert_eq!(previous_code_range(&[c1.clone()], "skeleton", None), None);
-    assert_eq!(previous_code_range(&[c1.clone()], "review", None), None);
+    assert_eq!(
+        previous_code_range(std::slice::from_ref(&c1), "skeleton", None),
+        None
+    );
+    assert_eq!(
+        previous_code_range(std::slice::from_ref(&c1), "review", None),
+        None
+    );
     // no submitted entry of phase code
-    assert_eq!(previous_code_range(&[s1.clone()], "code", None), None);
+    assert_eq!(
+        previous_code_range(std::slice::from_ref(&s1), "code", None),
+        None
+    );
     assert_eq!(previous_code_range(&[], "code", None), None);
     // no skeleton hand-over after the last code hand-over: the code phase did not
     // reopen after a new skeleton round
@@ -213,7 +222,11 @@ fn previous_code_range_reads_its_rows_in_order() {
     );
     // an empty range names nothing
     assert_eq!(
-        previous_code_range(&[sub("skeleton", "bbb"), c1.clone(), s2.clone()], "code", None),
+        previous_code_range(
+            &[sub("skeleton", "bbb"), c1.clone(), s2.clone()],
+            "code",
+            None
+        ),
         None
     );
 }
