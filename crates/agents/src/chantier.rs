@@ -901,6 +901,9 @@ impl Chantier {
         if !self.intent.is_empty() {
             fields.push(("intent", self.intent.clone()));
         }
+        if let Some(b) = self.budget {
+            fields.push(("budget", b.to_string()));
+        }
         fields
     }
 
