@@ -2892,9 +2892,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let group = |rows: &[CostRow]| -> Value {
             let s = sum_of(rows);
             let mut g = Vec::new();
-            let opt_u64 = |k: &str, v: Option<u64>| {
-                v.map(|n| (k.to_string(), Value::Int(n as i64)))
-            };
+            let opt_u64 =
+                |k: &str, v: Option<u64>| v.map(|n| (k.to_string(), Value::Int(n as i64)));
             if let Some(v) = opt_u64("runs", s.runs) {
                 g.push(v);
             }
