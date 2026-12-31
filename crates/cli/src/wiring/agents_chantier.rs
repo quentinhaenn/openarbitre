@@ -2253,6 +2253,7 @@ enum Program {
 
 fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
     let want = std::fs::canonicalize(copy.join(file)).unwrap_or_else(|_| copy.join(file));
+    let want_manifest = std::fs::canonicalize(manifest).unwrap_or_else(|_| manifest.to_path_buf());
     let out = std::process::Command::new("cargo")
         .args([
             "metadata",
@@ -2268,9 +2269,18 @@ fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
         .filter(|o| o.status.success())
         .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok())
         .and_then(|v| {
+            // cargo lists every workspace member: keep the package of `manifest`.
             v.get("packages")?
                 .as_array()?
-                .first()?
+                .iter()
+                .find(|p| {
+                    p.get("manifest_path")
+                        .and_then(|m| m.as_str())
+                        .is_some_and(|m| {
+                            std::fs::canonicalize(m).unwrap_or_else(|_| PathBuf::from(m))
+                                == want_manifest
+                        })
+                })?
                 .get("targets")?
                 .as_array()
                 .cloned()
