@@ -7,7 +7,6 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The hidden first word (the ST-37 decision 2 pattern): handled before parsing, like `mcp`
 /// and `serve`.
@@ -31,11 +30,14 @@ pub fn real_cargo(path: &OsStr, shim_dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// A lane taken for one heavy command: the lock file, held open across the exec so the
-/// kernel gives the turn back whenever the command ends, killed or not (RG-254-1).
+/// A lane taken for one heavy command (RG-254-1): the lock file held open, so the kernel
+/// gives the turn back whenever the holder ends, killed or not. In the exec path (`prepare`)
+/// its CLOEXEC flag is cleared (da A5) so the execed cargo inherits it; in the in-process
+/// hold (`hold_lane`) it stays as `lease::take` opened it, and dropping the guard gives the
+/// turn back.
 #[derive(Debug)]
 pub struct Lane {
-    /// The lock file, its CLOEXEC flag cleared (da A5) so the execed cargo inherits it.
+    /// The lock file, held open by the holder.
     pub file: File,
     /// The lock file path, for the report and the tests.
     pub path: PathBuf,
@@ -97,16 +99,17 @@ pub fn run(args: &[&str]) -> u8 {
     1
 }
 
-/// The command that runs the sealed tests of a hand-over through the same turn (RG-254-3,
-/// T-5): the running anvil (`std::env::current_exe`) with `turn`, the store (da A5) and
-/// `cargo` with the test arguments, so the sealed tests queue on the same machine-wide locks
-/// as the session commands.
-// Stub: the plain cargo of today.
-pub fn sealed_command(store: &Path, cargo_args: &[String]) -> Command {
-    let _ = store;
-    let mut c = Command::new("cargo");
-    c.args(cargo_args);
-    c
+/// The lane a sealed run holds in process for its whole duration (RG-254-3, T-5 option a,
+/// pilot note of round 3): the caller of `run_sealed` takes the lowest free lane before the
+/// run and drops this guard after it, so the sealed tests queue on the same locks as the
+/// session commands without spawning a second anvil. `run_sealed` keeps its signature (the
+/// sealed REF-01 test stays) and sets the held marker of `anvil_agents::turn::holder_env` on
+/// its cargo, so a nested cargo takes no turn. While every lane is taken, the waiting message
+/// goes to `stderr` and the call polls at the lease tick, as `prepare` does.
+// Stub: no lane is ever taken.
+pub fn hold_lane(data: &Path, lanes: usize, stderr: &mut dyn Write) -> Result<Lane, String> {
+    let _ = (data, lanes, stderr);
+    Err("anvil turn: not implemented yet".into())
 }
 
 #[cfg(test)]

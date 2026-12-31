@@ -1,6 +1,8 @@
-//! ST-254 T-3, T-9: the red tests of the `anvil turn` wiring (RG-254-1..3). Red until the
+//! ST-254 T-3, T-5, T-9: the red tests of the `anvil turn` wiring (RG-254-1..3). Red until the
 //! coder writes the rules; each test is tagged `// CTDD: RG-254-<n>` directly above
-//! `#[test]`. Throwaway processes and folders only.
+//! `#[test]`. Throwaway processes and folders only. T-5 is option a (pilot note of round 3):
+//! the caller of `run_sealed` holds the lane in process through `hold_lane`, no second anvil
+//! is spawned.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -327,25 +329,52 @@ fn cargo_build_jobs_is_set_at_exec_time_unless_present() {
 
 // CTDD: RG-254-3
 #[test]
-fn the_sealed_tests_go_through_the_same_turn() {
-    let store = Path::new("/data/anvil.db");
-    let c = sealed_command(store, &args(&["test", "--lib", "--", "my_test"]));
-    // red against the stub: the plain cargo of today
+fn the_sealed_run_holds_the_lane_in_process_for_its_whole_duration() {
+    let w = world("sealed", "exit 0");
+    // another command holds the only lane: the caller waits and says so on standard error
+    let held = lease::take(&rules::lock_path(&w.data, 0)).expect("the only lane held");
+    let err = Arc::new(Mutex::new(Vec::new()));
+    let (tx, rx) = mpsc::channel();
+    let (data, err2) = (w.data.clone(), err.clone());
+    let handle = std::thread::spawn(move || {
+        let mut sink = Shared(err2);
+        let r = hold_lane(&data, 1, &mut sink);
+        let _ = tx.send(r);
+    });
+    // the waiting message arrives while the lane is held
+    let t0 = Instant::now();
+    loop {
+        if !err.lock().unwrap().is_empty() {
+            break;
+        }
+        // red against the stub: hold_lane refuses at once, nothing is ever written
+        assert!(
+            t0.elapsed() < Duration::from_secs(5),
+            "no waiting message on standard error"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let text = String::from_utf8_lossy(&err.lock().unwrap()).to_string();
+    assert!(text.contains("waiting"), "{text:?}");
+    // the lane freed, the caller takes it for the whole run
+    drop(held);
+    let lane = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the wait ends")
+        .expect("a lane is taken");
+    assert_eq!(lane.path, rules::lock_path(&w.data, 0));
+    // the run in progress: an outside probe sees the lane held
     assert_eq!(
-        c.get_program(),
-        std::env::current_exe().expect("current exe").as_os_str()
+        lease::probe(&lane.path),
+        Probe::Held,
+        "the lane is held during the run"
     );
-    let got: Vec<String> = c
-        .get_args()
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(got.first().map(String::as_str), Some("turn"), "{got:?}");
-    assert!(
-        got.windows(2)
-            .any(|w| w[0] == "--store" && w[1] == "/data/anvil.db"),
-        "the store is passed (da A5): {got:?}"
-    );
-    assert!(got.iter().any(|a| a == "cargo"), "{got:?}");
-    let tail: Vec<&str> = got[got.len() - 4..].iter().map(String::as_str).collect();
-    assert_eq!(tail, vec!["test", "--lib", "--", "my_test"], "{got:?}");
+    // the run ends, the caller drops the guard: the kernel gives the turn back
+    drop(lane);
+    let t1 = Instant::now();
+    while lease::probe(&rules::lock_path(&w.data, 0)) == Probe::Held {
+        assert!(t1.elapsed() < Duration::from_secs(5), "the lane stays held");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    handle.join().unwrap();
 }

@@ -64,9 +64,12 @@ impl Drop for Reaper {
     }
 }
 
-fn sleep(tag: &str) -> (std::process::Child, i64, Reaper) {
-    let child = Command::new("sleep")
-        .arg("30")
+/// A throwaway sleeper in its own process group. A Vibe session hands SIGTERM down ignored
+/// and a plain `sleep` inherits the disposition, so the TERM test would never see it die:
+/// perl resets the handler to the default first (pilot note, round 3).
+fn sleeper(tag: &str) -> (std::process::Child, i64, Reaper) {
+    let child = Command::new("perl")
+        .args(["-e", "$SIG{TERM}=\"DEFAULT\"; sleep 60"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -146,7 +149,7 @@ fn one_condition_only_is_reported_and_never_signalled() {
 // CTDD: RG-254-4
 #[test]
 fn a_cooperative_orphan_dies_on_the_term_within_the_grace() {
-    let (mut child, pid, _reaper) = sleep("term");
+    let (mut child, pid, _reaper) = sleeper("term");
     assert!(alive(pid));
     let t0 = Instant::now();
     // red against the stub: nothing is signalled
@@ -188,7 +191,7 @@ fn a_stubborn_orphan_is_killed_after_the_grace() {
 // CTDD: RG-254-5
 #[test]
 fn a_process_that_no_longer_matches_is_never_signalled() {
-    let (mut child, pid, _reaper) = sleep("unverified");
+    let (mut child, pid, _reaper) = sleeper("unverified");
     assert!(alive(pid));
     // da A1: `still` re-verifies before each signal; a false answer sends nothing
     // red against the stub: the answer is not Unverified
