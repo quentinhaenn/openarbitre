@@ -348,7 +348,7 @@ impl<R: Repo> Agents<R> {
                     "pending",
                     now,
                 );
-                // Stub (RG-253-2): the coder keeps the ended run's figures in its record.
+                // RG-253-2: keep the ended run's figures in its record (amendment 4).
                 w.extend(super::session::keep_write(
                     &ended.session,
                     &Read::Seen(ended.run.clone()),

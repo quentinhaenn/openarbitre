@@ -369,10 +369,27 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
     }
 
     /// The private files go and the record is marked; the conversation is the tool's (A-1).
+    /// RG-253-2: the session's last report is read first, so its figures are kept in the record
+    /// before the private files go (unread or working: nothing is kept).
     fn release<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Result<(), Reason>> {
         Box::pin(async move {
             let store = &self.0.ctx.store;
-            release_session(&self.0.data, store, &r.id, None)
+            let report = self
+                .0
+                .sessions()
+                .await
+                .ok()
+                .and_then(|all| {
+                    all.into_iter()
+                        .find(|s| s.id == r.id)
+                        .and_then(|s| s.tool_ref)
+                })
+                .map(|t| self.0.agents.launcher.report(&t));
+            let seen = match &report {
+                Some(anvil_agents::launcher::Read::Seen(run)) => Some(run),
+                _ => None,
+            };
+            release_session(&self.0.data, store, &r.id, seen)
                 .await
                 .map_err(|()| Reason::Unreadable)
         })
@@ -409,7 +426,7 @@ impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
 
 /// A session's private files go and its record is marked `released` (shared with ST-50 `retire`).
 /// `report` is the session's last read report, whose figures are kept in the record before
-/// the files go (ST-253 RG-253-2). Stub: the coder keeps them; `report` is ignored.
+/// the files go (ST-253 RG-253-2); `None` keeps nothing.
 pub(super) async fn release_session<S: Store>(
     data: &Path,
     view: &ModuleStore<'_, S>,
@@ -426,7 +443,10 @@ pub(super) async fn release_session<S: Store>(
     // RG-253-2: keep the report's figures in the record before the private files go.
     let mut w = Vec::new();
     if let Some(r) = report {
-        w.extend(super::session::keep_write(id, &anvil_agents::launcher::Read::Seen(r.clone())));
+        w.extend(super::session::keep_write(
+            id,
+            &anvil_agents::launcher::Read::Seen(r.clone()),
+        ));
     }
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => {}

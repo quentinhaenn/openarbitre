@@ -59,7 +59,6 @@ pub struct Sum {
 /// The aggregation of one group (RG-253-6): per role and in total. `input_not_cached` is
 /// summed per session (`input − cached`, saturating), not over the group's totals.
 pub fn sum_of(rows: &[Row]) -> Sum {
-    let n = rows.len() as u64;
     let mut lacking = Lacking {
         runs: 0,
         input_not_cached: 0,
@@ -109,7 +108,6 @@ pub fn sum_of(rows: &[Row]) -> Sum {
             None => lacking.ran_ms += 1,
         }
     }
-    let _ = n; // group size is rows.len(), used by the wiring for `lacking`
     Sum {
         runs: runs_sum,
         input_not_cached: inc_sum,

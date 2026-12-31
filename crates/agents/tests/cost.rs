@@ -1,7 +1,6 @@
 //! ST-253 T-1, T-3, T-5: the limits and the cost of a work item (RG-253-1, 2, 4, 6), pure.
-//! Red until the coder writes the rules; each test is tagged `// CTDD: RG-253-<n>` directly
-//! above `#[test]`. The RG-253-1 and RG-253-2 tests live here, in the integration target,
-//! rather than beside the stubs in `src/`.
+//! Each test is tagged `// CTDD: RG-253-<n>` directly above `#[test]`. The RG-253-1 and
+//! RG-253-2 tests live here, in the integration target, rather than beside the rules in `src/`.
 
 use anvil_agents::cost::{Lacking, Row, Sum, budget_hold, spent_of, sum_of};
 use anvil_agents::provider::{Figures, RunEnd, RunReport, Tokens, figures_of};
@@ -31,7 +30,6 @@ fn full(input: u64, cached: u64, output: u64) -> Figures {
 // CTDD: RG-253-4
 #[test]
 fn spent_sums_input_not_cached_plus_output_over_the_kept_figures() {
-    // red against the stub: nothing is summed yet
     let rows = vec![
         row("s-1", "codeur", full(100, 60, 20)), // (100 - 60) + 20 = 60
         row("s-2", "codeur", full(50, 50, 10)),  // 0 + 10 = 10
@@ -46,7 +44,6 @@ fn spent_sums_input_not_cached_plus_output_over_the_kept_figures() {
 // CTDD: RG-253-4
 #[test]
 fn spent_saturates_and_skips_partial_figures() {
-    // red against the stub
     let rows = vec![
         row("s-1", "codeur", full(10, 100, 5)), // cached > input: saturates at 0, + 5
         row(
@@ -65,7 +62,6 @@ fn spent_saturates_and_skips_partial_figures() {
 // CTDD: RG-253-4
 #[test]
 fn the_budget_holds_when_the_spend_reaches_it() {
-    // red against the stub: nothing holds yet
     assert!(!budget_hold(None, 100), "no budget, no hold");
     assert!(!budget_hold(Some(100), 99));
     assert!(budget_hold(Some(100), 100), "the spend reaches the budget");
@@ -79,7 +75,6 @@ fn the_budget_holds_when_the_spend_reaches_it() {
 // CTDD: RG-253-6
 #[test]
 fn the_total_sums_the_figures_and_counts_the_lacking() {
-    // red against the stub: no figure is summed yet
     let rows = vec![
         row("s-1", "codeur", full(100, 60, 20)),
         row(
@@ -115,7 +110,6 @@ fn the_total_sums_the_figures_and_counts_the_lacking() {
 // CTDD: RG-253-6
 #[test]
 fn a_group_where_none_reports_a_figure_serves_it_absent() {
-    // red against the stub: the lacking counts are not counted yet
     let rows = vec![
         row("s-1", "codeur", Figures::default()),
         row("s-2", "codeur", Figures::default()),
@@ -147,7 +141,6 @@ fn a_group_where_none_reports_a_figure_serves_it_absent() {
 // CTDD: RG-253-1
 #[test]
 fn run_limits_read_the_stored_values() {
-    // red against the stub: the stored values are ignored, the default returned
     let l = RunLimits::from_texts(Some("1000"), Some("60"));
     assert_eq!(
         (l.max_tokens, l.time_limit_secs),
@@ -204,7 +197,6 @@ fn report_of(end: RunEnd) -> RunReport {
 // CTDD: RG-253-2
 #[test]
 fn an_ended_report_gives_its_figures_a_working_one_nothing() {
-    // red against the stub: no report gives figures yet
     let f = figures_of(&report_of(RunEnd::Finished)).expect("an ended run gives figures");
     assert_eq!(
         f,
@@ -232,7 +224,6 @@ fn an_ended_report_gives_its_figures_a_working_one_nothing() {
 // CTDD: RG-253-2
 #[test]
 fn absent_facts_stay_absent_never_zero() {
-    // red against the stub: no report gives figures yet
     let mut r = report_of(RunEnd::Finished);
     r.tokens = None;
     r.cost_usd = None;

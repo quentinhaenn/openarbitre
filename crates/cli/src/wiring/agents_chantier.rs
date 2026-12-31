@@ -30,9 +30,10 @@ use anvil_agents::reconcile::{
     Class, Held, HeldRec, StoredRefusal, class_of, decision_check, resume_sessions,
 };
 use anvil_agents::refusal::{
-    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
-    PATCH_UNREADABLE, PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED,
-    PHASE_WAITING, PR_PATCH_CHANGED, REV_STALE, REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
+    BUDGET_SPENT, CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID,
+    LAUNCH_EXISTS, PATCH_UNREADABLE, PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID,
+    PHASE_TRANSITION_REFUSED, PHASE_WAITING, PR_PATCH_CHANGED, REV_STALE, REVIEW_SET, Refusal,
+    SESSION_FENCED, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
@@ -1256,7 +1257,11 @@ pub(super) fn budget_spent(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) 
 
 /// Whether a chantier record's budget is spent by the sessions of `all` that name it
 /// (RG-253-5). Simpler than `budget_spent`: the sessions carry their `chantier` field.
-pub(super) fn budget_spent_of(c: &anvil_agents::chantier::Chantier, all: &[Rec], name: &str) -> bool {
+pub(super) fn budget_spent_of(
+    c: &anvil_agents::chantier::Chantier,
+    all: &[Rec],
+    name: &str,
+) -> bool {
     let Some(budget) = c.budget else {
         return false;
     };
@@ -2889,10 +2894,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut by_role: std::collections::BTreeMap<String, Vec<Row>> =
             std::collections::BTreeMap::new();
         for r in &rows {
-            by_role
-                .entry(r.role.clone())
-                .or_default()
-                .push(r.clone());
+            by_role.entry(r.role.clone()).or_default().push(r.clone());
         }
         let group_value = |sum: &anvil_agents::cost::Sum| -> Value {
             let mut o = Vec::new();
@@ -3305,7 +3307,8 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// RG-216-6: stores `e` as the `launch_refused_*` fields of `name` for `attempt`, under the
     /// lock with the record re-read (M-3); `tries` counts on from the stored refusal. No history
-    /// entry, `rev` unchanged. A hand launch never calls it.
+    /// entry, `rev` unchanged. A hand launch never calls it. RG-253-5: `budget_spent` is never
+    /// stored, so nothing accumulates against the item while the budget is spent.
     pub(super) async fn store_refusal<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -3316,7 +3319,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         if matches!(
             e.id(),
-            LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED
+            BUDGET_SPENT | LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED
         ) {
             return Ok(());
         }

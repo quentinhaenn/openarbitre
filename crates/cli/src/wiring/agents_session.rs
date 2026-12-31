@@ -473,8 +473,7 @@ pub(super) struct Rec {
     /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
     pub(super) launching: bool,
     /// The figures kept in the record (ST-253 RG-253-2); all absent when never kept.
-    /// Read by the coder for the spend and the cost read (RG-253-4, 6).
-    #[allow(dead_code)]
+    /// Read by the spend and the cost read (RG-253-4, 6).
     pub(super) figures: anvil_agents::provider::Figures,
 }
 
@@ -761,11 +760,7 @@ pub(super) fn keep_write(
     let Some(figures) = anvil_agents::provider::figures_of(r) else {
         return Vec::new();
     };
-    let fields: Vec<(&str, String)> = figures
-        .fields()
-        .into_iter()
-        .map(|(k, v)| (k, v))
-        .collect();
+    let fields: Vec<(&str, String)> = figures.fields().into_iter().collect();
     if fields.is_empty() {
         return Vec::new();
     }
@@ -1642,6 +1637,8 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// Steps 4 and 5: the copy, then the private files.
+    // ponytail: group the copy inputs (store, data, memory, limits) when the driver is reshaped
+    #[allow(clippy::too_many_arguments)]
     async fn make_copy(
         &self,
         ask: &Start,

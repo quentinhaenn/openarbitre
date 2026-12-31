@@ -443,7 +443,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             .reserve_resume(ctx, &id, by.as_ref(), Plan::Resume)
             .await?;
         let reference = rec.tool_ref.clone().unwrap_or_default();
-        // Stub (RG-253-1): the coder reads the setting here and at each resume.
+        // RG-253-1: the run limits are read at each resume.
         let limits = super::session::run_limits(&ctx.store).await?;
         let answer = self.launcher.resume(&reference, prompt.as_deref(), limits);
         let outcome = answer.clone().map_err(drop);
@@ -891,6 +891,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let Some(Read::Seen(run)) = report else {
                     continue;
                 };
+                // RG-253-2: the wake's continue check keeps the ended run's figures in the
+                // record (amendment 4); a working run writes nothing.
+                let keep = super::session::keep_write(&rec.id, &Read::Seen(run.clone()));
+                if !keep.is_empty() {
+                    ctx.store.apply(&keep).await.map_err(map_apply)?;
+                }
                 let error = if rec.stopped_by == "pilot" {
                     Some("stopped by the pilot")
                 } else if Some(run.runs) != continue_run(&p.id) {
@@ -944,7 +950,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         let reference = rec.tool_ref.clone().unwrap_or_default();
         let mut restore = rec.state;
-        // Stub (RG-253-1): the coder reads the setting here and at each resume.
+        // RG-253-1: the run limits are read at each resume.
         let limits = super::session::run_limits(&ctx.store).await?;
         let attempt: Result<Resumed, Attempt> = (|| {
             if plan == Delivery::StopThenWake {
@@ -1032,10 +1038,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             };
             // RG-253-5: no late alert while the item's budget is spent; the push stays
             // pending and is delivered once the pilot raises the budget.
-            if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await? {
-                if super::chantier::budget_spent(&st, &sessions, &reg) {
-                    continue;
-                }
+            if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await?
+                && super::chantier::budget_spent(&st, &sessions, &reg)
+            {
+                continue;
             }
             writes.extend(record(PUSH, &p.id, vec![("alerted", "1".into())]));
             let mut alerts = rec.alerts.clone();
