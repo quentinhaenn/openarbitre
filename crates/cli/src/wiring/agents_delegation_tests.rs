@@ -9,12 +9,18 @@ use std::path::{Path, PathBuf};
 
 use anvil_agents::adapters::docker::SimDocker;
 use anvil_agents::chantier::{Actor, Chantier, Entry, State as P, builtin_full};
+use anvil_agents::launcher::LaunchSpec;
+use anvil_agents::provider::{RunEnd, RunReport};
 use anvil_agents::view::{Expects, VerbRow};
-use anvil_core::{Author, Module, ModuleStore, Principal, SimRepo, Value, check_principal};
+use anvil_core::{
+    Author, ItemOp, ItemType, Module, ModuleStore, Principal, Recipient, SimRepo, Status, Value,
+    check_principal,
+};
 use anvil_ctdd::lock::Ran;
 
 use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
 use super::super::chantier::{LIST, SHOW, SUBMIT, outcome_of, sealed_command, verb_value};
+use super::super::pack::pack_for;
 use super::super::reconcile::RECONCILE;
 use super::super::session::token_digest;
 use super::*;
@@ -959,4 +965,357 @@ fn a_contested_test_skips_the_prechecks_and_stores_no_commit() {
     assert_eq!(l.role, "skeleton");
     assert_eq!(l.base, s);
     assert_ne!(l.base, h, "the branch tip is not the skeleton's own commit");
+}
+
+// ---- ST-253 second part: wiring red tests (RG-253-8, 11 to 15) ----
+
+/// The pilot's allowed-providers setting of project `p` (RG-253-8): the canonical-JSON list
+/// in the field `allowed` of `settings` keyed `scoped(p, "providers")`.
+fn allow_providers(f: &Fx, json: &str) {
+    let ctx = f.ctx(None);
+    let key = anvil_agents::key::scoped("p", "providers");
+    let w = record("settings", &key, vec![("allowed", json.to_string())]);
+    block_on(ctx.store.apply(&w)).unwrap().unwrap();
+}
+
+/// The delegation granted on `c` (RG-252-1), written through the domain.
+fn grant(f: &Fx, c: &str) {
+    let mut rec = f.get(c);
+    let at = rec.history.last().map_or(1, |e| e.at + 1);
+    rec.history.push(Entry {
+        at,
+        kind: "delegated".into(),
+        phase: String::new(),
+        by: "pilot".into(),
+        actor: Actor::Pilot,
+        ..Entry::default()
+    });
+    f.put(c, &rec);
+}
+
+/// A planted ended code session `id` of `c` on `tool` with `model`, its tool listing
+/// `an-<id>` as stopped; returns its tool reference.
+fn plant_end(f: &Fx, id: &str, c: &str, tool: &str, model: &str) -> String {
+    let name = format!("an-{id}");
+    let copy = f.dir.join("copy").join(id);
+    std::fs::create_dir_all(&copy).unwrap();
+    let spec = LaunchSpec {
+        name: name.clone(),
+        copy: copy.to_string_lossy().into_owned(),
+        ..LaunchSpec::default()
+    };
+    let tool_ref = f.sim.launch(&spec).expect("the tool accepts");
+    f.sim.script(&name, 0, "", "stopped", "");
+    let attempt = f.get(c).attempt().to_string();
+    for (k, v) in [
+        ("chantier", c.to_string()),
+        ("repo", "/r".to_string()),
+        ("role", "codeur".to_string()),
+        ("phase", "code".to_string()),
+        ("attempt", attempt),
+        ("state", "stopped".to_string()),
+        ("tool", tool.to_string()),
+        ("model", model.to_string()),
+        ("tool_ref", tool_ref.clone()),
+        ("copy", copy.to_string_lossy().into_owned()),
+    ] {
+        f.put_field("session", id, k, &v);
+    }
+    tool_ref
+}
+
+/// A report with `end`, `runs` and `denied`, no figures.
+fn report(end: RunEnd, runs: u32, denied: Vec<String>) -> RunReport {
+    RunReport {
+        end,
+        detail: String::new(),
+        answer: String::new(),
+        model: String::new(),
+        runs,
+        tokens: None,
+        cost_usd: None,
+        ran_ms: None,
+        denied,
+    }
+}
+
+/// The present push records of `session`: `(id, kind, state)`, sorted by id.
+fn pushes(f: &Fx, session: &str) -> Vec<(String, String, String)> {
+    let ctx = f.ctx(None);
+    let rows = block_on(ctx.store.records("push"))
+        .expect("ready")
+        .expect("loads");
+    let mut out: Vec<(String, String, String)> = rows
+        .into_iter()
+        .filter(|(_, st)| st.status == Status::Present)
+        .filter(|(_, st)| st.text("session").as_deref() == Some(session))
+        .map(|(id, st)| {
+            (
+                id,
+                st.text("kind").unwrap_or_default(),
+                st.text("state").unwrap_or_default(),
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn show(f: &Fx, c: &str) -> Value {
+    f.run(SHOW, &[("chantier", c)], &[]).expect("show")
+}
+
+// CTDD: RG-253-8
+#[test]
+fn a_continuation_towards_a_disallowed_provider_waits_and_goes_once_allowed() {
+    let f = world("rg253-continue");
+    f.up_to("c", 3); // code in progress, attempt 4
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    allow_providers(&f, "[\"claude\"]");
+    // red against the stub: the continuation is queued whatever the setting
+    reconcile(&f);
+    assert!(
+        pushes(&f, "s-1").is_empty(),
+        "no push while disallowed: {:?}",
+        pushes(&f, "s-1")
+    );
+    // da A6: meanwhile the item serves no hold; the reconciliation retries the
+    // queueing on each pass, so the continuation fires once the provider is allowed
+    assert_eq!(txt(&show(&f, "c"), "hold"), "");
+    allow_providers(&f, "[\"claude\",\"vibe\"]");
+    reconcile(&f);
+    let ps = pushes(&f, "s-1");
+    assert_eq!(ps.len(), 1, "{ps:?}");
+    assert_eq!(ps[0].1, "continue");
+    assert_eq!(ps[0].2, "pending");
+}
+
+// CTDD: RG-253-11
+// CTDD: RG-253-12
+#[test]
+fn an_ended_run_keeps_its_class_and_only_reasoning_and_red_count() {
+    let f = world("rg253-class");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    reconcile(&f);
+    // red against the stub: no class is kept in the record
+    assert_eq!(f.field("session", "s-1", "class"), "reasoning");
+    // the failed passes of the item count only the kept classes reasoning and red
+    for (id, class) in [
+        ("s-2", "transport"),
+        ("s-3", "red"),
+        ("s-4", ""), // an old record: no class, reads Unknown
+        ("s-5", "quota"),
+    ] {
+        plant_end(&f, id, "c", "vibe", "mistral-large");
+        if !class.is_empty() {
+            f.put_field("session", id, "class", class);
+        }
+    }
+    let ctx = f.ctx(None);
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "codeur", None))
+        .expect("ready")
+        .expect("the gate");
+    // red against the stub: every ended code session without a hand-over counts
+    assert_eq!(gate.route.failed_passes, 2);
+}
+
+// CTDD: RG-253-12
+#[test]
+fn a_run_whose_mandate_was_denied_holds_permission() {
+    let f = world("rg253-permission");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim.set_report(
+        "an-s-1",
+        report(
+            RunEnd::Finished,
+            1,
+            vec!["Tool call denied: mcp__anvil__agents_chantier_submit (needs approval)".into()],
+        ),
+    );
+    reconcile(&f);
+    // red against the stub: the run continues and no hold stands
+    assert!(
+        pushes(&f, "s-1").is_empty(),
+        "no continuation while permission holds: {:?}",
+        pushes(&f, "s-1")
+    );
+    assert_eq!(txt(&show(&f, "c"), "hold"), "permission");
+    // a denied shell call changes nothing: the run continues (guard)
+    let f = world("rg253-shell");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim.set_report(
+        "an-s-1",
+        report(
+            RunEnd::Finished,
+            1,
+            vec!["Tool call denied: file_system.bash (needs approval, which a headless run cannot give)".into()],
+        ),
+    );
+    reconcile(&f);
+    assert_eq!(pushes(&f, "s-1").len(), 1, "{:?}", pushes(&f, "s-1"));
+    assert_eq!(txt(&show(&f, "c"), "hold"), "");
+}
+
+// CTDD: RG-253-13
+#[test]
+fn the_ended_session_waiting_for_an_answer_says_so() {
+    let f = world("rg253-question");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    // a decision request of the session, waiting for the pilot's answer
+    f.put_field("gesture", "g-1", "verified", "1");
+    f.put_field("gesture", "g-1", "session", "s-1");
+    let ctx = f.ctx(None);
+    block_on(ctx.store.apply_items(
+        &[],
+        &[ItemOp::Create {
+            id: Some("g-1".into()),
+            kind: ItemType::PendingDecision,
+            title: "Answer the question".into(),
+            recipient: Recipient::Pilot,
+            origin_object: None,
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options: vec![("a".into(), "A".into())],
+        }],
+    ))
+    .expect("ready")
+    .expect("the item is created");
+    reconcile(&f);
+    reconcile(&f);
+    // no continuation is queued while the question waits (guard: true today too)
+    assert!(pushes(&f, "s-1").is_empty(), "{:?}", pushes(&f, "s-1"));
+    // red against the stub: the wait folds into `waiting` and no hold stands
+    let out = show(&f, "c");
+    assert_eq!(txt(&out, "hold"), "question");
+    assert_eq!(txt(&out, "hold_request"), "g-1");
+    // the pilot's notice fires once for the wait, not once per pass
+    let alerts = f.field("session", "s-1", "alerts");
+    assert_eq!(
+        alerts.matches("question waiting").count(),
+        1,
+        "one alert after two passes: {alerts}"
+    );
+    // the working condition never leads while this hold stands
+    let blocking = obj(&out).get("blocking").expect("a blocking condition");
+    assert_ne!(txt(blocking, "condition"), "working", "{out:?}");
+}
+
+// CTDD: RG-253-14
+#[test]
+fn a_refused_hand_over_carries_cargos_first_error_line() {
+    const LIB_BROKEN: &str = "pub fn f() -> bool { fals }\n";
+    let (f, _copy, _s, _h) = code_world("rg253-error", LIB_BROKEN);
+    let e = submit_code(&f).expect_err("a sealed test that does not compile");
+    assert_eq!(e.id(), "not_compiling");
+    let msg = e.message().to_string();
+    assert!(
+        msg.contains("crates/a/tests/t.rs#t1"),
+        "names the test: {msg}"
+    );
+    // red against the stub: the message names the test, not why cargo failed
+    assert!(msg.contains("error"), "carries cargo's error line: {msg}");
+    assert!(msg.chars().count() <= 300, "bounded: {msg}");
+    // test_not_green keeps today's message: the failing test names say why (guard)
+    let (f, _copy, _s, _h) = code_world("rg253-red", LIB_RED);
+    let e = submit_code(&f).expect_err("a red sealed test");
+    assert_eq!(e.id(), "test_not_green");
+    assert_eq!(
+        e.message(),
+        "sealed tests not green: crates/a/tests/t.rs#t1"
+    );
+}
+
+// CTDD: RG-253-15
+#[test]
+fn a_reopened_code_phase_pack_names_the_previous_range() {
+    fn submitted(phase: &str, base: &str, head: &str, verdict: &str, at: u64) -> Entry {
+        Entry {
+            at,
+            kind: "submitted".into(),
+            phase: phase.into(),
+            by: "s-1".into(),
+            base: base.into(),
+            head: head.into(),
+            verdict: verdict.into(),
+            actor: Actor::of_by("s-1"),
+            ..Entry::default()
+        }
+    }
+    let copy = Copy::new("rg253-pack");
+    let c0 = copy.commit(
+        &[
+            ("crates/a/Cargo.toml", MANIFEST),
+            ("crates/a/src/lib.rs", LIB_STUB),
+            ("crates/a/tests/t.rs", TEST_TAGGED),
+            (".gitignore", GITIGNORE),
+        ],
+        "base",
+    );
+    let s1 = copy.commit(&[("crates/a/src/lib.rs", LIB_RED)], "skeleton");
+    let c2 = copy.commit(&[("crates/a/src/lib.rs", LIB_OK)], "code");
+    let s3 = copy.commit(&[("crates/a/src/lib.rs", LIB_STUB)], "skeleton again");
+    let dir = copy.dir.to_string_lossy().into_owned();
+    // the item: sheet and skeleton validated, code in progress again after the new round
+    let rec_of = |code_entry: Entry| {
+        let mut rec = Chantier::create(&builtin_full(), "system", 1);
+        for p in &mut rec.phases {
+            p.state = match p.name.as_str() {
+                "code" => P::InProgress,
+                "review" => P::Closed,
+                _ => P::Validated,
+            };
+        }
+        rec.history = vec![
+            submitted("sheet", &c0, &c0, "", 2),
+            submitted("skeleton", &s1, &s1, "", 3),
+            code_entry,
+            submitted("skeleton", &s3, &s3, "", 5),
+        ];
+        rec
+    };
+    let store = Path::new("/nonexistent-store");
+    let sentence = format!(
+        "Code was handed over before at commits {s1}..{c2}. Take it back first (git cherry-pick {s1}..{c2}), then make the new sealed tests green."
+    );
+    // red against the stub: the pack names no previous work
+    let rec = rec_of(submitted("code", &c2, &c2, "", 4));
+    let out = pack_for(
+        Path::new(&dir),
+        "st-9",
+        &rec,
+        Some(SHEET_252),
+        &s3,
+        store,
+        None,
+    );
+    assert!(out.contains("Previous work"), "{out}");
+    assert!(out.contains(&sentence), "{out}");
+    // a contest stores no commit: the fallback head stored on the session record is taken
+    let rec = rec_of(submitted("code", "", "", "back-skeleton", 4));
+    let out = pack_for(
+        Path::new(&dir),
+        "st-9",
+        &rec,
+        Some(SHEET_252),
+        &s3,
+        store,
+        Some(&c2),
+    );
+    assert!(out.contains(&sentence), "{out}");
 }
