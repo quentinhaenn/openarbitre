@@ -1098,7 +1098,6 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 | pilot::DEFER
                 | pilot::SETTINGS_SET
                 | pilot::EXEC_LIMIT_SET
-                | pilot::TURN_LANES_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
                 session::LAUNCH => self.session_launch(&input, ctx).await,
                 session::LIST => self.session_list(ctx).await,
