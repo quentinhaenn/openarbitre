@@ -96,7 +96,6 @@ impl RunLimits {
 /// may hold a turn at once across the sessions of one store (da A4). Written by the
 /// pilot-only action `agents.settings.turn-lanes` only; absent or invalid reads as the
 /// default 1.
-// Stub: the stored value is ignored, the default always reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TurnSettings {
     pub turn_lanes: usize,
@@ -112,8 +111,13 @@ impl TurnSettings {
     /// From the stored text of `turn_lanes` (whole, at least 1); an absent or invalid value
     /// reads as the default (RG-254-1).
     pub fn from_texts(turn_lanes: Option<&str>) -> Self {
-        let _ = turn_lanes;
-        Self::default()
+        let d = Self::default();
+        let whole = turn_lanes
+            .and_then(|t| t.parse::<usize>().ok())
+            .filter(|n| *n >= 1);
+        Self {
+            turn_lanes: whole.unwrap_or(d.turn_lanes),
+        }
     }
 }
 

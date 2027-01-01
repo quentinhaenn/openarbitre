@@ -1688,8 +1688,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             read_only: card::read_only(card),
             max_tokens: Some(limits.max_tokens),
             time_limit_secs: Some(limits.time_limit_secs),
-            // Stub (ST-254 RG-254-1): no shim folder yet.
-            turn_shim_dir: None,
+            // ST-254 RG-254-1: the shim folder Anvil writes, prepended to the session PATH.
+            turn_shim_dir: Some(data.join("turn").to_string_lossy().into_owned()),
         })
     }
 

@@ -706,7 +706,6 @@ async fn exec_limit_set<S: Store>(
 }
 
 /// Stores `turn_lanes` (ST-254 RG-254-1), read at each turn; the schema bounds the value.
-// Stub: writes nothing and reads back the default.
 async fn turn_lanes_set<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
@@ -717,8 +716,9 @@ async fn turn_lanes_set<S: Store>(
     let Some(&Value::Int(n)) = o.get("turn_lanes") else {
         unreachable!("turn_lanes is required")
     };
-    let _ = (n, ctx);
-    Ok(object([("turn_lanes", Value::Int(1))]))
+    let w = record("settings", "pilot", vec![("turn_lanes", n.to_string())]);
+    ctx.store.apply(&w).await.map_err(map_apply)?;
+    Ok(object([("turn_lanes", Value::Int(n))]))
 }
 
 #[cfg(test)]

@@ -5,6 +5,13 @@
 //! in the adapter's state.json; A9: ps and lsof).
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::exec::STOP_GRACE_SECS;
+
+/// The poll tick of the stop, as `lease.rs` uses for its own waits.
+const TICK: Duration = Duration::from_millis(50);
 
 /// What a live process looks like to the sweep (RG-254-4): read by the wiring (`ps` for the
 /// group and the command line, `lsof` for the working folder).
@@ -45,22 +52,47 @@ pub enum Verdict {
     NotMine,
 }
 
+/// Whether `c` continues a path component (a letter, digit or `.`, `-`, `_`): a match of the
+/// copy inside a longer component is not the copy (a wrong condition b would kill a process
+/// that only looks related, RG-254-5).
+fn continues_path(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')
+}
+
 /// Whether the command line or the working folder is inside the copy (RG-254-4 condition b):
-/// the copy path appears in the command line, or the working folder is the copy or below it
-/// (a component-wise prefix match on the canonicalized copy path).
-// Stub: nothing is ever inside.
+/// the copy path appears in the command line as a whole path, or the working folder is the
+/// copy or below it (a component-wise prefix match on the canonicalized copy path).
 pub fn in_copy(command: &str, cwd: Option<&Path>, copy: &Path) -> bool {
-    let _ = (command, cwd, copy);
-    false
+    let copy_s = copy.to_string_lossy();
+    let carried = command.match_indices(copy_s.as_ref()).any(|(i, _)| {
+        let before = command[..i].chars().next_back();
+        let after = command[i + copy_s.len()..].chars().next();
+        before.is_none_or(|c| !continues_path(c)) && after.is_none_or(|c| !continues_path(c))
+    });
+    if carried {
+        return true;
+    }
+    cwd.is_some_and(|cwd| cwd.starts_with(copy))
 }
 
 /// The classification of `live` against the session `rec` (RG-254-4/5): both conditions make
 /// an orphan, exactly one a report-only, and a session not ended with a free lease, or
 /// without a recorded group, is never touched.
-// Stub: nothing is ever an orphan.
 pub fn classify(live: &Live, rec: &Record) -> Verdict {
-    let _ = (live, rec);
-    Verdict::NotMine
+    // a session not ended with a free lease, or without a recorded group: never touched
+    if !rec.ended || !rec.lease_free {
+        return Verdict::NotMine;
+    }
+    let Some(pgid) = rec.pgid else {
+        return Verdict::NotMine;
+    };
+    let group = live.pgid == pgid;
+    let copy = in_copy(&live.command, live.cwd.as_deref(), &rec.copy);
+    match (group, copy) {
+        (true, true) => Verdict::Orphan,
+        (true, false) | (false, true) => Verdict::ReportOnly,
+        (false, false) => Verdict::NotMine,
+    }
 }
 
 /// The outcome of stopping one classified process (ST-254 RG-254-4, da A1).
@@ -74,15 +106,53 @@ pub enum PidStop {
     Unverified,
 }
 
+/// Arguments of `kill -SIG <pid>`; none for `pid <= 1` (never init, never a broadcast).
+/// No `--` separator: the BSD `kill` of macOS does not need it for a plain pid, and the
+/// per-pid form is the one the sweep signals (da A1).
+fn pid_args(sig: &str, pid: i64) -> Option<[String; 2]> {
+    (pid > 1).then(|| [format!("-{sig}"), pid.to_string()])
+}
+
+fn signal_pid(sig: &str, pid: i64) -> bool {
+    pid_args(sig, pid).is_some_and(|a| {
+        Command::new("kill")
+            .args(a)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
 /// `SIGTERM`, `STOP_GRACE_SECS` of grace, then `SIGKILL` to the one pid, never the group
 /// (ST-254 RG-254-4, da A1): the orphan sweep stops a classified process only, and `still`
 /// re-verifies it (command line and working folder) immediately before each signal, so a
 /// recycled pid is never signalled. No lease guard, unlike `lease::stop_group`: the sweep
 /// runs on a free lease by definition, so the two-condition classification and `still` are
 /// the only protections (da A1).
-// Stub: nothing is signalled.
 // ponytail: polling `still` at the TICK, as `lease::wait_free` does.
 pub fn stop_pid(pid: i64, still: &dyn Fn() -> bool) -> PidStop {
-    let _ = (pid, still);
-    PidStop::Survives
+    // da A1: `still` re-verifies before each signal; a false answer sends nothing
+    if !still() {
+        return PidStop::Unverified;
+    }
+    signal_pid("TERM", pid);
+    let t0 = Instant::now();
+    while still() && t0.elapsed() < Duration::from_secs(STOP_GRACE_SECS) {
+        std::thread::sleep(TICK);
+    }
+    if !still() {
+        return PidStop::Stopped;
+    }
+    // still holds after the grace: re-verified above, `SIGKILL` the one pid
+    signal_pid("KILL", pid);
+    let t1 = Instant::now();
+    while still() && t1.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(TICK);
+    }
+    if still() {
+        PidStop::Survives
+    } else {
+        PidStop::Stopped
+    }
 }

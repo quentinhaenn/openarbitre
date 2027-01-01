@@ -19,10 +19,8 @@ pub const FAST: [&str; 4] = ["fmt", "metadata", "--version", "tree"];
 pub const WAITING: &str = "anvil turn: all lanes are taken, waiting for a turn\n";
 
 /// Whether `args` (the words after `cargo`) name a fast command (RG-254-2).
-// Stub: nothing is fast yet.
 pub fn is_fast(args: &[String]) -> bool {
-    let _ = args;
-    false
+    args.first().is_some_and(|f| FAST.contains(&f.as_str()))
 }
 
 /// The lock file of lane `n` (RG-254-1): `<data>/turn/locks/<n>.lock`.
@@ -37,18 +35,14 @@ pub fn lock_paths(data: &Path, lanes: usize) -> Vec<PathBuf> {
 
 /// The lowest free lane (RG-254-1): the first `n` whose lock is not taken, `None` when all
 /// are taken.
-// Stub: no lane is ever free.
 pub fn first_free(free: &[bool]) -> Option<usize> {
-    let _ = free;
-    None
+    free.iter().position(|taken| !taken)
 }
 
 /// Whether a cargo under the marker takes no turn (RG-254-1): the marker is present in its
 /// environment.
-// Stub: the marker is never seen.
 pub fn marked(value: Option<&str>) -> bool {
-    let _ = value;
-    false
+    value.is_some()
 }
 
 /// The environment the holder sets on the execed cargo (RG-254-1): the marker.
@@ -58,8 +52,6 @@ pub fn holder_env() -> [(&'static str, &'static str); 1] {
 
 /// `CARGO_BUILD_JOBS` for a session or a sealed run (RG-254-3, da A6): the processor count
 /// divided by the lanes, at least 1.
-// Stub: the lanes are ignored.
 pub fn cargo_build_jobs(processors: usize, lanes: usize) -> usize {
-    let _ = lanes;
-    processors.max(1)
+    (processors / lanes.max(1)).max(1)
 }
