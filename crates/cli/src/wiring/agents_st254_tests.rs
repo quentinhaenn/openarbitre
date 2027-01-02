@@ -222,6 +222,35 @@ fn an_orphan_of_an_ended_session_is_stopped_and_reported() {
     let _ = child.wait();
 }
 
+// CTDD: RG-254-4
+#[test]
+fn the_sweep_reads_the_process_again_before_each_signal() {
+    let f = fx_builtin("st254-reread");
+    let copy = f.dir.join("copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    let copy = std::fs::canonicalize(&copy).unwrap();
+    std::fs::write(copy.join("log"), "").unwrap();
+    // only the command line names the copy: the working folder is elsewhere
+    let mut child = std::process::Command::new("/usr/bin/tail")
+        .arg("-f")
+        .arg(copy.join("log"))
+        .current_dir("/")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    ended_session(&f, i64::from(child.id()), &copy);
+    let reaper = std::thread::spawn(move || child.wait());
+    let all = block_on(recs(&f.ctx(None).store)).unwrap().unwrap();
+    let t0 = Instant::now();
+    let rows = sweep_orphans(&f.dir, &all);
+    let took = t0.elapsed();
+    assert_eq!(cell(&rows[0], "verdict"), "orphan");
+    // gone at the TERM: judged on the line kept from before, it would look alive for the whole
+    // grace (5 s) and its number, maybe another program's by then, would get a KILL
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    reaper.join().unwrap().unwrap();
+}
+
 // CTDD: RG-254-5
 #[test]
 fn a_process_meeting_one_condition_is_reported_and_never_signalled() {
