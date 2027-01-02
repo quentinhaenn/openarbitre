@@ -33,12 +33,14 @@ impl Pressure {
         }
     }
 
-    /// The level of macOS's pressure reading; any other number reads as no level.
+    /// The level of `kern.memorystatus_vm_pressure_level` (1 normal, 2 high, 4 critical); any
+    /// other number, such as the percentage of `kern.memorystatus_level`, reads as no level.
     pub fn of_macos(level: i32) -> Option<Pressure> {
         match level {
-            0 => Some(Pressure::Normal),
-            1 => Some(Pressure::High),
-            _ => Some(Pressure::Critical),
+            1 => Some(Pressure::Normal),
+            2 => Some(Pressure::High),
+            4 => Some(Pressure::Critical),
+            _ => None,
         }
     }
 

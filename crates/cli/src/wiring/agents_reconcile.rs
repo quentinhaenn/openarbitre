@@ -457,7 +457,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             if budget_spent && owed.is_some() {
                 budget_spent_items.push(row.name.clone());
             }
-            if no_room {
+            if no_room && owed.is_some() {
                 machine_full_items.push(row.name.clone());
             }
             let owed = if budget_spent || no_room { None } else { owed };
@@ -893,7 +893,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         let reg = scope::Registry(ctx.projects);
         let mut guards: Vec<lease::Taken> = Vec::new();
         let mut facts = Vec::new();
-        for r in all.iter().filter(|r| !r.released && !r.copy.is_empty()) {
+        // the build folder is checked first: a copy without one costs neither a lease nor a store read
+        for r in all.iter().filter(|r| {
+            !r.released && !r.copy.is_empty() && Path::new(&r.copy).join("target").is_dir()
+        }) {
             // the run lease of the session: taken and held until the sweep ends
             let lease_free = lease::session_lease_path(data, &r.id)
                 .and_then(|p| lease::take(&p).ok())
@@ -922,22 +925,26 @@ impl<R: anvil_core::Repo> Agents<R> {
             let item_running = all
                 .iter()
                 .any(|o| !o.released && o.lifecycle().live() && scope::same_item(&reg, o, r));
-            let target_exists = Path::new(&r.copy).join("target").is_dir();
+            // a stopped session that holds the current attempt and has not handed it over may
+            // be continued, so it is not "ended and stopped" for the sweep
+            let may_continue = item.as_ref().is_some_and(|st| {
+                st.rec.current().is_some() && r.attempt == Some(st.rec.attempt())
+            }) && !handed_over;
+            let run_ended_stopped =
+                r.lifecycle() == Lifecycle::Ended(EndedAs::Stopped) && !may_continue;
             // the ignore fact is read only for a copy that can still be a candidate (da
             // watch); a pre-filter that excludes more than the pure rule never changes the
             // answer, since `freed_candidates` requires every fact
-            let maybe = (handed_over || r.lifecycle() == Lifecycle::Ended(EndedAs::Stopped))
-                && lease_free
-                && !item_running
-                && target_exists;
+            let maybe = (handed_over || run_ended_stopped) && lease_free && !item_running;
             facts.push(anvil_agents::room::FreedFacts {
                 copy: r.copy.clone(),
                 handed_over,
-                run_ended_stopped: r.lifecycle() == Lifecycle::Ended(EndedAs::Stopped),
+                run_ended_stopped,
                 lease_free,
                 item_running,
                 target_ignored: maybe && target_ignored(&r.copy),
-                target_exists,
+                // the loop's filter keeps only the copies whose build folder exists
+                target_exists: true,
             });
         }
         let mut rows = Vec::new();

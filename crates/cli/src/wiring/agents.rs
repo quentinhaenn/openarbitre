@@ -112,9 +112,8 @@ type Seam = Box<dyn FnMut(&str)>;
 pub struct Agents<R> {
     repo: R,
     launcher: Box<dyn Launcher>,
-    /// The reader of the machine facts (ST-254 RG-254-20). In cfg(test) the default is a stub
-    /// with unknown facts, never the real adapter (da A3), so no existing test reads the real
-    /// machine; `with_machine` injects the facts a test needs.
+    /// The reader of the machine facts (ST-254 RG-254-20), `machine::default_machine` (da A3);
+    /// `with_machine` injects the facts a test needs.
     machine: Box<dyn anvil_agents::room::Machine>,
     forge: Box<dyn crate::modules::envforge::RepoForge>,
     docker: Box<dyn Docker>,
@@ -147,10 +146,7 @@ impl<R> Agents<R> {
                 claude: ClaudeCode::from_env(),
                 vibe: Vibe::new(bin, sessions),
             }),
-            #[cfg(not(test))]
-            machine: Box::new(machine::SysMachine),
-            #[cfg(test)]
-            machine: Box::new(machine::StubMachine::default()),
+            machine: machine::default_machine(),
             forge: Box::new(forge),
             docker: Box::new(CliDocker::new()),
             data: None,

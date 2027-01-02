@@ -2,12 +2,11 @@
 //! the pilot-only action `agents.settings.machine-limits` and the read `agents.machine.show`.
 //! The pure rules are in `anvil_agents::room`; the existing reconciliation tick is the only
 //! poll — no daemon, no new dependency, no new loop. Why and ceilings: the sheet of st-2541
-//! (store document st-2541.sheet.2) and its da (A2: the OS sources of each fact, A3: in
-//! cfg(test) the default is a stub with unknown facts, never the real adapter).
+//! (store document st-2541.sheet.2) and its da (A2: the OS sources of each fact, A3: the
+//! stub with unknown facts in test builds, see `default_machine`).
 
 use std::path::Path;
 
-#[cfg(not(test))]
 use anvil_agents::room::Pressure;
 use anvil_agents::room::{Machine, MachineFacts, MachineLimits, Reason};
 use anvil_agents::session::state_now;
@@ -360,19 +359,29 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 }
 
-/// The one adapter that reads the facts of the machine (RG-254-20, da A2), constructed only in
-/// non-test builds (da A3). macOS reads `hw.memsize` (sysctl) for the total memory,
+/// The machine `Agents::new` reads (RG-254-20, da A3): the real adapter, except in builds with
+/// `test-actions` or cfg(test), where the stub with unknown facts unless `ANVIL_TEST_MACHINE`
+/// is `real`.
+pub fn default_machine() -> Box<dyn Machine> {
+    #[cfg(any(test, feature = "test-actions"))]
+    {
+        if std::env::var("ANVIL_TEST_MACHINE").as_deref() != Ok("real") {
+            return Box::new(StubMachine::default());
+        }
+    }
+    Box::new(SysMachine)
+}
+
+/// The one adapter that reads the facts of the machine (RG-254-20, da A2). macOS reads `hw.memsize` (sysctl) for the total memory,
 /// `getloadavg` with `hw.ncpu` for the load per core, `statvfs` on the data volume for the
-/// free disk and `kern.memorystatus_level` for the memory pressure; Linux reads
+/// free disk and `kern.memorystatus_vm_pressure_level` for the memory pressure; Linux reads
 /// `/proc/meminfo`, `getloadavg` with the processor count, `statvfs` and
 /// `/proc/pressure/memory`, normalized to normal/high/critical with the named thresholds
 /// below (Linux offers no ready-made level). A source that cannot be read yields an unknown
 /// fact, which never blocks a start. No daemon, no new dependency: the existing
 /// reconciliation tick is the only poll.
-#[cfg(not(test))]
 pub struct SysMachine;
 
-#[cfg(not(test))]
 impl Machine for SysMachine {
     fn facts(&self, data: &Path) -> MachineFacts {
         MachineFacts {
@@ -385,12 +394,11 @@ impl Machine for SysMachine {
 }
 
 /// The unit of the limits: the gibibyte (2^30 bytes), the machine's own word for its memory.
-#[cfg(not(test))]
 const GIB: u64 = 1 << 30;
 
 /// A macOS sysctl read as text (`sysctl -n <name>`); an unreadable source reads None, which
 /// never blocks a start.
-#[cfg(all(not(test), target_os = "macos"))]
+#[cfg(target_os = "macos")]
 fn sysctl(name: &str) -> Option<String> {
     let out = std::process::Command::new("sysctl")
         .args(["-n", name])
@@ -402,7 +410,6 @@ fn sysctl(name: &str) -> Option<String> {
 }
 
 /// The total memory, GB: `hw.memsize` on macOS, `MemTotal` of `/proc/meminfo` on Linux.
-#[cfg(not(test))]
 fn total_memory_gb() -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
@@ -428,7 +435,6 @@ fn total_memory_gb() -> Option<u64> {
 
 /// The free disk of the data volume, GB: `statvfs` on `data`, the blocks available to an
 /// unprivileged user times the fragment size.
-#[cfg(not(test))]
 fn disk_free_gb(data: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let cpath = std::ffi::CString::new(data.as_os_str().as_bytes()).ok()?;
@@ -443,7 +449,6 @@ fn disk_free_gb(data: &Path) -> Option<u64> {
 
 /// The processor load per core: the 1-minute load of `getloadavg` (POSIX, macOS and Linux
 /// alike) over the core count.
-#[cfg(not(test))]
 fn load_per_core() -> Option<f64> {
     let mut load = [0.0f64; 1];
     // getloadavg: 1 when it wrote the requested entries, less when it could not
@@ -455,33 +460,36 @@ fn load_per_core() -> Option<f64> {
     (cores > 0).then_some(load[0] / cores as f64)
 }
 
-#[cfg(all(not(test), target_os = "macos"))]
+#[cfg(target_os = "macos")]
 fn core_count() -> Option<u64> {
     sysctl("hw.ncpu")?.parse().ok()
 }
 
-#[cfg(all(not(test), target_os = "linux"))]
+#[cfg(target_os = "linux")]
 fn core_count() -> Option<u64> {
     std::thread::available_parallelism()
         .ok()
         .map(|n| n.get() as u64)
 }
 
-#[cfg(all(not(test), not(any(target_os = "macos", target_os = "linux"))))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn core_count() -> Option<u64> {
     None
 }
 
-/// The memory pressure normalized to a level. macOS reads `kern.memorystatus_level`
-/// (0 normal, 1 warning, 2 critical; best effort — an unreadable source reads unknown).
+/// The memory pressure normalized to a level. macOS reads `kern.memorystatus_vm_pressure_level`
+/// (1 normal, 2 high, 4 critical; an unreadable source reads unknown, see `Pressure::of_macos`).
 /// Linux reads the `some avg10` of `/proc/pressure/memory`, the percent of the time tasks
 /// stalled on memory over 10 s, with the named thresholds: at least 20 critical, at least 5
 /// high, else normal.
-#[cfg(not(test))]
 fn pressure() -> Option<Pressure> {
     #[cfg(target_os = "macos")]
     {
-        Pressure::of_macos(sysctl("kern.memorystatus_level")?.parse().ok()?)
+        Pressure::of_macos(
+            sysctl("kern.memorystatus_vm_pressure_level")?
+                .parse()
+                .ok()?,
+        )
     }
     #[cfg(target_os = "linux")]
     {
@@ -508,13 +516,13 @@ fn pressure() -> Option<Pressure> {
 
 /// The machine of a test (da A3): the facts a test injects, shared so a test moves them
 /// between ticks; the default reads every fact unknown, which never blocks.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-actions"))]
 #[derive(Clone, Default)]
 pub struct StubMachine {
     pub facts: std::rc::Rc<std::cell::RefCell<MachineFacts>>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-actions"))]
 impl Machine for StubMachine {
     fn facts(&self, _data: &Path) -> MachineFacts {
         *self.facts.borrow()
