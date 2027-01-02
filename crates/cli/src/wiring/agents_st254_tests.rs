@@ -114,6 +114,21 @@ fn a_quiet_tick_opens_no_store() {
     assert_eq!(openings::read(), 0, "{out:?}");
 }
 
+// CTDD: RG-254-7
+#[test]
+fn an_ended_work_item_does_not_wake_the_tick() {
+    let f = world("st254-ended-item");
+    own_store(&f);
+    plant_pr(&f, "acme/app#7");
+    let mut rec = f.get("c");
+    rec.end = anvil_agents::chantier::End::Ended;
+    f.put("c", &rec);
+    openings::reset();
+    let out = reconcile(&f, By::System);
+    // a used store always holds finished items: they owe nothing
+    assert_eq!(openings::read(), 0, "{out:?}");
+}
+
 // CTDD: RG-254-6 RG-254-7
 #[test]
 fn one_open_store_for_the_whole_run() {
