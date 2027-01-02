@@ -1,4 +1,5 @@
-//! ST-255 skeleton: the pure rules of the sealed run, red until the code phase writes them.
+//! ST-255: the pure rules of the sealed run, pinned by these tests; the code phase makes them
+//! green without touching a test (docs/decisions/tests-first-coder.md).
 //! The four outcome tests move from `crates/cli/src/wiring/agents_delegation_tests.rs` with the
 //! same expected values, none weakened, none lost (RG-255-2; they keep their RG-252-7 tags, and
 //! the should-panic test gains RG-255-2). The program-choice and argument tests are new, pure
@@ -24,8 +25,8 @@ fn target(name: &str, kinds: &[&str], src_path: &str) -> Target {
 // CTDD: RG-252-7, RG-255-2
 #[test]
 fn outcome_of_reads_the_sealed_tests_own_line_not_the_whole_run() {
-    // the sealed test passed while a same-named neighbour failed: the neighbour does not decide
-    // (red today: the whole run decides; the reverse, none run and not compiled already hold)
+    // the sealed test passed while a same-named neighbour failed: the neighbour does not decide,
+    // the sealed test's own line does; the reverse, none run and not compiled are pinned below
     let stdout = "running 2 tests\ntest a::discount ... ok\ntest a::discount_v2 ... FAILED\n\ntest result: FAILED. 1 passed; 1 failed\n";
     assert_eq!(outcome_of(stdout, false, "discount"), Some(Ran::Passed));
     // the reverse: the sealed test failed, the neighbour passed
@@ -58,7 +59,7 @@ fn outcome_of_reads_the_should_panic_line_and_one_failure_among_the_same_named()
 #[test]
 fn outcome_of_lets_no_neighbour_answer_for_an_ignored_test() {
     // the sealed test is ignored and a same-named neighbour passes: the neighbour does not
-    // answer for it (red today: the neighbour's `ok` makes the outcome Passed)
+    // answer for it; a neighbour's `ok` never makes the outcome Passed
     let stdout = "running 2 tests\ntest a::t ... ignored\ntest b::t ... ok\n\ntest result: ok. 1 passed; 1 ignored\n";
     assert_eq!(outcome_of(stdout, true, "t"), None);
 }
@@ -82,7 +83,7 @@ fn outcome_of_reads_a_sealed_test_of_an_inner_module() {
 
 // ---- RG-255-3: choosing the program over plain data ----
 
-// CTDD: RG-255-3
+// CTDD: RG-255-1, RG-255-3
 #[test]
 fn program_of_answers_the_first_holding_target_by_its_kind() {
     // the target whose resolved src_path is the resolved file decides, the first in order
@@ -104,6 +105,16 @@ fn program_of_answers_the_first_holding_target_by_its_kind() {
     let bin = target("a", &["bin"], "/w/crates/a/src/main.rs");
     assert_eq!(
         program_of(&[bin], "crates/a/src/main.rs", "/w/crates/a/src/main.rs"),
+        Program::Bins
+    );
+    // a lib target beside the holding bin does not decide: the holding target answers Bins
+    let bin = target("a", &["bin"], "/w/crates/a/src/main.rs");
+    assert_eq!(
+        program_of(
+            &[lib(), bin],
+            "crates/a/src/main.rs",
+            "/w/crates/a/src/main.rs"
+        ),
         Program::Bins
     );
     // two targets hold the file: the first in the order given decides
@@ -228,34 +239,6 @@ fn sealed_args_builds_the_exact_vector_for_a_test_target_and_all() {
             m,
             "--test",
             "all",
-            "--",
-            "t"
-        ])
-    );
-}
-
-// ---- RG-255-1: one pure module holds the rules ----
-
-// CTDD: RG-255-1
-#[test]
-fn one_pure_module_holds_and_composes_the_three_rules() {
-    // the wiring's outside work reduced to plain data: the outcome read, the program choice
-    // and the command's arguments, all answered by this one module
-    let stdout = "running 1 test\ntest a::t ... ok\n\ntest result: ok. 1 passed\n";
-    assert_eq!(outcome_of(stdout, true, "t"), Some(Ran::Passed));
-    let targets = [target("a", &["lib"], "/w/crates/a/src/lib.rs")];
-    let program = program_of(&targets, "crates/a/src/x.rs", "/w/crates/a/src/x.rs");
-    assert_eq!(program, Program::Lib);
-    assert_eq!(
-        sealed_args("/w/crates/a/Cargo.toml", &program, "t"),
-        strs(&[
-            "test",
-            "--all-features",
-            "--target-dir",
-            "target",
-            "--manifest-path",
-            "/w/crates/a/Cargo.toml",
-            "--lib",
             "--",
             "t"
         ])
