@@ -305,3 +305,21 @@ fn a_launch_carries_the_shim_folder() {
         f.dir.join("turn").to_str()
     );
 }
+
+/// A launch writes the shim the PATH of the session names: private, executable, naming this
+/// anvil and this store.
+#[test]
+fn a_launch_writes_the_shim() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = world("st254-shim-file");
+    own_store(&f);
+    reconcile(&f, By::System);
+    let shim = f.dir.join("turn").join("cargo");
+    let text = std::fs::read_to_string(&shim).expect("the shim is written");
+    let me = std::env::current_exe().unwrap();
+    assert!(text.contains(me.to_str().unwrap()), "{text}");
+    assert!(text.contains(f.store.path().to_str().unwrap()), "{text}");
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&shim), 0o700);
+    assert_eq!(mode(shim.parent().unwrap()), 0o700);
+}

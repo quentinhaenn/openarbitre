@@ -653,9 +653,19 @@ pub(super) fn code_world_sheet(
     lib_head: &str,
     sheet: &str,
 ) -> (Fx, Copy, String, String) {
+    code_world_of(tag, lib_head, sheet, &PKG_AT_SKELETON)
+}
+
+/// `code_world_sheet` with other files at the skeleton commit.
+fn code_world_of(
+    tag: &str,
+    lib_head: &str,
+    sheet: &str,
+    skeleton: &[(&str, &str)],
+) -> (Fx, Copy, String, String) {
     let f = fx_builtin(tag);
     let copy = Copy::new(tag);
-    let s = copy.commit(&PKG_AT_SKELETON, "skeleton");
+    let s = copy.commit(skeleton, "skeleton");
     let h = copy.commit(&[("crates/a/src/lib.rs", lib_head)], "code");
     let dir = copy.dir.to_string_lossy().into_owned();
     f.agents.repo.add(&dir, "main", &h);
@@ -734,6 +744,32 @@ pub(super) fn skeleton_world(tag: &str, delegated: bool) -> (Fx, Copy) {
 
 fn submit_sk(f: &Fx) -> Result<Value, ActionError> {
     f.run_as(Some("s-sk"), SUBMIT, val(&[("chantier", "st-9")], &[]))
+}
+
+/// ST-254 RG-254-3: the sealed tests run at the hand-over hold the lane, and their cargo
+/// carries the marker, so a nested cargo takes no second turn.
+#[test]
+fn the_sealed_tests_of_the_hand_over_hold_the_lane() {
+    const PROBE: &str = r#"// CTDD: RG-9-1
+#[test]
+fn t1() {
+    assert!(a::f());
+    assert!(std::env::var_os("TURN_LANE_HELD").is_some(), "no marker");
+    let lane = std::fs::File::open(std::env::var_os("TEST_LANE").unwrap()).expect("a lane file");
+    let busy = std::fs::TryLockError::WouldBlock;
+    assert_eq!(format!("{:?}", lane.try_lock()), format!("{:?}", Err::<(), _>(busy)));
+}
+"#;
+    let files = PKG_AT_SKELETON.map(|(p, t)| match p {
+        "crates/a/tests/t.rs" => (p, PROBE),
+        _ => (p, t),
+    });
+    let (f, _copy, _, _) = code_world_of("lane", LIB_OK, SHEET_252, &files);
+    unsafe {
+        std::env::remove_var("TURN_LANE_HELD");
+        std::env::set_var("TEST_LANE", f.dir.join("turn/locks/0.lock"));
+    }
+    submit_code(&f).expect("the sealed test ran under the lane");
 }
 
 // ---- RG-252-2: the verdict at the submit ----

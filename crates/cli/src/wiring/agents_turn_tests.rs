@@ -378,3 +378,42 @@ fn the_sealed_run_holds_the_lane_in_process_for_its_whole_duration() {
     }
     handle.join().unwrap();
 }
+
+/// The shim runs from folders whose names hold spaces and a quote (the data folder of macOS
+/// is under `Application Support`).
+#[test]
+fn the_shim_runs_from_folders_with_spaces() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("shim-space").join("it's a folder");
+    std::fs::create_dir_all(&d).unwrap();
+    let exec = std::fs::Permissions::from_mode(0o700);
+    let anvil = d.join("anvil");
+    std::fs::write(&anvil, "#!/bin/sh\nprintf '%s|' \"$@\"\n").unwrap();
+    std::fs::set_permissions(&anvil, exec.clone()).unwrap();
+    let shim = d.join("cargo");
+    let store = d.join("anvil.db");
+    std::fs::write(&shim, shim_script(&anvil, &store)).unwrap();
+    std::fs::set_permissions(&shim, exec).unwrap();
+    let out = Command::new(&shim).args(["build", "-p", "a b"]).output();
+    let out = String::from_utf8(out.unwrap().stdout).unwrap();
+    let want = format!("turn|--store|{}|cargo|build|-p|a b|", store.display());
+    assert_eq!(out, want);
+}
+
+/// The wait is said once, not at each tick.
+#[test]
+fn the_wait_is_said_once() {
+    let w = world("once", "exit 0");
+    let held = lease::take(&rules::lock_path(&w.data, 0)).expect("the only lane is held");
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let (data, out) = (w.data.clone(), Shared(said.clone()));
+    let waiter = std::thread::spawn(move || {
+        let mut out = out;
+        hold_lane(&data, 1, &mut out).map(|_| ())
+    });
+    std::thread::sleep(Duration::from_millis(400));
+    drop(held);
+    waiter.join().unwrap().expect("the lane is taken");
+    let text = String::from_utf8(said.lock().unwrap().clone()).unwrap();
+    assert_eq!(text, rules::WAITING);
+}

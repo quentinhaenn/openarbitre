@@ -1686,3 +1686,29 @@ fn a_session_stopped_by_anvil_after_a_finished_run_reads_stopped_and_a_resume_wa
     assert!(mapped.0.live(), "a resumed session is live again");
     assert_eq!(report.end, RunEnd::Finished);
 }
+
+// --- ST-254 RG-254-1: the turn reaches the run ------------------------------------------------
+
+/// The shim folder comes first in the PATH of the run, at the launch and at each resume.
+#[test]
+fn the_shim_folder_is_first_in_the_path_of_every_run() {
+    let f = Fake::new("shim-path", &format!("{WRITE_EXPORT}\nexit 0"));
+    f.set_export_template(base_export("__UUID__"));
+    let adapter = f.adapter();
+    let spec = LaunchSpec {
+        turn_shim_dir: Some("/with space/turn".into()),
+        ..f.spec()
+    };
+    adapter.launch(&spec).unwrap();
+    wait_for("the first run", || f.dir.join("env-1.txt").exists());
+    wait_lease_free(&f, "s-1");
+    let ambient = std::env::var("PATH").unwrap();
+    let want = format!("/with space/turn:{ambient}");
+    assert_eq!(f.env(1)["PATH"], want);
+    adapter
+        .resume("vibe-s-1", Some("go on"), Default::default())
+        .unwrap();
+    wait_for("the second run", || f.dir.join("env-2.txt").exists());
+    wait_lease_free(&f, "s-1");
+    assert_eq!(f.env(2)["PATH"], want);
+}
