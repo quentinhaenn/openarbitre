@@ -349,7 +349,7 @@ struct SessionState {
 
 impl SessionState {
     fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "name": self.name,
             "session_id": self.session_id,
             "group": self.group,
@@ -362,8 +362,13 @@ impl SessionState {
             "stopped": self.stopped,
             "settings_file": self.settings_file,
             "mcp_config": self.mcp_config,
-            "turn_shim_dir": self.turn_shim_dir,
-        })
+        });
+        // ST-254 RG-254-1: the field is absent when None, so a state written before the
+        // shim keeps its old shape and old files still read.
+        if let Some(d) = &self.turn_shim_dir {
+            v["turn_shim_dir"] = json!(d);
+        }
+        v
     }
 
     /// The state of the next run, before its start (RG-10).
