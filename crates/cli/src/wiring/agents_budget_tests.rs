@@ -269,6 +269,27 @@ fn a_working_run_keeps_nothing() {
 
 // CTDD: RG-253-2
 #[test]
+fn a_session_that_handed_over_keeps_the_figures_of_each_run_it_ends() {
+    let f = world("rg253-keep-handed");
+    f.up_to(C, 1);
+    plant(&f, "s-1", C, "story-writer", "vibe", "active");
+    // handed over: no pass over the holder of the current attempt reads it any more
+    f.put_field("session", "s-1", "attempt", "1");
+    for runs in [1, 2] {
+        f.sim.script("an-s-1", 0, "busy", "working", "");
+        f.sim.set_report("an-s-1", report(RunEnd::Working, runs));
+        f.run(REFRESH, &[], &[]).expect("the tick");
+        f.sim.script("an-s-1", 0, "", "stopped", "");
+        f.sim.set_report("an-s-1", report(RunEnd::Finished, runs));
+        f.run(REFRESH, &[], &[]).expect("the tick");
+        assert_eq!(f.field("session", "s-1", "state"), "stopped");
+        assert_eq!(f.field("session", "s-1", "runs"), runs.to_string());
+        assert_eq!(f.field("session", "s-1", "output"), "20");
+    }
+}
+
+// CTDD: RG-253-2
+#[test]
 fn a_released_session_keeps_its_figures_before_the_files_go() {
     let f = world("rg253-release-keep");
     f.open(C, "planner").unwrap();
