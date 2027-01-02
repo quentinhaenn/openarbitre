@@ -462,6 +462,23 @@ fn outcome_of_lets_no_neighbour_answer_for_an_ignored_test() {
     assert_eq!(outcome_of(stdout, true, "t"), None);
 }
 
+// CTDD: RG-252-7
+#[test]
+fn outcome_of_reads_a_sealed_test_of_an_inner_module() {
+    // the code graph names a test of `mod tests` by its path in the file, `tests::t`
+    let line = |r: &str| format!("running 2 tests\ntest a::tests::t ... {r}\ntest a::t ... ok\n");
+    assert_eq!(outcome_of(&line("ok"), true, "tests::t"), Some(Ran::Passed));
+    assert_eq!(
+        outcome_of(&line("FAILED"), false, "tests::t"),
+        Some(Ran::Failed)
+    );
+    // a module whose name only ends the same is another test; a root test has no prefix
+    let other = "running 1 test\ntest a::my_tests::t ... ok\n";
+    assert_eq!(outcome_of(other, true, "tests::t"), None);
+    let root = "running 1 test\ntest tests::t ... ok\n";
+    assert_eq!(outcome_of(root, true, "tests::t"), Some(Ran::Passed));
+}
+
 // ---- the submit proofs: real tiny cargo packages in temporary git repositories ----
 
 pub(super) fn git(dir: &Path, args: &[&str]) {
