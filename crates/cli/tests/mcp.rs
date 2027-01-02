@@ -433,3 +433,45 @@ fn mcp_with_session_is_refused_pilot_only() {
     assert_eq!(error_id(&r), ("pilot_only", 1));
     c.close();
 }
+
+/// A tool may hand `SIGTERM` down ignored; the server takes the default back, for itself and
+/// for the checks it runs at a hand-over.
+#[test]
+fn the_server_dies_on_a_term_its_parent_ignored() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{Command, Stdio};
+    let store = tmp("mcp-term").join("anvil.db");
+    let mut child = Command::new("sh")
+        .args(["-c", "trap '' TERM; exec \"$0\" mcp --store \"$1\""])
+        .arg(env!("CARGO_BIN_EXE_anvil"))
+        .arg(&store)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("sh runs");
+    let ask = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    writeln!(child.stdin.as_mut().unwrap(), "{ask}").unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.as_mut().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert!(line.contains("\"id\":1"), "{line}");
+    let pid = child.id().to_string();
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut status = child.try_wait().unwrap();
+    while status.is_none() && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        status = child.try_wait().unwrap();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(status.and_then(|s| s.signal()), Some(15));
+}

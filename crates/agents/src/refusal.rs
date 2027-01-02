@@ -53,6 +53,10 @@ pub const USAGE_INVALID: &str = "usage_invalid";
 pub const PRECHECK_FAILED: &str = "precheck_failed";
 pub const CYCLE_CAP_REACHED: &str = "cycle_cap_reached";
 pub const LAUNCH_EXISTS: &str = "launch_exists";
+/// The work item's budget is spent: no session, run or continuation starts (RG-253-5).
+pub const BUDGET_SPENT: &str = "budget_spent";
+/// The project allows no launch towards the model's provider (RG-253-8).
+pub const PROVIDER_NOT_ALLOWED: &str = "provider_not_allowed";
 pub const REPO_NOT_TRUSTED: &str = "repo_not_trusted";
 pub const SETUP_INVALID: &str = "setup_invalid";
 pub const SETUP_FINAL: &str = "setup_final";

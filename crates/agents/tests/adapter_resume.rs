@@ -41,7 +41,7 @@ fn a_timeout_after_start_is_delivery_unconfirmed_not_other() {
     let f = Fake::new("sleep", "sleep 3");
     let a = f.adapter().with_launch_timeout(Duration::from_millis(300));
     let t0 = Instant::now();
-    let got = a.resume("fk1", Some("hello"));
+    let got = a.resume("fk1", Some("hello"), Default::default());
     assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
     match got {
         Err(LaunchError::DeliveryUnconfirmed(why)) => {
@@ -54,7 +54,7 @@ fn a_timeout_after_start_is_delivery_unconfirmed_not_other() {
 #[test]
 fn output_over_the_cap_after_start_is_delivery_unconfirmed() {
     let f = Fake::new("overcap", "head -c 1048577 /dev/zero | tr '\\0' a");
-    match f.adapter().resume("fk1", Some("hello")) {
+    match f.adapter().resume("fk1", Some("hello"), Default::default()) {
         Err(LaunchError::DeliveryUnconfirmed(why)) => assert!(why.contains("1048577"), "{why}"),
         other => panic!("expected DeliveryUnconfirmed, got {other:?}"),
     }
@@ -64,7 +64,7 @@ fn output_over_the_cap_after_start_is_delivery_unconfirmed() {
 fn exit_0_with_an_unrecognised_answer_is_delivery_unconfirmed() {
     let f = Fake::new("garbled", "echo something else");
     assert!(matches!(
-        f.adapter().resume("fk1", Some("hello")),
+        f.adapter().resume("fk1", Some("hello"), Default::default()),
         Err(LaunchError::DeliveryUnconfirmed(_))
     ));
 }
@@ -73,7 +73,7 @@ fn exit_0_with_an_unrecognised_answer_is_delivery_unconfirmed() {
 fn a_non_zero_exit_stays_the_tools_refusal() {
     let f = Fake::new("exit1", "echo boom >&2; exit 1");
     assert_eq!(
-        f.adapter().resume("fk1", Some("hello")),
+        f.adapter().resume("fk1", Some("hello"), Default::default()),
         Err(LaunchError::Refused("boom".into()))
     );
 }
@@ -83,7 +83,7 @@ fn a_missing_executable_is_other() {
     let f = Fake::new("missing", "exit 0");
     let gone = ClaudeCode::new(f.dir.join("no-such-claude").display().to_string());
     assert!(matches!(
-        gone.resume("fk1", Some("hello")),
+        gone.resume("fk1", Some("hello"), Default::default()),
         Err(LaunchError::Other(_))
     ));
 }
@@ -92,7 +92,7 @@ fn a_missing_executable_is_other() {
 fn a_recognised_answer_is_resumed() {
     let f = Fake::new("ok", "echo 'backgrounded · fk1 · woken'");
     assert_eq!(
-        f.adapter().resume("fk1", Some("hello")),
+        f.adapter().resume("fk1", Some("hello"), Default::default()),
         Ok(Resumed {
             tool_ref: "fk1".into(),
             copy: false

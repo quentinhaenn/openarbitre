@@ -20,7 +20,8 @@ use anvil_core::{ActionDescriptor, Status, decode, playable};
 use sha2::{Digest, Sha256};
 
 use super::session::{
-    KEEP_ALERTS, Rec, alerts_text, caller, hex, lock, random_hex, read_at, recs, refuse, settings,
+    KEEP_ALERTS, Rec, alerts_text, caller, hex, lock, random_hex, read_at, recs, refuse,
+    refused_provider, settings,
 };
 use super::*;
 
@@ -357,12 +358,37 @@ impl<R: anvil_core::Repo> Agents<R> {
             st.rec
                 .launch_allowed(&rec.role)
                 .map_err(|r| r.to_action_error())?;
+            // RG-253-5: no resume while the budget is spent (da amendment 1).
+            if super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &all, &reg) {
+                return Err(refuse("budget_spent", "the work item's budget is spent"));
+            }
+        }
+        // RG-253-8: a resume towards a provider the project does not allow is refused before
+        // the state write; nothing starts. A pending push delivery goes through here too and
+        // stays pending until the provider is allowed again.
+        if let Some(provider) = refused_provider(&ctx.store, &reg, rec).await? {
+            return Err(refuse(
+                anvil_agents::refusal::PROVIDER_NOT_ALLOWED,
+                format!(
+                    "the project allows no resume towards {}: the pilot's provider setting refuses it",
+                    provider.as_str()
+                ),
+            ));
         }
         let live = siblings(&all, rec, &reg)
             .into_iter()
             .filter(|r| r.lifecycle().counts_toward_cap())
             .count();
         check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
+        // ST-254 RG-254-1: a resumed session gets the shim too, written before the resuming
+        // mark so a failure leaves no trace (write_shim of modules::turn).
+        let store = self.shim_store()?;
+        crate::modules::turn::write_shim(&data, &store).map_err(|e| {
+            refuse(
+                "shim_failed",
+                format!("the turn shim cannot be written: {e}"),
+            )
+        })?;
         let w = record(
             SESSION,
             id,
@@ -439,7 +465,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             .reserve_resume(ctx, &id, by.as_ref(), Plan::Resume)
             .await?;
         let reference = rec.tool_ref.clone().unwrap_or_default();
-        let answer = self.launcher.resume(&reference, prompt.as_deref());
+        let limits = super::session::run_limits(&ctx.store).await?;
+        let answer = self.launcher.resume(&reference, prompt.as_deref(), limits);
         let outcome = answer.clone().map_err(drop);
         let mut extra = vec![];
         let mut kept = None;
@@ -885,6 +912,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let Some(Read::Seen(run)) = report else {
                     continue;
                 };
+                // RG-253-2: the wake's continue check keeps the ended run's figures in the
+                // record (amendment 4); a working run writes nothing.
+                let keep = super::session::keep_write(&rec.id, &Read::Seen(run.clone()));
+                if !keep.is_empty() {
+                    ctx.store.apply(&keep).await.map_err(map_apply)?;
+                }
                 let error = if rec.stopped_by == "pilot" {
                     Some("stopped by the pilot")
                 } else if Some(run.runs) != continue_run(&p.id) {
@@ -938,6 +971,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         let reference = rec.tool_ref.clone().unwrap_or_default();
         let mut restore = rec.state;
+        let limits = super::session::run_limits(&ctx.store).await?;
         let attempt: Result<Resumed, Attempt> = (|| {
             if plan == Delivery::StopThenWake {
                 let seen = self.launcher.read(Duration::from_secs(T_READ_SECS));
@@ -957,7 +991,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 restore = Some(State::Stopped);
             }
             self.launcher
-                .resume(&reference, Some(&p.text))
+                .resume(&reference, Some(&p.text), limits)
                 .map_err(|e| match e {
                     LaunchError::DeliveryUnconfirmed(w) => Attempt::Unconfirmed(w),
                     e => Attempt::Failed(format!("{e:?}")),
@@ -1016,12 +1050,24 @@ impl<R: anvil_core::Repo> Agents<R> {
         let data = self.data()?;
         let _lock = lock(&data)?;
         let sessions = recs(&ctx.store).await?;
+        let reg = super::scope::Registry(ctx.projects);
         let mut writes = Vec::new();
         for p in &late {
-            writes.extend(record(PUSH, &p.id, vec![("alerted", "1".into())]));
             let Some(rec) = sessions.iter().find(|r| r.id == p.session) else {
                 continue;
             };
+            // RG-253-8: no late alert towards a provider the project does not allow; the push stays pending.
+            if refused_provider(&ctx.store, &reg, rec).await?.is_some() {
+                continue;
+            }
+            // RG-253-5: no late alert while the item's budget is spent; the push stays
+            // pending and is delivered once the pilot raises the budget.
+            if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await?
+                && super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &sessions, &reg)
+            {
+                continue;
+            }
+            writes.extend(record(PUSH, &p.id, vec![("alerted", "1".into())]));
             let mut alerts = rec.alerts.clone();
             alerts.push((Alert::ReplyUndelivered.as_str().to_string(), now as i64));
             let skip = alerts.len().saturating_sub(KEEP_ALERTS);
@@ -1039,13 +1085,20 @@ impl<R: anvil_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<bool, ActionError> {
+        // ST-254 RG-254-6: one open store is shared by the review reads of the whole round —
+        // the pull request search and deliver_questions read through it, so the integrity
+        // check runs once per round, not once per read. Without a selected store (a dev run
+        // refuses the default) there is no sharing and each read opens its own, as before.
+        let run_reviews = super::exec::store_path()
+            .ok()
+            .map(crate::modules::review_port::StoreReviews::at);
         // first: a question is routed to the work item that just found its pull request
         // a failed search stops nothing, the next round retries
-        if let Err(e) = self.find_reviews(ctx).await {
+        if let Err(e) = self.find_reviews(ctx, run_reviews.as_ref()).await {
             eprintln!("anvil: pull request search: {}", e.message());
         }
         // queued whatever the tool can do: the push waits
-        self.deliver_questions(ctx).await?;
+        self.deliver_questions(ctx, run_reviews.as_ref()).await?;
         if !self.can_push() {
             return Ok(false);
         }

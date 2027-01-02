@@ -837,6 +837,44 @@ fn a_file_deleted_outside_the_plan_is_file_not_planned_at_the_code_submit() {
     assert!(why.message().contains(&want), "{}", why.message());
 }
 
+/// The coder asks the pilot (verdict `pilot`): a file out of the plan is shown as a warning and
+/// the phase waits for the pilot; without the verdict it stays a refusal.
+#[test]
+fn a_file_out_of_the_plan_is_a_warning_when_the_coder_asks_the_pilot() {
+    let f = fx_builtin("gate-asks-pilot");
+    f.validated(
+        "Std = [\"crates/a/src/x.rs\", \"crates/a/src/y.rs\"]\n",
+        "light",
+    );
+    f.code_session();
+    f.task("T-1", "done");
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.write_copy("crates/a/src/y.rs", "fn y() {}\n");
+    f.commit_copy("code");
+    assert_eq!(refused(f.submit_as("s-2")), "precheck_failed");
+    let said = |note: &str| {
+        let (by, ctx) = (f.rec_of("s-2"), f.ctx(None));
+        let sent = f.agents.submit_said_by(&by, "st-9", "pilot", note, &ctx);
+        block_on(sent).expect("ready")
+    };
+    // the other prechecks still refuse
+    f.task("T-1", "in_progress");
+    assert_eq!(refused(said("y.rs is the route")), "precheck_failed");
+    f.task("T-1", "done");
+    // a critical file in a light cycle is still refused
+    f.write_copy("crates/b/src/z.rs", "fn z() {}\n");
+    f.commit_copy("critical");
+    assert_eq!(refused(said("z.rs too")), "precheck_failed");
+    std::fs::remove_file(f.dir.join("copy/crates/b/src/z.rs")).unwrap();
+    f.commit_copy("critical out");
+    said("y.rs is the route").expect("handed to the pilot");
+    let rec = f.get("st-9");
+    let code = rec.phases.iter().find(|p| p.name == "code").unwrap();
+    assert_eq!(code.state, P::ToValidate);
+    let last = rec.history.last().unwrap();
+    assert_eq!(last.warnings, ["file_not_planned crates/a/src/y.rs:0"]);
+}
+
 /// Validates the waiting phase with the digest `show` gives.
 fn approve(f: &Fx) {
     let digest = shown_digest(f);

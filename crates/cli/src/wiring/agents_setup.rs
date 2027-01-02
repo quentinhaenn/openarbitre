@@ -620,7 +620,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         if let Some(t) = &rec.tool_ref {
             let _ = self.launcher.stop(t);
         }
-        release_session(data, &ctx.store, &rec.id)
+        release_session(data, &ctx.store, &rec.id, None)
             .await
             .map_err(|()| {
                 ActionError::tool_error("release_failed", "the session could not be released")

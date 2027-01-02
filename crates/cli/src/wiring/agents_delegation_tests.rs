@@ -9,12 +9,18 @@ use std::path::{Path, PathBuf};
 
 use anvil_agents::adapters::docker::SimDocker;
 use anvil_agents::chantier::{Actor, Chantier, Entry, State as P, builtin_full};
+use anvil_agents::launcher::LaunchSpec;
+use anvil_agents::provider::{RunEnd, RunReport};
 use anvil_agents::view::{Expects, VerbRow};
-use anvil_core::{Author, Module, ModuleStore, Principal, SimRepo, Value, check_principal};
+use anvil_core::{
+    Author, ItemOp, ItemType, Module, ModuleStore, Principal, Recipient, SimRepo, Status, Value,
+    check_principal,
+};
 use anvil_ctdd::lock::Ran;
 
 use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
 use super::super::chantier::{LIST, SHOW, SUBMIT, outcome_of, sealed_command, verb_value};
+use super::super::pack::pack_for;
 use super::super::reconcile::RECONCILE;
 use super::super::session::token_digest;
 use super::*;
@@ -324,6 +330,38 @@ fn sealed_command_runs_a_src_test_of_a_bin_only_package_with_the_bins() {
 
 // CTDD: RG-252-7
 #[test]
+fn sealed_command_reads_the_targets_of_its_own_package_in_a_workspace() {
+    // `cargo metadata` lists every member: `a` has a lib, `b` only a program
+    let copy = pkg(
+        "workspace",
+        &[
+            (
+                "Cargo.toml",
+                "[workspace]\nresolver = \"2\"\nmembers = [\"crates/a\", \"crates/b\"]\n",
+            ),
+            (
+                "crates/a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.0.0\"\n",
+            ),
+            ("crates/a/src/lib.rs", ""),
+            ("crates/a/src/x.rs", "#[test]\nfn t() {}\n"),
+            (
+                "crates/b/Cargo.toml",
+                "[package]\nname = \"b\"\nversion = \"0.0.0\"\n",
+            ),
+            ("crates/b/src/main.rs", "mod x;\nfn main() {}\n"),
+            ("crates/b/src/x.rs", "#[test]\nfn t() {}\n"),
+        ],
+    );
+    let (_, args) = sealed_command(&copy, "crates/b/src/x.rs#t").expect("a command");
+    assert_eq!(selector(&args), ("--bins".into(), String::new()));
+    let (_, args) = sealed_command(&copy, "crates/a/src/x.rs#t").expect("a command");
+    assert_eq!(selector(&args), ("--lib".into(), String::new()));
+    std::fs::remove_dir_all(&copy).unwrap();
+}
+
+// CTDD: RG-252-7
+#[test]
 fn sealed_command_runs_a_tests_file_with_its_own_program_under_its_target_name() {
     let copy = pkg(
         "own-test",
@@ -422,6 +460,23 @@ fn outcome_of_lets_no_neighbour_answer_for_an_ignored_test() {
     // answer for it (red today: the neighbour's `ok` makes the outcome Passed)
     let stdout = "running 2 tests\ntest a::t ... ignored\ntest b::t ... ok\n\ntest result: ok. 1 passed; 1 ignored\n";
     assert_eq!(outcome_of(stdout, true, "t"), None);
+}
+
+// CTDD: RG-252-7
+#[test]
+fn outcome_of_reads_a_sealed_test_of_an_inner_module() {
+    // the code graph names a test of `mod tests` by its path in the file, `tests::t`
+    let line = |r: &str| format!("running 2 tests\ntest a::tests::t ... {r}\ntest a::t ... ok\n");
+    assert_eq!(outcome_of(&line("ok"), true, "tests::t"), Some(Ran::Passed));
+    assert_eq!(
+        outcome_of(&line("FAILED"), false, "tests::t"),
+        Some(Ran::Failed)
+    );
+    // a module whose name only ends the same is another test; a root test has no prefix
+    let other = "running 1 test\ntest a::my_tests::t ... ok\n";
+    assert_eq!(outcome_of(other, true, "tests::t"), None);
+    let root = "running 1 test\ntest tests::t ... ok\n";
+    assert_eq!(outcome_of(root, true, "tests::t"), Some(Ran::Passed));
 }
 
 // ---- the submit proofs: real tiny cargo packages in temporary git repositories ----
@@ -621,9 +676,19 @@ pub(super) fn code_world_sheet(
     lib_head: &str,
     sheet: &str,
 ) -> (Fx, Copy, String, String) {
+    code_world_of(tag, lib_head, sheet, &PKG_AT_SKELETON)
+}
+
+/// `code_world_sheet` with other files at the skeleton commit.
+fn code_world_of(
+    tag: &str,
+    lib_head: &str,
+    sheet: &str,
+    skeleton: &[(&str, &str)],
+) -> (Fx, Copy, String, String) {
     let f = fx_builtin(tag);
     let copy = Copy::new(tag);
-    let s = copy.commit(&PKG_AT_SKELETON, "skeleton");
+    let s = copy.commit(skeleton, "skeleton");
     let h = copy.commit(&[("crates/a/src/lib.rs", lib_head)], "code");
     let dir = copy.dir.to_string_lossy().into_owned();
     f.agents.repo.add(&dir, "main", &h);
@@ -702,6 +767,32 @@ pub(super) fn skeleton_world(tag: &str, delegated: bool) -> (Fx, Copy) {
 
 fn submit_sk(f: &Fx) -> Result<Value, ActionError> {
     f.run_as(Some("s-sk"), SUBMIT, val(&[("chantier", "st-9")], &[]))
+}
+
+/// ST-254 RG-254-3: the sealed tests run at the hand-over hold the lane, and their cargo
+/// carries the marker, so a nested cargo takes no second turn.
+#[test]
+fn the_sealed_tests_of_the_hand_over_hold_the_lane() {
+    const PROBE: &str = r#"// CTDD: RG-9-1
+#[test]
+fn t1() {
+    assert!(a::f());
+    assert!(std::env::var_os("TURN_LANE_HELD").is_some(), "no marker");
+    let lane = std::fs::File::open(std::env::var_os("TEST_LANE").unwrap()).expect("a lane file");
+    let busy = std::fs::TryLockError::WouldBlock;
+    assert_eq!(format!("{:?}", lane.try_lock()), format!("{:?}", Err::<(), _>(busy)));
+}
+"#;
+    let files = PKG_AT_SKELETON.map(|(p, t)| match p {
+        "crates/a/tests/t.rs" => (p, PROBE),
+        _ => (p, t),
+    });
+    let (f, _copy, _, _) = code_world_of("lane", LIB_OK, SHEET_252, &files);
+    unsafe {
+        std::env::remove_var("TURN_LANE_HELD");
+        std::env::set_var("TEST_LANE", f.dir.join("turn/locks/0.lock"));
+    }
+    submit_code(&f).expect("the sealed test ran under the lane");
 }
 
 // ---- RG-252-2: the verdict at the submit ----
@@ -793,6 +884,31 @@ fn a_code_submit_refuses_an_attribute_added_above_a_sealed_test() {
         "nothing moved"
     );
     assert_eq!(f.get("st-9").history.len(), history, "nothing moved");
+}
+
+#[test]
+fn a_file_out_of_the_plan_is_asked_to_the_pilot_in_a_full_cycle_too() {
+    let (f, copy, _s, _h) = code_world("asks-full", LIB_OK);
+    let commit = |files: &[(&str, &str)]| {
+        let h = copy.commit(files, "more");
+        f.agents.repo.set_head(&copy.dir.to_string_lossy(), &h);
+    };
+    let said = |verdict: &str| {
+        let args = [("chantier", "st-9"), ("verdict", verdict), ("note", "why")];
+        f.run_as(Some("s-code"), SUBMIT, val(&args, &[]))
+    };
+    commit(&[("crates/a/src/extra.rs", "")]);
+    assert_eq!(said("").expect_err("unplanned").id(), "precheck_failed");
+    // asking the pilot opens nothing else: a sealed test stays sealed
+    let ignored = TEST_TAGGED.replace("#[test]", "#[ignore]\n#[test]");
+    commit(&[("crates/a/tests/t.rs", &ignored)]);
+    let e = said("pilot").expect_err("a sealed test was changed");
+    assert!(e.message().contains("sealed_changed"), "{}", e.message());
+    commit(&[("crates/a/tests/t.rs", TEST_TAGGED)]);
+    let out = said("pilot").expect("handed to the pilot");
+    assert_eq!(txt(&out, "state"), "to_validate");
+    let last = f.get("st-9").history.last().unwrap().warnings.clone();
+    assert_eq!(last, ["file_not_planned crates/a/src/extra.rs:0"]);
 }
 
 // CTDD: RG-252-6
@@ -927,4 +1043,445 @@ fn a_contested_test_skips_the_prechecks_and_stores_no_commit() {
     assert_eq!(l.role, "skeleton");
     assert_eq!(l.base, s);
     assert_ne!(l.base, h, "the branch tip is not the skeleton's own commit");
+}
+
+// ---- ST-253 second part: wiring red tests (RG-253-8, 11 to 15) ----
+
+/// The pilot's allowed-providers setting of project `p` (RG-253-8): the canonical-JSON list
+/// in the field `allowed` of `settings` keyed `scoped(p, "providers")`.
+fn allow_providers(f: &Fx, json: &str) {
+    let ctx = f.ctx(None);
+    let key = anvil_agents::key::scoped("p", "providers");
+    let w = record("settings", &key, vec![("allowed", json.to_string())]);
+    block_on(ctx.store.apply(&w)).unwrap().unwrap();
+}
+
+/// The delegation granted on `c` (RG-252-1), written through the domain.
+fn grant(f: &Fx, c: &str) {
+    let mut rec = f.get(c);
+    let at = rec.history.last().map_or(1, |e| e.at + 1);
+    rec.history.push(Entry {
+        at,
+        kind: "delegated".into(),
+        phase: String::new(),
+        by: "pilot".into(),
+        actor: Actor::Pilot,
+        ..Entry::default()
+    });
+    f.put(c, &rec);
+}
+
+/// A planted ended code session `id` of `c` on `tool` with `model`, its tool listing
+/// `an-<id>` as stopped; returns its tool reference.
+fn plant_end(f: &Fx, id: &str, c: &str, tool: &str, model: &str) -> String {
+    let name = format!("an-{id}");
+    let copy = f.dir.join("copy").join(id);
+    std::fs::create_dir_all(&copy).unwrap();
+    let spec = LaunchSpec {
+        name: name.clone(),
+        copy: copy.to_string_lossy().into_owned(),
+        ..LaunchSpec::default()
+    };
+    let tool_ref = f.sim.launch(&spec).expect("the tool accepts");
+    f.sim.script(&name, 0, "", "stopped", "");
+    let attempt = f.get(c).attempt().to_string();
+    for (k, v) in [
+        ("chantier", c.to_string()),
+        ("repo", "/r".to_string()),
+        ("role", "codeur".to_string()),
+        ("phase", "code".to_string()),
+        ("attempt", attempt),
+        ("state", "stopped".to_string()),
+        ("tool", tool.to_string()),
+        ("model", model.to_string()),
+        ("tool_ref", tool_ref.clone()),
+        ("copy", copy.to_string_lossy().into_owned()),
+    ] {
+        f.put_field("session", id, k, &v);
+    }
+    tool_ref
+}
+
+/// A report with `end`, `runs` and `denied`, no figures.
+fn report(end: RunEnd, runs: u32, denied: Vec<String>) -> RunReport {
+    RunReport {
+        end,
+        detail: String::new(),
+        answer: String::new(),
+        model: String::new(),
+        runs,
+        tokens: None,
+        cost_usd: None,
+        ran_ms: None,
+        denied,
+    }
+}
+
+/// The present push records of `session`: `(id, kind, state)`, sorted by id.
+fn pushes(f: &Fx, session: &str) -> Vec<(String, String, String)> {
+    let ctx = f.ctx(None);
+    let rows = block_on(ctx.store.records("push"))
+        .expect("ready")
+        .expect("loads");
+    let mut out: Vec<(String, String, String)> = rows
+        .into_iter()
+        .filter(|(_, st)| st.status == Status::Present)
+        .filter(|(_, st)| st.text("session").as_deref() == Some(session))
+        .map(|(id, st)| {
+            (
+                id,
+                st.text("kind").unwrap_or_default(),
+                st.text("state").unwrap_or_default(),
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn show(f: &Fx, c: &str) -> Value {
+    f.run(SHOW, &[("chantier", c)], &[]).expect("show")
+}
+
+// CTDD: RG-253-8
+#[test]
+fn a_continuation_towards_a_disallowed_provider_waits_and_goes_once_allowed() {
+    let f = world("rg253-continue");
+    f.up_to("c", 3); // code in progress, attempt 4
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    allow_providers(&f, "[\"claude\"]");
+    // red against the stub: the continuation is queued whatever the setting
+    reconcile(&f);
+    assert!(
+        pushes(&f, "s-1").is_empty(),
+        "no push while disallowed: {:?}",
+        pushes(&f, "s-1")
+    );
+    // da A6: meanwhile the item serves no hold; the reconciliation retries the
+    // queueing on each pass, so the continuation fires once the provider is allowed
+    assert_eq!(txt(&show(&f, "c"), "hold"), "");
+    allow_providers(&f, "[\"claude\",\"vibe\"]");
+    reconcile(&f);
+    let ps = pushes(&f, "s-1");
+    assert_eq!(ps.len(), 1, "{ps:?}");
+    assert_eq!(ps[0].1, "continue");
+    assert_eq!(ps[0].2, "pending");
+}
+
+// CTDD: RG-253-11
+// CTDD: RG-253-12
+#[test]
+fn an_ended_run_keeps_its_class_and_only_reasoning_and_red_count() {
+    let f = world("rg253-class");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    reconcile(&f);
+    // red against the stub: no class is kept in the record
+    assert_eq!(f.field("session", "s-1", "class"), "reasoning");
+    // the failed passes of the item count only the kept classes reasoning and red
+    for (id, class) in [
+        ("s-2", "transport"),
+        ("s-3", "red"),
+        ("s-4", ""), // an old record: no class, reads Unknown
+        ("s-5", "quota"),
+    ] {
+        plant_end(&f, id, "c", "vibe", "mistral-large");
+        if !class.is_empty() {
+            f.put_field("session", id, "class", class);
+        }
+    }
+    // passes of earlier attempts: a session of the current one would hold it
+    for id in ["s-1", "s-2", "s-3", "s-4", "s-5"] {
+        f.put_field("session", id, "attempt", "3");
+    }
+    let ctx = f.ctx(None);
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "codeur", None))
+        .expect("ready")
+        .expect("the gate");
+    // red against the stub: every ended code session without a hand-over counts
+    assert_eq!(gate.route.failed_passes, 2);
+}
+
+// CTDD: RG-253-12
+#[test]
+fn an_ended_session_still_holds_its_attempt_under_a_delegation() {
+    let f = world("rg253-one-holder");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    // continued by a push, or held by the pilot's stop: never doubled by another launch
+    for by in ["", "pilot"] {
+        f.put_field("session", "s-1", "stopped_by", by);
+        let ctx = f.ctx(None);
+        let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "codeur", None));
+        let e = gate.expect("ready").err().expect("one session per attempt");
+        assert_eq!(e.id(), "launch_exists", "stopped by {by:?}");
+    }
+}
+
+// CTDD: RG-253-12
+#[test]
+fn a_run_whose_mandate_was_denied_holds_permission() {
+    let f = world("rg253-permission");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim.set_report(
+        "an-s-1",
+        report(
+            RunEnd::Finished,
+            1,
+            vec!["Tool call denied: mcp__anvil__agents_chantier_submit (needs approval)".into()],
+        ),
+    );
+    reconcile(&f);
+    // red against the stub: the run continues and no hold stands
+    assert!(
+        pushes(&f, "s-1").is_empty(),
+        "no continuation while permission holds: {:?}",
+        pushes(&f, "s-1")
+    );
+    assert_eq!(txt(&show(&f, "c"), "hold"), "permission");
+    // a denied shell call changes nothing: the run continues (guard)
+    let f = world("rg253-shell");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim.set_report(
+        "an-s-1",
+        report(
+            RunEnd::Finished,
+            1,
+            vec!["Tool call denied: file_system.bash (needs approval, which a headless run cannot give)".into()],
+        ),
+    );
+    reconcile(&f);
+    assert_eq!(pushes(&f, "s-1").len(), 1, "{:?}", pushes(&f, "s-1"));
+    assert_eq!(txt(&show(&f, "c"), "hold"), "");
+}
+
+// CTDD: RG-253-13
+#[test]
+fn the_ended_session_waiting_for_an_answer_says_so() {
+    let f = world("rg253-question");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    ask_pilot(&f, "s-1", "g-1");
+    reconcile(&f);
+    reconcile(&f);
+    // no continuation is queued while the question waits (guard: true today too)
+    assert!(pushes(&f, "s-1").is_empty(), "{:?}", pushes(&f, "s-1"));
+    // red against the stub: the wait folds into `waiting` and no hold stands
+    let out = show(&f, "c");
+    assert_eq!(txt(&out, "hold"), "question");
+    assert_eq!(txt(&out, "hold_request"), "g-1");
+    // the pilot's notice fires once for the wait, not once per pass
+    let alerts = f.field("session", "s-1", "alerts");
+    assert_eq!(
+        alerts.matches("question waiting").count(),
+        1,
+        "one alert after two passes: {alerts}"
+    );
+    // the working condition never leads while this hold stands
+    let blocking = obj(&out).get("blocking").expect("a blocking condition");
+    assert_ne!(txt(blocking, "condition"), "working", "{out:?}");
+}
+
+/// A decision request of `session`, waiting for the pilot's answer.
+fn ask_pilot(f: &Fx, session: &str, id: &str) {
+    f.put_field("gesture", id, "verified", "1");
+    f.put_field("gesture", id, "session", session);
+    let ctx = f.ctx(None);
+    block_on(ctx.store.apply_items(
+        &[],
+        &[ItemOp::Create {
+            id: Some(id.into()),
+            kind: ItemType::PendingDecision,
+            title: "Answer the question".into(),
+            recipient: Recipient::Pilot,
+            origin_object: None,
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options: vec![("a".into(), "A".into())],
+        }],
+    ))
+    .expect("ready")
+    .expect("the item is created");
+}
+
+// CTDD: RG-253-8
+#[test]
+fn a_late_push_towards_a_disallowed_provider_raises_no_alert() {
+    let f = world("rg253-late-push");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    reconcile(&f);
+    let key = pushes(&f, "s-1")[0].0.clone();
+    allow_providers(&f, "[\"claude\"]");
+    f.clock.advance(700_000); // older than D_PUSH_MS (ten minutes)
+    f.run(super::super::session::REFRESH, &[], &[])
+        .expect("refresh");
+    assert_eq!(pushes(&f, "s-1")[0].2, "pending");
+    assert_eq!(f.field("push", &key, "alerted"), "");
+    assert_eq!(f.field("session", "s-1", "alerts"), "");
+    // allowed again, the same push goes
+    allow_providers(&f, "[\"claude\",\"vibe\"]");
+    f.run(super::super::session::REFRESH, &[], &[])
+        .expect("refresh");
+    assert_eq!(pushes(&f, "s-1")[0].2, "delivered");
+}
+
+// CTDD: RG-253-12
+#[test]
+fn the_kept_class_is_the_one_of_the_last_ended_run() {
+    let f = world("rg253-last-class");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    for (end, runs, kept) in [
+        (RunEnd::Finished, 1, "reasoning"),
+        (RunEnd::Working, 2, "reasoning"), // not ended: the last ended run still stands
+        (RunEnd::Interrupted, 2, "unknown"),
+    ] {
+        f.sim.set_report("an-s-1", report(end, runs, vec![]));
+        reconcile(&f);
+        assert_eq!(f.field("session", "s-1", "class"), kept, "{end:?}");
+    }
+}
+
+// CTDD: RG-253-13
+#[test]
+fn the_question_notice_waits_for_the_end_of_the_run() {
+    let f = world("rg253-early-question");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    ask_pilot(&f, "s-1", "g-1");
+    for (end, notices) in [(RunEnd::Working, 0), (RunEnd::Finished, 1)] {
+        f.sim.set_report("an-s-1", report(end, 1, vec![]));
+        reconcile(&f);
+        let alerts = f.field("session", "s-1", "alerts");
+        assert_eq!(
+            alerts.matches("question waiting").count(),
+            notices,
+            "{end:?}: {alerts}"
+        );
+    }
+}
+
+// CTDD: RG-253-14
+#[test]
+fn a_refused_hand_over_carries_cargos_first_error_line() {
+    const LIB_BROKEN: &str = "pub fn f() -> bool { fals }\n";
+    let (f, _copy, _s, _h) = code_world("rg253-error", LIB_BROKEN);
+    let e = submit_code(&f).expect_err("a sealed test that does not compile");
+    assert_eq!(e.id(), "not_compiling");
+    let msg = e.message().to_string();
+    assert!(
+        msg.contains("crates/a/tests/t.rs#t1"),
+        "names the test: {msg}"
+    );
+    // red against the stub: the message names the test, not why cargo failed
+    assert!(msg.contains("error"), "carries cargo's error line: {msg}");
+    assert!(msg.chars().count() <= 300, "bounded: {msg}");
+    // test_not_green keeps today's message: the failing test names say why (guard)
+    let (f, _copy, _s, _h) = code_world("rg253-red", LIB_RED);
+    let e = submit_code(&f).expect_err("a red sealed test");
+    assert_eq!(e.id(), "test_not_green");
+    assert_eq!(
+        e.message(),
+        "sealed tests not green: crates/a/tests/t.rs#t1"
+    );
+}
+
+// CTDD: RG-253-15
+#[test]
+fn a_reopened_code_phase_pack_names_the_previous_range() {
+    fn submitted(phase: &str, base: &str, head: &str, verdict: &str, at: u64) -> Entry {
+        Entry {
+            at,
+            kind: "submitted".into(),
+            phase: phase.into(),
+            by: "s-1".into(),
+            base: base.into(),
+            head: head.into(),
+            verdict: verdict.into(),
+            actor: Actor::of_by("s-1"),
+            ..Entry::default()
+        }
+    }
+    let copy = Copy::new("rg253-pack");
+    let c0 = copy.commit(
+        &[
+            ("crates/a/Cargo.toml", MANIFEST),
+            ("crates/a/src/lib.rs", LIB_STUB),
+            ("crates/a/tests/t.rs", TEST_TAGGED),
+            (".gitignore", GITIGNORE),
+        ],
+        "base",
+    );
+    let s1 = copy.commit(&[("crates/a/src/lib.rs", LIB_RED)], "skeleton");
+    let c2 = copy.commit(&[("crates/a/src/lib.rs", LIB_OK)], "code");
+    let s3 = copy.commit(&[("crates/a/src/lib.rs", LIB_STUB)], "skeleton again");
+    let dir = copy.dir.to_string_lossy().into_owned();
+    // the item: sheet and skeleton validated, code in progress again after the new round
+    let rec_of = |code_entry: Entry| {
+        let mut rec = Chantier::create(&builtin_full(), "system", 1);
+        for p in &mut rec.phases {
+            p.state = match p.name.as_str() {
+                "code" => P::InProgress,
+                "review" => P::Closed,
+                _ => P::Validated,
+            };
+        }
+        rec.history = vec![
+            submitted("sheet", &c0, &c0, "", 2),
+            submitted("skeleton", &s1, &s1, "", 3),
+            code_entry,
+            submitted("skeleton", &s3, &s3, "", 5),
+        ];
+        rec
+    };
+    let store = Path::new("/nonexistent-store");
+    let sentence = format!(
+        "Code was handed over before at commits {s1}..{c2}. Take it back first (git cherry-pick {s1}..{c2}), then make the new sealed tests green."
+    );
+    // red against the stub: the pack names no previous work
+    let rec = rec_of(submitted("code", &c2, &c2, "", 4));
+    let out = pack_for(
+        Path::new(&dir),
+        "st-9",
+        &rec,
+        Some(SHEET_252),
+        &s3,
+        store,
+        None,
+    );
+    assert!(out.contains("Previous work"), "{out}");
+    assert!(out.contains(&sentence), "{out}");
+    // a contest stores no commit: the fallback head stored on the session record is taken
+    let rec = rec_of(submitted("code", "", "", "back-skeleton", 4));
+    let out = pack_for(
+        Path::new(&dir),
+        "st-9",
+        &rec,
+        Some(SHEET_252),
+        &s3,
+        store,
+        Some(&c2),
+    );
+    assert!(out.contains(&sentence), "{out}");
 }

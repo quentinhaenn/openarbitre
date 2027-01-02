@@ -2,6 +2,7 @@
 //! stopped at idle, `stopped_by system`. F-STORE launcher, SimStore, pinned clock, real lease
 //! files in a scratch data dir; no real tool. Red until phase 7.
 
+use anvil_agents::delegation::Class;
 use anvil_agents::session::{EndedAs, State};
 
 use super::*;
@@ -280,11 +281,15 @@ fn system_stopped_fenced_session_is_not_a_failed_pass() {
     let rec = all.iter().find(|r| r.id == "s-7").expect("a record");
     let passes = passes_of([(rec, State::Stopped)].into_iter());
     assert_eq!(failed_passes_of(&[], &passes), 0, "a superseded session");
-    // the same session stopped by nobody known is a failed pass: the routing tier is unchanged
+    // the same session stopped by nobody known counts by its kept class (RG-253-12): a
+    // failed reasoning does, a record without a class does not
     let mut other = rec.clone();
     other.stopped_by = String::new();
-    let passes = passes_of([(&other, State::Stopped)].into_iter());
-    assert_eq!(failed_passes_of(&[], &passes), 1);
+    for (class, failed) in [(Class::Reasoning, 1), (Class::Unknown, 0)] {
+        other.class = class;
+        let passes = passes_of([(&other, State::Stopped)].into_iter());
+        assert_eq!(failed_passes_of(&[], &passes), failed, "{class:?}");
+    }
 }
 
 #[test]

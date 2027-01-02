@@ -45,10 +45,6 @@ mod resource;
 mod result;
 #[path = "role.rs"]
 mod role;
-#[path = "router.rs"]
-mod router;
-#[path = "session.rs"]
-mod session;
 #[path = "session_verbs.rs"]
 mod session_verbs;
 #[path = "view_ties.rs"]

@@ -29,9 +29,10 @@ use anvil_agents::reconcile::{
     Class, Held, HeldRec, StoredRefusal, class_of, decision_check, resume_sessions,
 };
 use anvil_agents::refusal::{
-    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
-    PATCH_UNREADABLE, PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED,
-    PHASE_WAITING, PR_PATCH_CHANGED, REV_STALE, REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
+    BUDGET_SPENT, CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID,
+    LAUNCH_EXISTS, PATCH_UNREADABLE, PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID,
+    PHASE_TRANSITION_REFUSED, PHASE_WAITING, PR_PATCH_CHANGED, PROVIDER_NOT_ALLOWED, REV_STALE,
+    REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
@@ -67,8 +68,10 @@ pub const AMEND: &str = "agents.chantier.amend";
 pub const REBIND: &str = "agents.chantier.rebind";
 pub const CYCLE_SET: &str = "agents.chantier.cycle-set";
 pub const REVIEW: &str = "agents.chantier.review";
-pub const NAMES: [&str; 9] = [
-    SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, REBIND, CYCLE_SET, REVIEW,
+pub const BUDGET: &str = "agents.chantier.budget";
+pub const COST: &str = "agents.chantier.cost";
+pub const NAMES: [&str; 11] = [
+    SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, REBIND, CYCLE_SET, REVIEW, BUDGET, COST,
 ];
 
 pub(super) const CAT: &str = "chantier";
@@ -318,6 +321,22 @@ fn show_out() -> Vec<Property> {
         word(
             "intention",
             "The pilot's intention of the work item (RG-252-10), absent when empty.",
+            false,
+        ),
+        prop(
+            "budget",
+            "The pilot's token budget of the work item (RG-253-3), absent when none is set.",
+            false,
+            int(),
+        ),
+        word(
+            "hold_request",
+            "The decision item the ended session waits for (RG-253-13), absent otherwise.",
+            false,
+        ),
+        word(
+            "why",
+            "The why line of the session holding the current attempt (RG-253-9), absent when none.",
             false,
         ),
     ];
@@ -643,6 +662,109 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
             ],
         )),
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                BUDGET,
+                "Sets the token budget of a work item (RG-253-3); a second call replaces the value.",
+                vec![
+                    name(),
+                    rev_input(),
+                    prop(
+                        "tokens",
+                        "Token budget, an integer of at least 1.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(1),
+                            maximum: None,
+                        },
+                    ),
+                    super::scope::project_input(),
+                ],
+                vec![
+                    word("chantier", "Work item.", true),
+                    prop(
+                        "budget",
+                        "The budget now stored, absent when none is set.",
+                        false,
+                        int(),
+                    ),
+                    prop(
+                        "rev",
+                        "Number of history entries, unchanged by the call.",
+                        false,
+                        int(),
+                    ),
+                ],
+            ))
+        },
+        action(
+            COST,
+            "Serves the kept figures of a work item's sessions, per session, per role and in total (RG-253-6).",
+            vec![name(), super::scope::project_input()],
+            cost_out(),
+        ),
+    ]
+}
+
+/// The output of `agents.chantier.cost` (RG-253-6): per session, per role, in total; each
+/// figure absent when not reported, never 0, and the `lacking` counts of each group.
+fn cost_out() -> Vec<Property> {
+    fn figure() -> Vec<Property> {
+        vec![
+            prop("runs", "Runs.", false, int()),
+            prop(
+                "input_not_cached",
+                "Input tokens not read from cache.",
+                false,
+                int(),
+            ),
+            prop(
+                "input_cached",
+                "Input tokens read from cache.",
+                false,
+                int(),
+            ),
+            prop("output", "Output tokens.", false, int()),
+            word("cost_usd", "Cost in dollars, as text.", false),
+            prop("ran_ms", "Run time in ms.", false, int()),
+        ]
+    }
+    fn lacking() -> Vec<Property> {
+        [
+            "runs",
+            "input_not_cached",
+            "input_cached",
+            "output",
+            "cost_usd",
+            "ran_ms",
+        ]
+        .into_iter()
+        .map(|k| prop(k, "Sessions of the group without the figure.", true, int()))
+        .collect()
+    }
+    fn group() -> Vec<Property> {
+        let mut g = figure();
+        g.push(prop(
+            "lacking",
+            "How many sessions of the group do not report each figure.",
+            true,
+            rows(lacking()),
+        ));
+        g
+    }
+    let mut session = vec![
+        word("id", "Session id.", true),
+        word("role", "Role of the session.", true),
+    ];
+    session.extend(figure());
+    let mut role = vec![word("role", "Role of the group.", true)];
+    role.extend(group());
+    vec![
+        word("chantier", "Work item.", true),
+        prop("sessions", "Per session.", true, list(rows(session))),
+        prop("roles", "Per role.", true, list(rows(role))),
+        prop("total", "In total.", true, rows(group())),
     ]
 }
 
@@ -1094,10 +1216,14 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
         .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
     );
     // RG-252-1, 9, 10: the delegation and the intention of the work item.
+    // RG-253-3: the budget of the work item, absent when none is set.
     if let Value::Object(o) = &mut out {
         o.insert("delegated".into(), Value::Bool(st.rec.delegated()));
         if !st.rec.intent.is_empty() {
             o.insert("intention".into(), Value::Str(st.rec.intent.clone()));
+        }
+        if let Some(b) = st.rec.budget {
+            o.insert("budget".into(), Value::Int(b as i64));
         }
     }
     out
@@ -1118,6 +1244,30 @@ struct Seen {
 pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored) -> Vec<&'a Rec> {
     let of = |x: &&Rec| scope::works_for(reg, x, &st.key, &st.repo);
     all.iter().filter(of).collect()
+}
+
+/// Whether the item's budget is spent (RG-253-4, RG-253-5): a budget is set and the spend of
+/// the sessions `scope::works_for` gives reaches it. The hold is derived, never stored.
+pub(super) fn budget_spent(
+    budget: Option<u64>,
+    key: &str,
+    repo: &str,
+    all: &[Rec],
+    reg: &scope::Registry<'_>,
+) -> bool {
+    let Some(budget) = budget else {
+        return false;
+    };
+    let rows: Vec<anvil_agents::cost::Row> = all
+        .iter()
+        .filter(|r| scope::works_for(reg, r, key, repo))
+        .map(|r| anvil_agents::cost::Row {
+            id: r.id.clone(),
+            role: r.role.clone(),
+            figures: r.figures,
+        })
+        .collect();
+    anvil_agents::cost::budget_hold(Some(budget), anvil_agents::cost::spent_of(&rows))
 }
 
 /// The clone the validated change was recorded from: that of the session that submitted the
@@ -1650,6 +1800,8 @@ pub(super) struct Pass {
     pub(super) limit_hit: bool,
     /// Stopped by the pilot by hand: a pilot decision, not a failed pass.
     pub(super) pilot_stop: bool,
+    /// The class kept of the ended run (RG-253-12); an absent word reads `Unknown`.
+    pub(super) class: anvil_agents::delegation::Class,
 }
 
 /// Distinct crates among `callers`: nearest enclosing dir of `cargo_dirs` (`crates/a/`), else its own crate `""`.
@@ -1666,7 +1818,9 @@ fn fan_in_of(callers: &[String], cargo_dirs: &[String]) -> u32 {
     crates.len() as u32
 }
 
-/// `reopened` entries of `code`, plus ended code sessions with no `submitted` by their id, no `LimitHit`, no pilot stop.
+/// `reopened` entries of `code`, plus ended code sessions with no `submitted` by their id, no
+/// `LimitHit`, no pilot stop, and a kept class `reasoning` or `red` only (RG-253-12): a
+/// transport, quota, permission, budget or unknown end no longer escalates the next launch.
 fn failed_passes_of(history: &[anvil_agents::chantier::Entry], sessions: &[Pass]) -> u32 {
     let back = history
         .iter()
@@ -1677,6 +1831,12 @@ fn failed_passes_of(history: &[anvil_agents::chantier::Entry], sessions: &[Pass]
         .iter()
         .filter(|p| p.phase == "code" && p.ended && !p.limit_hit && !p.pilot_stop)
         .filter(|p| !submitted(&p.id))
+        .filter(|p| {
+            matches!(
+                p.class,
+                anvil_agents::delegation::Class::Reasoning | anvil_agents::delegation::Class::Red
+            )
+        })
         .count();
     (back + plain) as u32
 }
@@ -1695,6 +1855,7 @@ fn passes_of<'a>(
                 .iter()
                 .any(|(a, _)| a.starts_with(anvil_agents::session::Alert::LimitHit.as_str())),
             pilot_stop: matches!(r.stopped_by.as_str(), "pilot" | "system"),
+            class: r.class,
         })
         .collect()
 }
@@ -2253,6 +2414,7 @@ enum Program {
 
 fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
     let want = std::fs::canonicalize(copy.join(file)).unwrap_or_else(|_| copy.join(file));
+    let want_manifest = std::fs::canonicalize(manifest).unwrap_or_else(|_| manifest.to_path_buf());
     let out = std::process::Command::new("cargo")
         .args([
             "metadata",
@@ -2268,9 +2430,18 @@ fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
         .filter(|o| o.status.success())
         .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok())
         .and_then(|v| {
+            // cargo lists every workspace member: keep the package of `manifest`.
             v.get("packages")?
                 .as_array()?
-                .first()?
+                .iter()
+                .find(|p| {
+                    p.get("manifest_path")
+                        .and_then(|m| m.as_str())
+                        .is_some_and(|m| {
+                            std::fs::canonicalize(m).unwrap_or_else(|_| PathBuf::from(m))
+                                == want_manifest
+                        })
+                })?
                 .get("targets")?
                 .as_array()
                 .cloned()
@@ -2331,7 +2502,8 @@ pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
         };
         // a `should panic` test prints `test a::t - should panic ... ok`
         let path = path.split(" - ").next().unwrap_or(path);
-        if path.rsplit("::").next() != Some(name) {
+        // the line names the sealed test: its path is `name` or ends with `::name`
+        if path != name && !path.ends_with(&format!("::{name}")) {
             continue;
         }
         match result.trim() {
@@ -2356,7 +2528,20 @@ pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
 }
 
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
+/// ST-254 RG-254-3 (T-5 option a): the cargo carries the holder's marker, so a nested cargo
+/// of a sealed test takes no second turn; the caller holds the lane in process for the whole
+/// run (`hold_lane` of `modules::turn` at the call sites), and this signature is unchanged so
+/// the sealed REF-01 test stays.
 fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
+    run_sealed_detail(copy, tests)
+        .into_iter()
+        .map(|(r, _)| r)
+        .collect()
+}
+
+/// `run_sealed` with cargo's first error line of each run riding along (RG-253-14, da A3),
+/// for the refusal message of a refused hand-over.
+fn run_sealed_detail(copy: &Path, tests: &[Sealed]) -> Vec<(RunResult, Option<String>)> {
     let mut out = Vec::new();
     for s in tests {
         let Some((_, args)) = sealed_command(copy, &s.symbol) else {
@@ -2367,10 +2552,14 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
         cmd.current_dir(copy)
             .env_remove("CARGO_BUILD_BUILD_DIR")
             .args(&args);
+        for (k, v) in anvil_agents::turn::holder_env() {
+            cmd.env(k, v);
+        }
         let Ok(res) = cmd.output() else {
             continue;
         };
         let text = String::from_utf8_lossy(&res.stdout);
+        let err = String::from_utf8_lossy(&res.stderr);
         let name = s
             .symbol
             .rsplit_once('#')
@@ -2378,12 +2567,30 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
         let Some(outcome) = outcome_of(&text, res.status.success(), name) else {
             continue;
         };
-        out.push(RunResult {
-            test: s.symbol.clone(),
-            outcome,
-        });
+        let line = anvil_agents::precheck::first_error_line(&text, &err);
+        out.push((
+            RunResult {
+                test: s.symbol.clone(),
+                outcome,
+            },
+            line,
+        ));
     }
     out
+}
+
+/// The lanes of a sealed run (ST-254 RG-254-3): the pilot setting `turn_lanes`, read from
+/// the already-open store; absent or invalid reads as the default 1 (RG-254-1).
+async fn sealed_lane_lanes<S: Store>(ctx: &Context<'_, S>) -> Result<usize, ActionError> {
+    let settings = ctx
+        .store
+        .state("settings", "pilot")
+        .await
+        .map_err(map_store)?;
+    Ok(anvil_agents::settings::TurnSettings::from_texts(
+        settings.and_then(|s| s.text("turn_lanes")).as_deref(),
+    )
+    .turn_lanes)
 }
 
 /// Whether `copy` has uncommitted or untracked files, ignored files excepted (RG-252-6).
@@ -2580,13 +2787,40 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
         // RG-252-9: what follows the ended run of the held session, before the view is computed
+        let mut hold_word: Option<String> = None;
         if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
             facts.after = Some(ended.after);
-            if let After::Hold(word) = ended.after
-                && let Value::Object(o) = &mut out
-            {
-                o.insert("hold".into(), Value::Str(word.into()));
+            if let After::Hold(word) = ended.after {
+                hold_word = Some(word.to_string());
+                // RG-253-13: the question hold names the decision item it waits for.
+                if word == "question"
+                    && let Some(q) = &ended.question
+                    && let Value::Object(o) = &mut out
+                {
+                    o.insert("hold_request".into(), Value::Str(q.clone()));
+                }
             }
+        }
+        // RG-253-9: the why line of the session holding the current attempt, absent when none.
+        let holder = mine_of(&seen.all, &reg, st)
+            .into_iter()
+            .find(|r| r.attempt == Some(st.rec.attempt()) && !r.released);
+        if let Some(h) = holder
+            && !h.why.is_empty()
+            && let Value::Object(o) = &mut out
+        {
+            o.insert("why".into(), Value::Str(h.why.clone()));
+        }
+        // RG-253-4: the budget hold is derived, never stored; it is served even when
+        // `ended_of` returns nothing (the item is not delegated, or no session holds the
+        // attempt). The display order follows the after_run rows: stopped, quota, budget, runs.
+        if hold_word.is_none() && budget_spent(st.rec.budget, &st.key, &st.repo, &seen.all, &reg) {
+            hold_word = Some("budget".to_string());
+        }
+        if let Some(word) = hold_word
+            && let Value::Object(o) = &mut out
+        {
+            o.insert("hold".into(), Value::Str(word));
         }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
@@ -2602,6 +2836,179 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
         }
         Ok(with_view(out, &view(&facts)))
+    }
+
+    /// `agents.chantier.budget {chantier, rev, tokens, project?}` (RG-253-3): writes the budget
+    /// under the item lock, the record re-read, a stale `rev` refused `rev_stale`, in one apply
+    /// with no history entry, no phase move, no decision item; a second call replaces the value.
+    async fn budget<S: Store>(
+        &self,
+        chant: &str,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let Value::Object(o) = input else {
+            unreachable!("input conforms to an object schema")
+        };
+        let Some(&Value::Int(tokens)) = o.get("tokens") else {
+            unreachable!("tokens is required")
+        };
+        if tokens < 1 {
+            return Err(to_error(Refusal::new(
+                INPUT_INVALID,
+                "tokens",
+                "an integer of at least 1",
+            )));
+        }
+        let project = s(input, "project");
+        let rev = match o.get("rev") {
+            Some(&Value::Int(r)) => r as u64,
+            _ => 0,
+        };
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = write_stored(ctx, chant, &project)
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        if rev != st.rec.rev() {
+            let why = format!("the work item is at rev {} (you sent {rev})", st.rec.rev());
+            let stale = Refusal::new(REV_STALE, "rev", why);
+            return Err(stale_error(chant, &st, stale));
+        }
+        let mut next = st.rec.clone();
+        next.budget = Some(tokens as u64);
+        let w = record(CAT, &st.key, next.fields());
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        let mut out = object([("chantier", Value::Str(chant.into()))]);
+        if let Value::Object(o) = &mut out {
+            o.insert("budget".into(), Value::Int(tokens));
+            o.insert("rev".into(), Value::Int(next.rev() as i64));
+        }
+        Ok(out)
+    }
+
+    /// `agents.chantier.cost {chantier, project?}` (RG-253-6), a read open to the same
+    /// callers as `show`, dispatched beside it: the kept figures of the item's sessions,
+    /// per session, per role and in total, with the `lacking` counts.
+    async fn cost<S: Store>(
+        &self,
+        chant: &str,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        use anvil_agents::cost::{Row as CostRow, sum_of};
+        let st = read_stored(ctx, chant, &s(input, "project"))
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        let reg = scope::Registry(ctx.projects);
+        let all = recs(&ctx.store).await?;
+        let mine = mine_of(&all, &reg, &st);
+        let rows: Vec<CostRow> = mine
+            .iter()
+            .map(|r| CostRow {
+                id: r.id.clone(),
+                role: r.role.clone(),
+                figures: r.figures,
+            })
+            .collect();
+        // Per session.
+        let sessions: Vec<Value> = rows
+            .iter()
+            .map(|r| {
+                let f = &r.figures;
+                let mut row = vec![
+                    ("id".to_string(), Value::Str(r.id.clone())),
+                    ("role".to_string(), Value::Str(r.role.clone())),
+                ];
+                if let Some(runs) = f.runs {
+                    row.push(("runs".into(), Value::Int(runs as i64)));
+                }
+                if let (Some(input), Some(cached)) = (f.input, f.cached) {
+                    row.push((
+                        "input_not_cached".into(),
+                        Value::Int(input.saturating_sub(cached) as i64),
+                    ));
+                }
+                if let Some(cached) = f.cached {
+                    row.push(("input_cached".into(), Value::Int(cached as i64)));
+                }
+                if let Some(output) = f.output {
+                    row.push(("output".into(), Value::Int(output as i64)));
+                }
+                if let Some(cost) = f.cost_usd {
+                    row.push(("cost_usd".into(), Value::Str(format!("{cost}"))));
+                }
+                if let Some(ran_ms) = f.ran_ms {
+                    row.push(("ran_ms".into(), Value::Int(ran_ms as i64)));
+                }
+                Value::Object(row.into_iter().collect())
+            })
+            .collect();
+        // Per role and in total.
+        let group = |rows: &[CostRow]| -> Value {
+            let s = sum_of(rows);
+            let mut g = Vec::new();
+            let opt_u64 =
+                |k: &str, v: Option<u64>| v.map(|n| (k.to_string(), Value::Int(n as i64)));
+            if let Some(v) = opt_u64("runs", s.runs) {
+                g.push(v);
+            }
+            if let Some(v) = opt_u64("input_not_cached", s.input_not_cached) {
+                g.push(v);
+            }
+            if let Some(v) = opt_u64("input_cached", s.input_cached) {
+                g.push(v);
+            }
+            if let Some(v) = opt_u64("output", s.output) {
+                g.push(v);
+            }
+            if let Some(c) = s.cost_usd {
+                g.push(("cost_usd".into(), Value::Str(format!("{c}"))));
+            }
+            if let Some(v) = opt_u64("ran_ms", s.ran_ms) {
+                g.push(v);
+            }
+            let l = &s.lacking;
+            g.push((
+                "lacking".into(),
+                Value::Object(
+                    [
+                        ("runs", l.runs),
+                        ("input_not_cached", l.input_not_cached),
+                        ("input_cached", l.input_cached),
+                        ("output", l.output),
+                        ("cost_usd", l.cost_usd),
+                        ("ran_ms", l.ran_ms),
+                    ]
+                    .into_iter()
+                    .map(|(k, n)| (k.to_string(), Value::Int(n as i64)))
+                    .collect(),
+                ),
+            ));
+            Value::Object(g.into_iter().collect())
+        };
+        // Group by role.
+        let mut by_role: std::collections::BTreeMap<String, Vec<CostRow>> =
+            std::collections::BTreeMap::new();
+        for r in &rows {
+            by_role.entry(r.role.clone()).or_default().push(r.clone());
+        }
+        let roles: Vec<Value> = by_role
+            .into_iter()
+            .map(|(role, rs)| {
+                let mut g = group(&rs);
+                if let Value::Object(o) = &mut g {
+                    o.insert("role".into(), Value::Str(role));
+                }
+                g
+            })
+            .collect();
+        Ok(object([
+            ("chantier", Value::Str(chant.into())),
+            ("sessions", Value::List(sessions)),
+            ("roles", Value::List(roles)),
+            ("total", group(&rows)),
+        ]))
     }
 
     /// `list`: one read of the records, the items and the limits for every row; the forge only as
@@ -2646,12 +3053,23 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let g = gather(st, &seen, &reg);
                     let mut facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
                     self.review_facts(ctx, st, &mut facts).await?;
-                    // RG-252-9: the hold of an ended run, before the view is computed
+                    // RG-252-9: the hold of an ended run, before the view is computed.
+                    // RG-253-4: the budget hold is derived; the display order follows the
+                    // after_run rows: stopped, quota, budget, runs.
+                    let mut hold_word: Option<String> = None;
                     if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
                         facts.after = Some(ended.after);
                         if let After::Hold(word) = ended.after {
-                            fields.push(("hold", text(word)));
+                            hold_word = Some(word.to_string());
                         }
+                    }
+                    if hold_word.is_none()
+                        && budget_spent(c.budget, &st.key, &st.repo, &seen.all, &reg)
+                    {
+                        hold_word = Some("budget".to_string());
+                    }
+                    if let Some(word) = hold_word {
+                        fields.push(("hold", text(&word)));
                     }
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
@@ -2715,6 +3133,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Some(st) => self.shown(ctx, &c, &st).await,
                 None => Ok(no_cycle(&c)),
             },
+            BUDGET => self.budget(&c, input, ctx).await,
+            COST => self.cost(&c, input, ctx).await,
             LIST => self.list_chantiers(ctx).await,
             SUBMIT => self.submit(&c, input, ctx).await,
             DECIDE => {
@@ -2911,6 +3331,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 &l.message,
                 Some(l.attempt),
                 ctx,
+                None,
             );
             match run.await {
                 Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
@@ -2941,7 +3362,10 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// RG-216-6: stores `e` as the `launch_refused_*` fields of `name` for `attempt`, under the
     /// lock with the record re-read (M-3); `tries` counts on from the stored refusal. No history
-    /// entry, `rev` unchanged. A hand launch never calls it.
+    /// entry, `rev` unchanged. A hand launch never calls it. RG-253-5: `budget_spent` is never
+    /// stored, so nothing accumulates against the item while the budget is spent. RG-253-8
+    /// (da A2): `provider_not_allowed` is never stored either, so the owed launch goes once the
+    /// provider is allowed again; the id reads `Terminal` in the reconciliation's table.
     pub(super) async fn store_refusal<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -2952,7 +3376,12 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         if matches!(
             e.id(),
-            LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED
+            BUDGET_SPENT
+                | LAUNCH_EXISTS
+                | PHASE_CHANGED
+                | PHASE_WAITING
+                | CHANTIER_ENDED
+                | PROVIDER_NOT_ALLOWED
         ) {
             return Ok(());
         }
@@ -3335,6 +3764,17 @@ impl<R: anvil_core::Repo> Agents<R> {
         // RG-252-5: a contest (`code` with `back-skeleton`) skips the code prechecks and the
         // clean copy check; the domain stores no commit on the entry.
         let contest = phase == "code" && verdict == "back-skeleton";
+        // RG-253-15: a contest stores no commit on the entry; the head of the session's copy
+        // is read best-effort and kept on the session record, the fallback of the next range.
+        let contest_head = if contest {
+            self.repo
+                .head(&by.copy)
+                .await
+                .ok()
+                .filter(|h| !h.is_empty())
+        } else {
+            None
+        };
         let (
             head,
             Checked {
@@ -3345,7 +3785,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         ) = if contest {
             (String::new(), Checked::default())
         } else {
-            self.check_submit(by, name, &before, &phase, &docs, ctx)
+            self.check_submit(by, name, &before, &phase, &docs, verdict, ctx)
                 .await?
         };
         let digest = digest_text(&head, &docs_digest(&docs));
@@ -3430,6 +3870,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             },
         )
         .await?;
+        // RG-253-15: the contested hand-over's head is kept on the session record.
+        if let Some(h) = contest_head {
+            let w = record(super::session::CAT, &by.id, vec![("head", h)]);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+        }
         // RG-252-13: the seam right after the submit's write, before the output is returned.
         self.seam("submitted");
         let next = step.next;
@@ -3460,6 +3905,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         submitted_change(copy, head, Some((pr, &branch)))
     }
 
+    #[allow(clippy::too_many_arguments)] // ponytail: group the submit inputs into a struct at the next change to check_submit
     async fn check_submit<S: Store>(
         &self,
         by: &Rec,
@@ -3467,6 +3913,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         st: &Stored,
         phase: &str,
         docs: &[Revision],
+        verdict: &str,
         ctx: &Context<'_, S>,
     ) -> Result<(String, Checked<anvil_ctdd::lock::Lock>), ActionError> {
         let story = story_of(name);
@@ -3508,6 +3955,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             let why = format!("{}: uncommitted or untracked files", by.copy);
             return Err(ActionError::refusal(COPY_NOT_CLEAN, why));
         }
+        // ST-254 RG-254-3 (T-5 option a): the sealed run of a hand-over takes a turn — the
+        // caller holds the lowest free lane in process for the whole run, and run_sealed
+        // marks its cargo, so a nested cargo takes no second turn. The facts of the lane
+        // (the data dir, the lanes of the pilot setting) are read here, before the checks.
+        let lane_data = self.data()?;
+        let lane_lanes = sealed_lane_lanes(ctx).await?;
         let checked = submit::check_submit(
             submit::Check {
                 item: &st.rec,
@@ -3516,6 +3969,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 num: &num,
                 sheet,
                 lightened: !st.lightened.is_empty(),
+                asks_pilot: verdict == "pilot",
                 has_zone: &|path| {
                     on_base
                         .iter()
@@ -3531,7 +3985,19 @@ impl<R: anvil_core::Repo> Agents<R> {
             },
             || added_lines(copy, &by.base, &head),
             || law_findings(copy, &head, &by.base, sheet, &num),
-            |cited| seal_skeleton(copy, &head, cited, &run_sealed).map_err(violation_findings),
+            |cited| {
+                // ST-254 RG-254-3: the lane is held in process while the sealed tests run.
+                let _lane =
+                    crate::modules::turn::hold_lane(&lane_data, lane_lanes, &mut std::io::stderr())
+                        .map_err(|why| {
+                            vec![Finding {
+                                rule: Kind::NotRun.name(),
+                                file: why,
+                                line: 0,
+                            }]
+                        })?;
+                seal_skeleton(copy, &head, cited, &run_sealed).map_err(violation_findings)
+            },
             async || task_states(ctx, &st.project, name).await,
             |base, cited, named| {
                 let lock = seal_at(copy, base, cited)?;
@@ -3565,12 +4031,42 @@ impl<R: anvil_core::Repo> Agents<R> {
                 && let Some(skel) = st.rec.handed_over("skeleton")
             {
                 let lock = seal_at(copy, skel, &cited).map_err(precheck_failed)?;
+                // ST-254 RG-254-3: the lane is held in process for the whole sealed run.
+                let _lane =
+                    crate::modules::turn::hold_lane(&lane_data, lane_lanes, &mut std::io::stderr())
+                        .map_err(precheck_failed)?;
                 // a sealed test that cannot run here is `not_run`: it refuses the hand-over
-                let bad = anvil_ctdd::lock::check_green(&lock, &run_sealed(copy, &lock.tests));
+                let runs = run_sealed_detail(copy, &lock.tests);
+                let results: Vec<RunResult> = runs.iter().map(|(r, _)| r.clone()).collect();
+                let bad = anvil_ctdd::lock::check_green(&lock, &results);
                 if !bad.is_empty() {
                     let what: Vec<_> = bad.iter().map(|v| v.subject.as_str()).collect();
                     let why = format!("sealed tests not green: {}", what.join(", "));
-                    return Err(ActionError::refusal(bad[0].kind.name(), why));
+                    let kind = bad[0].kind;
+                    // RG-253-14: `not_compiling` and `not_run` carry cargo's first error line
+                    // of the first failing test, bounded; `test_not_green` keeps today's
+                    // message, the failing test names say why.
+                    let line = runs
+                        .iter()
+                        .find(|(r, _)| r.test == bad[0].subject)
+                        .and_then(|(_, l)| l.clone());
+                    let why = match (kind, line) {
+                        (Kind::NotCompiling | Kind::NotRun, Some(line)) => {
+                            format!("{why} ({line})")
+                        }
+                        _ => why,
+                    };
+                    // RG-253-11: the refusal id is kept on the session record, so the class
+                    // `red` stays readable after the run ends.
+                    if matches!(kind, Kind::NotCompiling | Kind::NotRun | Kind::NotGreen) {
+                        let w = record(
+                            super::session::CAT,
+                            &by.id,
+                            vec![("hand_over_refused", kind.name().to_string())],
+                        );
+                        ctx.store.apply(&w).await.map_err(map_apply)?;
+                    }
+                    return Err(ActionError::refusal(kind.name(), why));
                 }
             }
         }
@@ -3687,6 +4183,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let why = format!("a session of {name} predates the attempt count: end it first");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }
+            // One session per attempt: a session of the current attempt holds it, ended or not.
             if mine().any(|(r, _)| r.attempt == Some(attempt)) {
                 let why = format!("attempt {attempt} of {name}{HAS_SESSION}");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));

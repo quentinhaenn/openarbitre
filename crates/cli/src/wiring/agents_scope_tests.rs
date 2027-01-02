@@ -1086,7 +1086,7 @@ fn a_launch_waits_for_the_epic_of_the_project_it_lands_in_whoever_asks() {
         let ctx = f.ctx(by);
         let go = f
             .agents
-            .launch_machine("st-2", &ra, "story-writer", "", "go", None, &ctx);
+            .launch_machine("st-2", &ra, "story-writer", "", "go", None, &ctx, None);
         assert_eq!(refused(run(go)), "story_blocked", "{by:?}");
     }
 }
@@ -1214,7 +1214,7 @@ fn launch_refusal(f: &Fx, name: &str, repo: &str) -> String {
     let ctx = f.ctx(None);
     let go = f
         .agents
-        .launch_machine(name, repo, "story-writer", "", "go", None, &ctx);
+        .launch_machine(name, repo, "story-writer", "", "go", None, &ctx, None);
     run(go).err().map_or(String::new(), |e| e.id().to_string())
 }
 

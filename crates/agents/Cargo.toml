@@ -43,6 +43,9 @@ name = "delegation"
 name = "claude_code"
 
 [[test]]
+name = "cost"
+
+[[test]]
 name = "fixture_atlas"
 
 [[test]]
@@ -53,6 +56,12 @@ name = "lease"
 
 [[test]]
 name = "pilot"
+
+[[test]]
+name = "router"
+
+[[test]]
+name = "session"
 
 [[test]]
 name = "session_lifecycle"
@@ -71,3 +80,9 @@ name = "work_doc"
 
 [[test]]
 name = "work_task"
+
+[[test]]
+name = "turn"
+
+[[test]]
+name = "orphan"

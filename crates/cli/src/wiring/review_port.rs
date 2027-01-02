@@ -1,5 +1,5 @@
 //! ST-244: what the agents module reads and writes in Review, without a dependency between the two
-//! crates (RA-B1). Stub: nothing is read or written.
+//! crates (RA-B1).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -71,14 +71,22 @@ pub(crate) trait Reviews {
     fn answer(&self, a: &Answering<'_>) -> Result<Answered, ActionError>;
 }
 
-/// The records of module `diff` in the store at `path`.
+/// The records of module `diff` in the store at `path`. The store is opened once and cached
+/// (ST-254 RG-254-6): every read of the run shares this handle, so the integrity check runs
+/// once per run, not once per pull request (`all_reviews`, `review_of`, `with`).
 pub(crate) struct StoreReviews {
     path: PathBuf,
+    /// The opened store, `None` until the first read. `RefCell` because `SqliteStore` is not
+    /// `Sync`; `StoreReviews` is used from one thread per reconciliation run.
+    store: std::cell::RefCell<Option<SqliteStore>>,
 }
 
 impl StoreReviews {
     pub(crate) fn at(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            store: std::cell::RefCell::new(None),
+        }
     }
 
     /// `f` over the `diff` records; `None` without a store.
@@ -86,11 +94,35 @@ impl StoreReviews {
         &self,
         f: impl FnOnce(&ModuleStore<'_, SqliteStore>) -> Result<T, ActionError>,
     ) -> Result<Option<T>, ActionError> {
-        let Some(store) = open_existing(&self.path)? else {
+        // open the store once and cache it; a missing store is looked for again at each read
+        if self.store.borrow().is_none() {
+            let opened = open_existing(&self.path)?;
+            *self.store.borrow_mut() = opened;
+        }
+        let borrow = self.store.borrow();
+        let Some(store) = borrow.as_ref() else {
             return Ok(None);
         };
-        let view = ModuleStore::new(&store, "diff", Author::System, &SystemClock);
+        let view = ModuleStore::new(store, "diff", Author::System, &SystemClock);
         f(&view).map(Some)
+    }
+
+    /// The opened store lent to a read that is not a `diff` record (ST-254 RG-254-6: the
+    /// run opens the store once, and this read shares the handle `with` opened); opened on
+    /// first use like `with`. `None` without a store.
+    pub(crate) fn lend<T>(
+        &self,
+        f: impl FnOnce(&SqliteStore) -> T,
+    ) -> Result<Option<T>, ActionError> {
+        if self.store.borrow().is_none() {
+            let opened = open_existing(&self.path)?;
+            *self.store.borrow_mut() = opened;
+        }
+        let borrow = self.store.borrow();
+        let Some(store) = borrow.as_ref() else {
+            return Ok(None);
+        };
+        Ok(Some(f(store)))
     }
 }
 

@@ -456,7 +456,14 @@ impl Launcher for ClaudeCode {
         self.list(timeout)
     }
 
-    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+    fn resume(
+        &self,
+        reference: &str,
+        message: Option<&str>,
+        limits: crate::settings::RunLimits,
+    ) -> Result<Resumed, LaunchError> {
+        // The Claude adapters ignore the run limits (RG-253-1).
+        let _ = limits;
         let mut cmd = Command::new(&self.bin);
         scrub(&mut cmd).args(resume_args(reference, message));
         match run(cmd, self.launch_timeout) {

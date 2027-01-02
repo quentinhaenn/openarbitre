@@ -34,8 +34,8 @@ N=$((N+1))
 echo "$N" > "$SCRATCH/count"
 echo "$$" > "$SCRATCH/pids/$N.pid"
 cp "$SCRATCH/sessions/s-1/vibe/state.json" "$SCRATCH/state-$N.json" 2>/dev/null || true
-printf '%s\n' "$@" > "$SCRATCH/args-$N.txt"
-env > "$SCRATCH/env-$N.txt"
+printf '%s\n' "$@" > "$SCRATCH/args.tmp" && mv "$SCRATCH/args.tmp" "$SCRATCH/args-$N.txt"
+env > "$SCRATCH/env.tmp" && mv "$SCRATCH/env.tmp" "$SCRATCH/env-$N.txt"
 UUID=''; OUTDIR=''; MODEL=''; PROMPT_FILE=''; RESUME=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -1177,11 +1177,11 @@ fn a_reference_that_is_not_a_file_name() {
     assert!(adapter.stop("vibe-a/b").is_err());
     assert!(adapter.stop("vibe-nope").is_err());
     assert!(matches!(
-        adapter.resume("vibe-../x", None),
+        adapter.resume("vibe-../x", None, Default::default()),
         Err(LaunchError::Refused(_))
     ));
     assert!(matches!(
-        adapter.resume("vibe-nope", None),
+        adapter.resume("vibe-nope", None, Default::default()),
         Err(LaunchError::Refused(_))
     ));
     assert_eq!(adapter.report("vibe-a/b"), Read::Unread);
@@ -1350,7 +1350,9 @@ exit 0
     assert_eq!(report.runs, 1);
     assert_eq!(report.denied, ["Tool call denied: one"]);
 
-    let resumed = adapter.resume("vibe-s-1", Some("continue")).unwrap();
+    let resumed = adapter
+        .resume("vibe-s-1", Some("continue"), Default::default())
+        .unwrap();
     assert_eq!(
         resumed,
         Resumed {
@@ -1469,7 +1471,7 @@ fn resume_is_refused_while_the_lease_is_held() {
     adapter.launch(&f.spec()).unwrap();
     wait_for("the first process", || f.count() == 1);
     assert!(matches!(
-        adapter.resume("vibe-s-1", Some("again")),
+        adapter.resume("vibe-s-1", Some("again"), Default::default()),
         Err(LaunchError::Refused(_))
     ));
     let t0 = Instant::now();
@@ -1516,7 +1518,7 @@ fn a_resume_that_cannot_write_its_state_starts_nothing() {
     let vibe = f.vibe_dir("s-1");
     let _ro = ReadOnly::new(&vibe);
     assert!(matches!(
-        adapter.resume("vibe-s-1", Some("again")),
+        adapter.resume("vibe-s-1", Some("again"), Default::default()),
         Err(LaunchError::Refused(_))
     ));
     let t0 = Instant::now();
@@ -1542,7 +1544,7 @@ fn a_resume_whose_program_is_missing_is_not_unconfirmed_and_keeps_the_previous_e
         f.dir.join("no-such-vibe").display().to_string(),
         f.sessions.clone(),
     );
-    match gone.resume("vibe-s-1", Some("again")) {
+    match gone.resume("vibe-s-1", Some("again"), Default::default()) {
         Err(LaunchError::Unconfirmed(w)) => panic!("must not be Unconfirmed: {w}"),
         Err(_) => {}
         Ok(r) => panic!("expected an error, got {r:?}"),
@@ -1561,4 +1563,152 @@ fn the_anvil_server_carries_a_long_tool_timeout() {
         mcp_servers(&mcp, "/w/copy"),
         expected_mcp_servers("/w/copy")
     );
+}
+
+// --- ST-253 RG-253-1: the run limits of a launch -------------------------------------------
+
+// CTDD: RG-253-1
+#[test]
+fn the_launch_argues_the_limits_of_the_spec() {
+    // red against the stub: the adapter argues the literals of tool_args whatever the spec
+    let f = Fake::new("rg253-limits", "exit 0");
+    let adapter = f.adapter();
+    let mut spec = f.spec();
+    spec.max_tokens = Some(1000);
+    spec.time_limit_secs = Some(60);
+    assert_eq!(adapter.launch(&spec), Ok("vibe-s-1".into()));
+    wait_for("the args dump", || f.dir.join("args-1.txt").exists());
+    let args = f.args(1);
+    let at = |flag: &str| {
+        args.iter()
+            .position(|a| a.as_str() == flag)
+            .map(|i| args[i + 1].clone())
+    };
+    assert_eq!(at("--max-tokens").as_deref(), Some("1000"));
+    assert_eq!(at("--time-limit").as_deref(), Some("60"));
+}
+
+/// Green against the stub: an absent limit reads as today's constant (RG-253-1 plumbing).
+#[test]
+fn a_spec_without_limits_keeps_todays_constants() {
+    // green against the stub: an absent limit reads as today's constant
+    let f = Fake::new("rg253-defaults", "exit 0");
+    let adapter = f.adapter();
+    assert_eq!(adapter.launch(&f.spec()), Ok("vibe-s-1".into()));
+    wait_for("the args dump", || f.dir.join("args-1.txt").exists());
+    let args = f.args(1);
+    let at = |flag: &str| {
+        args.iter()
+            .position(|a| a.as_str() == flag)
+            .map(|i| args[i + 1].clone())
+    };
+    assert_eq!(at("--max-tokens").as_deref(), Some("20000000"));
+    assert_eq!(at("--time-limit").as_deref(), Some("3600"));
+}
+
+// --- ST-253 RG-253-7: a stopped session leaves the cap -------------------------------------
+
+// CTDD: RG-253-7
+#[test]
+fn a_session_stopped_after_a_finished_run_reads_stopped() {
+    // red against the stub: a finished run reads idle whatever the stopped state says
+    let f = Fake::new("rg253-stopped-finished", "exit 0");
+    let e = base_export("UUID-1"); // outcome finished, exit code 0
+    f.craft(
+        "s-1",
+        &state_json(&f, "s-1", "UUID-1", Some(4242), 1, true),
+        "",
+        &[("1", Some(e.to_string()))],
+    );
+    let (o, mapped, report) = observe(&f, "s-1");
+    assert_eq!(o.status, None, "no status: the session is not idle");
+    assert_eq!(o.state.as_deref(), Some("stopped"));
+    assert_eq!(mapped, (State::Stopped, false));
+    assert!(
+        !mapped.0.live(),
+        "a stopped session does not count toward the cap"
+    );
+    // the report is unchanged: the result still says finished
+    assert_eq!(report.end, RunEnd::Finished);
+    // the whole chain (a launched run, Anvil's stop, a resume that wakes the session) is
+    // the next test
+}
+
+// CTDD: RG-253-7
+#[test]
+fn a_session_stopped_by_anvil_after_a_finished_run_reads_stopped_and_a_resume_wakes_it() {
+    // the fake writes each run's export finished, as real Vibe does
+    let body = format!("{WRITE_EXPORT}\nexit 0");
+    let f = Fake::new("rg253-stopped-wake", &body);
+    f.set_export_template(base_export("__UUID__"));
+    let adapter = f.adapter();
+    // a run that finished well
+    assert_eq!(adapter.launch(&f.spec()), Ok("vibe-s-1".into()));
+    wait_for("the export of the first run", || {
+        f.run_dir("s-1", 1).join("export.json").exists()
+    });
+    wait_lease_free(&f, "s-1");
+    let (_, mapped, report) = observe(&f, "s-1");
+    assert_eq!(mapped.0, State::Inactive, "a finished run reads idle");
+    assert_eq!(report.end, RunEnd::Finished);
+    // Anvil stops the session after its run ended well (RG-9: no signal on a free lease)
+    adapter.stop("vibe-s-1").unwrap();
+    // red against the stub: a finished run reads idle whatever the stopped state says
+    let (o, mapped, report) = observe(&f, "s-1");
+    assert_eq!(o.status, None, "no status: the session is not idle");
+    assert_eq!(o.state.as_deref(), Some("stopped"));
+    assert_eq!(mapped, (State::Stopped, false));
+    assert!(
+        !mapped.0.live(),
+        "a stopped session does not count toward the cap"
+    );
+    // the report is unchanged: the result still says finished
+    assert_eq!(report.end, RunEnd::Finished);
+    // a resume makes the session live again: next_run clears stopped and the new run reads
+    // by its own end (RG-10, unchanged)
+    let resumed = adapter
+        .resume("vibe-s-1", Some("again"), Default::default())
+        .unwrap();
+    assert_eq!(resumed.tool_ref, "vibe-s-1");
+    assert!(!resumed.copy);
+    wait_for("the export of the second run", || {
+        f.run_dir("s-1", 2).join("export.json").exists()
+    });
+    wait_lease_free(&f, "s-1");
+    let (o, mapped, report) = observe(&f, "s-1");
+    assert_eq!(
+        o.status.as_deref(),
+        Some("idle"),
+        "the new run reads by its own end"
+    );
+    assert_eq!(o.state.as_deref(), None);
+    assert_eq!(mapped.0, State::Inactive);
+    assert!(mapped.0.live(), "a resumed session is live again");
+    assert_eq!(report.end, RunEnd::Finished);
+}
+
+// --- ST-254 RG-254-1: the turn reaches the run ------------------------------------------------
+
+/// The shim folder comes first in the PATH of the run, at the launch and at each resume.
+#[test]
+fn the_shim_folder_is_first_in_the_path_of_every_run() {
+    let f = Fake::new("shim-path", &format!("{WRITE_EXPORT}\nexit 0"));
+    f.set_export_template(base_export("__UUID__"));
+    let adapter = f.adapter();
+    let spec = LaunchSpec {
+        turn_shim_dir: Some("/with space/turn".into()),
+        ..f.spec()
+    };
+    adapter.launch(&spec).unwrap();
+    wait_for("the first run", || f.dir.join("env-1.txt").exists());
+    wait_lease_free(&f, "s-1");
+    let ambient = std::env::var("PATH").unwrap();
+    let want = format!("/with space/turn:{ambient}");
+    assert_eq!(f.env(1)["PATH"], want);
+    adapter
+        .resume("vibe-s-1", Some("go on"), Default::default())
+        .unwrap();
+    wait_for("the second run", || f.dir.join("env-2.txt").exists());
+    wait_lease_free(&f, "s-1");
+    assert_eq!(f.env(2)["PATH"], want);
 }

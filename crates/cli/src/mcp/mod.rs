@@ -10,6 +10,8 @@ const USAGE: &str = "Usage: anvil mcp [--store PATH]\nServes MCP over standard i
 
 /// Runs the server on `args` (what follows `mcp`: `--store PATH` or `--help` only); the exit code.
 pub fn run(args: &[&str]) -> u8 {
+    // A tool may hand SIGTERM down ignored, and an ignored signal survives exec: reset it so the server dies on TERM.
+    unsafe { libc::signal(libc::SIGTERM, libc::SIG_DFL) };
     let store = match args {
         [] => None,
         ["--help"] => {

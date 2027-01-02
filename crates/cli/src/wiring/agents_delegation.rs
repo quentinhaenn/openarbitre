@@ -4,7 +4,9 @@
 //! writes. Specs: `.ctdd/stories/ST-252/01_sheet.md`.
 
 use anvil_agents::chantier::{Chantier, PilotEvent, State};
-use anvil_agents::delegation::{After, Continued, after_run, continue_key, continue_run};
+use anvil_agents::delegation::{
+    After, Class, Continued, after_run, classify, continue_key, continue_run,
+};
 use anvil_agents::key;
 use anvil_agents::launcher::Read;
 use anvil_agents::pilot::Facts as GestureFacts;
@@ -86,6 +88,10 @@ pub(super) struct Ended {
     pub(super) tool_ref: String,
     pub(super) run: RunReport,
     pub(super) after: After,
+    /// The decision item the ended session waits for, when it waits (RG-253-13).
+    pub(super) question: Option<String>,
+    /// The class of the ended run, kept on its record (RG-253-12).
+    pub(super) class: Class,
 }
 
 impl<R: Repo> Agents<R> {
@@ -214,6 +220,11 @@ impl<R: Repo> Agents<R> {
             return Ok(None);
         };
         let session = holder.id.clone();
+        // RG-253-11: the class of the ended run, from the report and the refusal its
+        // hand-over got (kept on the session record at the refusal site).
+        let refused =
+            (!holder.hand_over_refused.is_empty()).then_some(holder.hand_over_refused.as_str());
+        let class = classify(run.end, &run.denied, refused);
         let stored = pushes(&ctx.store).await?;
         let mine: Vec<_> = stored.iter().filter(|p| p.session == session).collect();
         // a continuation queued for this run is already on its way
@@ -226,6 +237,8 @@ impl<R: Repo> Agents<R> {
                 tool_ref,
                 run,
                 after: After::Continue,
+                question: None,
+                class,
             }));
         }
         let queued: Vec<_> = mine
@@ -238,9 +251,12 @@ impl<R: Repo> Agents<R> {
                 .last()
                 .is_some_and(|p| p.state == "failed" || p.state == "unconfirmed"),
         };
-        // a question of this session waits for the pilot, or another push to it is pending
-        let mut waiting = mine.iter().any(|p| p.state == "pending");
-        if !waiting {
+        // RG-253-13: the wait splits in two: a push already pending to the session (a
+        // continuation is on its way), and a decision request of the session waiting for
+        // the pilot's answer.
+        let push_pending = mine.iter().any(|p| p.state == "pending");
+        let mut question = None;
+        if !push_pending {
             for (gid, gst) in ctx.store.records("gesture").await.map_err(map_store)? {
                 let ext = Extension::read(|k| gst.text(k));
                 if !ext.verified || ext.session != session {
@@ -256,17 +272,31 @@ impl<R: Repo> Agents<R> {
                     blockers: Vec::new(),
                 };
                 if reading(&facts, &CopyCheck::Skipped).state == Answer::Waiting {
-                    waiting = true;
+                    question = Some(gid.clone());
                     break;
                 }
             }
         }
-        let after = after_run(run.end, continued, holder.stopped_by == "pilot", waiting);
+        // RG-253-5: the item's budget fact, read from its record and the kept figures of
+        // its sessions.
+        let budget_spent =
+            super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, all, &reg);
+        let after = after_run(
+            run.end,
+            continued,
+            holder.stopped_by == "pilot",
+            push_pending,
+            budget_spent,
+            question.is_some(),
+            class,
+        );
         Ok(Some(Ended {
             session,
             tool_ref,
             run,
             after,
+            question,
+            class,
         }))
     }
 
@@ -289,6 +319,37 @@ impl<R: Repo> Agents<R> {
                 let Some(ended) = self.ended_of(ctx, &st, &all, &items).await? else {
                     return Ok(());
                 };
+                // RG-253-12: the class of the ended run is kept in its record beside the
+                // figures; RG-253-13: the pilot's notice fires once per entry into the
+                // question wait, re-armed when the wait leaves. Written here, never from a
+                // read, through the reconciliation's ended-run pass.
+                let holder = all.iter().find(|r| r.id == ended.session);
+                let mut keep: Vec<(&str, String)> = Vec::new();
+                let done = ended.run.end != RunEnd::Working;
+                if done && holder.is_some_and(|r| r.class != ended.class) {
+                    keep.push(("class", ended.class.as_str().to_string()));
+                }
+                let waiting = done && ended.question.is_some();
+                let stored_wait = holder.is_some_and(|r| r.question_wait);
+                let (flag, alert) = anvil_agents::session::question_wait(stored_wait, waiting);
+                if flag != stored_wait {
+                    keep.push((
+                        "question_wait",
+                        if flag { "1".into() } else { String::new() },
+                    ));
+                }
+                if let Some(a) = alert {
+                    let mut alerts = holder.map(|r| r.alerts.clone()).unwrap_or_default();
+                    alerts.push((a.as_str().to_string(), ctx.clock.now() as i64));
+                    let skip = alerts.len().saturating_sub(super::session::KEEP_ALERTS);
+                    keep.push(("alerts", super::session::alerts_text(&alerts[skip..])));
+                }
+                if !keep.is_empty() {
+                    ctx.store
+                        .apply(&record(super::session::CAT, &ended.session, keep))
+                        .await
+                        .map_err(map_apply)?;
+                }
                 if ended.after != After::Continue {
                     return Ok(());
                 }
@@ -324,6 +385,18 @@ impl<R: Repo> Agents<R> {
                 if pushes(&ctx.store).await?.iter().any(|p| p.id == key) {
                     return Ok(());
                 }
+                // RG-253-8: no continuation is queued towards a provider the project does
+                // not allow; the reconciliation retries the queueing on each pass, so the
+                // continuation fires once the provider is allowed again (da A6). A push
+                // already pending stays pending and delivers through `reserve_resume`.
+                let holder = all.iter().find(|r| r.id == ended.session);
+                if let Some(r) = holder
+                    && super::session::refused_provider(&ctx.store, &reg, r)
+                        .await?
+                        .is_some()
+                {
+                    return Ok(());
+                }
                 let now = ctx.clock.now();
                 let text = push_text(
                     &PushKind::Continue {
@@ -331,7 +404,7 @@ impl<R: Repo> Agents<R> {
                     },
                     &key,
                 );
-                let w = new_push(
+                let mut w = new_push(
                     &key,
                     &ended.session,
                     "system",
@@ -340,6 +413,11 @@ impl<R: Repo> Agents<R> {
                     "pending",
                     now,
                 );
+                // RG-253-2: keep the ended run's figures in its record.
+                w.extend(super::session::keep_write(
+                    &ended.session,
+                    &Read::Seen(ended.run.clone()),
+                ));
                 ctx.store.apply(&w).await.map_err(map_apply)?;
                 Ok(())
             }
@@ -359,3 +437,7 @@ mod tests;
 #[cfg(test)]
 #[path = "agents_delegation_cycle_tests.rs"]
 mod cycle_tests;
+
+#[cfg(test)]
+#[path = "agents_budget_tests.rs"]
+mod budget_tests;

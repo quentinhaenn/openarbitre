@@ -1,0 +1,10 @@
+# ST-2532 zones: format in CONTRIBUTING.md and docs/ci.md. A file not listed gets Full.
+# Always Full by scripts/full-paths.toml: crates/agents/src/session.rs,
+# crates/cli/src/wiring/{agents_session,agents_chantier,agents_wake}.rs.
+# Full here: the model choice and its settings (money), the refusal ids and the
+# submit prechecks (authority), the holds and what follows a run (who decides),
+# the continuation wiring, the pilot-only list, and the Vibe adapter's session
+# rights (what commands a session may run, RG-253-15).
+Full = ["crates/agents/src/session.rs", "crates/agents/src/settings.rs", "crates/agents/src/refusal.rs", "crates/agents/src/router.rs", "crates/agents/src/delegation.rs", "crates/agents/src/precheck.rs", "crates/agents/src/adapters/vibe.rs", "crates/cli/src/wiring/agents_session.rs", "crates/cli/src/wiring/agents_chantier.rs", "crates/cli/src/wiring/agents_wake.rs", "crates/cli/src/wiring/agents_delegation.rs", "crates/cli/tests/pilot_only/ST-253.txt"]
+Std = ["crates/agents/src/pack.rs", "crates/agents/src/pack_tests.rs", "crates/agents/tests/router.rs", "crates/agents/tests/delegation.rs", "crates/agents/tests/session.rs", "crates/cli/src/wiring/agents_run.rs", "crates/cli/src/wiring/agents_pack.rs", "crates/cli/src/wiring/agents_run_tests.rs", "crates/cli/src/wiring/agents_pack_tests.rs", "crates/cli/src/wiring/agents_recovery_launch_tests.rs", "crates/cli/src/wiring/agents_delegation_tests.rs", "crates/cli/src/wiring/agents_chantier_tests.rs", "crates/cli/src/wiring/agents_chantier_view_tests.rs", "crates/cli/tests/agents_session.rs", "crates/cli/tests/agents_wake.rs", "crates/cli/tests/agents_chantier.rs"]
+Gen = ["docs/contract/ST-253.md", ".ctdd/stories/ST-2532/**"]

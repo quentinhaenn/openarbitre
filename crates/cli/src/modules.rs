@@ -38,6 +38,9 @@ pub(crate) use diff::{list_of, merge_verdict, with_forge};
 #[path = "wiring/review_port.rs"]
 pub(crate) mod review_port;
 
+#[path = "wiring/agents_turn.rs"]
+pub(crate) mod turn;
+
 #[path = "wiring/repo.rs"]
 pub(crate) mod repo;
 
@@ -70,6 +73,13 @@ mod fake;
 pub fn exec_envelope_if_asked(words: &[&str]) {
     if words.first() == Some(&agents::ENVELOPE) {
         std::process::exit(agents::envelope(&words[1..]).into());
+    }
+}
+
+/// The hidden turn process (ST-254): runs and exits when `words` ask for it.
+pub fn turn_if_asked(words: &[&str]) {
+    if words.first() == Some(&turn::TURN) {
+        std::process::exit(turn::run(&words[1..]).into());
     }
 }
 

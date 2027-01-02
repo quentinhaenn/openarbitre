@@ -223,6 +223,22 @@ impl<R> Agents<R> {
             None => Ok(exec::data_dir(&exec::store_path()?)),
         }
     }
+
+    /// The store file of the launch wiring: the configured data dir's `anvil.db` when the
+    /// data dir is given (tests), the selected store otherwise.
+    fn store_file(&self) -> Result<std::path::PathBuf, ActionError> {
+        match &self.data {
+            Some(d) => Ok(d.join("anvil.db")),
+            None => exec::store_path(),
+        }
+    }
+
+    /// The store the turn shim names (ST-254 RG-254-1): the selected store (`--store`,
+    /// ANVIL_STORE); with none selected (a dev run refuses the default) the store file
+    /// above, which is what the launch names.
+    fn shim_store(&self) -> Result<std::path::PathBuf, ActionError> {
+        exec::store_path().or_else(|_| self.store_file())
+    }
 }
 
 fn word(name: &str, description: &str, required: bool) -> Property {
@@ -1098,6 +1114,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 | pilot::DEFER
                 | pilot::SETTINGS_SET
                 | pilot::EXEC_LIMIT_SET
+                | pilot::TURN_LANES_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
                 session::LAUNCH => self.session_launch(&input, ctx).await,
                 session::LIST => self.session_list(ctx).await,
@@ -1124,6 +1141,8 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 limit::INGEST => limit::usage_ingest(&input, ctx).await,
                 limit::SHOW => self.limits_show(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
+                session::RUN_LIMITS => session::run_limits_set(&input, ctx).await,
+                session::PROVIDERS => session::providers_set(&input, ctx).await,
                 session::TIER_SET => session::tier_set(&input, ctx).await,
                 reconcile::RECONCILE => self.reconcile(&input, ctx).await,
                 reconcile::DECLARE_ENDED => self.declare_ended(&input, ctx).await,

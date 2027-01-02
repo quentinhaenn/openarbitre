@@ -779,6 +779,8 @@ fn a_corrupted_phases_field_is_a_tool_error_and_a_problem_never_a_panic() {
 fn the_output_of_show_has_the_fields_st_52_reads() {
     let f = fx("schema");
     f.open("c", "story-writer").unwrap();
+    // RG-253-3: a budget is set, so `show` serves it once the code writes it
+    f.put_field(CAT, "c", "budget", "500");
     let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
     let Value::Object(o) = &shown else { panic!() };
     // `blocking` is raised or not by the facts: asserted in `agents_chantier_view_tests.rs`
@@ -791,6 +793,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "actions",
         "alert",
         "attempt",
+        "budget",
         "chantier",
         "current",
         "cycle",
@@ -849,6 +852,8 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     documented.push("launch_refused");
     // ST-252: declared by the descriptor, served only on a hold or with an intention
     documented.extend(["hold", "intention"]);
+    // RG-253-9, 13: declared by the descriptor, served only when the fact exists
+    documented.extend(["hold_request", "why"]);
     documented.sort_unstable();
     assert_eq!(doc, documented);
 }
@@ -2818,6 +2823,9 @@ fn pass(id: &str, phase: &str, ended: bool) -> Pass {
         ended,
         limit_hit: false,
         pilot_stop: false,
+        // RG-253-12: only a kept class `reasoning` or `red` counts as a failed pass;
+        // the sessions of these ST-138 rows read as `reasoning`.
+        class: anvil_agents::delegation::Class::Reasoning,
     }
 }
 
@@ -3040,6 +3048,9 @@ impl Fx {
         self.put("st-9", &rec);
         for r in 1..=plain {
             self.keyed(&format!("f-{r}"), "st-9", "codeur", "code", r);
+            // RG-253-12: only a kept class `reasoning` or `red` counts as a failed pass;
+            // these sessions ended without handing over, so they read `reasoning`.
+            self.put_field("session", &format!("f-{r}"), "class", "reasoning");
         }
     }
 
@@ -3686,7 +3697,7 @@ impl Fx {
         let (root, ctx) = (self.root(), self.ctx(None));
         let run = self
             .agents
-            .launch_machine("st-9", &root, "codeur", base, MSG, None, &ctx);
+            .launch_machine("st-9", &root, "codeur", base, MSG, None, &ctx, None);
         block_on(run).expect("ready")
     }
 
@@ -3810,7 +3821,7 @@ fn a_reviewer_launch_has_no_pack() {
     let msg = "Work item st-9, phase review, round 1, role reviewer.\n";
     let run = f
         .agents
-        .launch_machine("st-9", &root, "reviewer", &base, msg, None, &ctx);
+        .launch_machine("st-9", &root, "reviewer", &base, msg, None, &ctx, None);
     block_on(run).expect("ready").unwrap();
     // no pack, but the reviewer card writes memory (RG-192-12): lead, message, memory line
     assert_eq!(
@@ -3837,6 +3848,10 @@ mod recovery_decide_tests;
 #[cfg(test)]
 #[path = "agents_recovery_reconcile_tests.rs"]
 mod recovery_reconcile_tests;
+
+#[cfg(test)]
+#[path = "agents_st254_tests.rs"]
+mod st254_tests;
 
 // CTDD: REF-02, DA-13
 #[test]

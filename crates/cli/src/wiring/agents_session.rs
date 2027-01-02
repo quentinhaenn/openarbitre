@@ -16,7 +16,7 @@ use anvil_agents::identity::{self, Standing};
 use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Read};
 use anvil_agents::lease;
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
-use anvil_agents::provider::{Provider, provider_of};
+use anvil_agents::provider::{Provider, RunReport, provider_of};
 use anvil_agents::reconcile::{Prereq, SessionVerbFacts};
 use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
 use anvil_agents::role::Declaration;
@@ -28,7 +28,7 @@ use anvil_agents::session::{
     watched_rules,
 };
 use anvil_agents::session::{EndedAs, Lifecycle};
-use anvil_agents::settings::SessionSettings;
+use anvil_agents::settings::{RunLimits, SessionSettings};
 use anvil_agents::setup;
 use anvil_agents::story;
 use anvil_agents::triage;
@@ -50,7 +50,9 @@ pub const REFRESH: &str = "agents.session.refresh";
 pub const STORY_DRAFT: &str = "agents.story.draft";
 pub const INBOX_TRIAGE: &str = "agents.inbox.triage";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
+pub const RUN_LIMITS: &str = "agents.settings.run-limits";
 pub const TIER_SET: &str = "agents.settings.tier";
+pub const PROVIDERS: &str = "agents.settings.providers";
 
 pub(super) const CAT: &str = "session";
 const TOKEN_VAR: &str = "ANVIL_SESSION_TOKEN";
@@ -377,6 +379,56 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ],
             ))
         },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                RUN_LIMITS,
+                "Sets the limits of one run: its tokens and its seconds (RG-253-1).",
+                vec![
+                    prop("max_tokens", "Tokens of one run.", true, int(1, i64::MAX)),
+                    prop(
+                        "time_limit_secs",
+                        "Seconds of one run.",
+                        true,
+                        int(1, i64::MAX),
+                    ),
+                ],
+                vec![
+                    prop("max_tokens", "Tokens of one run.", true, int(1, i64::MAX)),
+                    prop(
+                        "time_limit_secs",
+                        "Seconds of one run.",
+                        true,
+                        int(1, i64::MAX),
+                    ),
+                ],
+            ))
+        },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                PROVIDERS,
+                "Names the providers a project's code may be sent to (RG-253-8).",
+                vec![
+                    named("project", "Registered project."),
+                    prop(
+                        "providers",
+                        "Unique words among claude and vibe; empty allows none.",
+                        true,
+                        list(string(None)),
+                    ),
+                ],
+                vec![
+                    word("project", "Project set.", true),
+                    prop(
+                        "providers",
+                        "Providers now allowed.",
+                        true,
+                        list(string(None)),
+                    ),
+                ],
+            ))
+        },
     ]
 }
 
@@ -394,7 +446,7 @@ pub(super) struct Rec {
     pub(super) base: String,
     pub(super) branch: String,
     pub(super) copy: String,
-    model: String,
+    pub(super) model: String,
     /// `None` on a session started before ST-38b.
     model_source: Option<ModelSource>,
     model_effective: String,
@@ -446,6 +498,21 @@ pub(super) struct Rec {
     pub(super) started_at: Option<u64>,
     /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
     pub(super) launching: bool,
+    /// The figures kept in the record (ST-253 RG-253-2); all absent when never kept.
+    /// Read by the spend and the cost read (RG-253-4, 6).
+    pub(super) figures: anvil_agents::provider::Figures,
+    /// The one line of facts why the session has its model (RG-253-9); empty when none.
+    pub(super) why: String,
+    /// The class kept of the ended run that handed nothing over (RG-253-12);
+    /// an absent word reads `Unknown`.
+    pub(super) class: anvil_agents::delegation::Class,
+    /// The refusal id of a refused code hand-over (RG-253-11); empty when none.
+    pub(super) hand_over_refused: String,
+    /// The head read at a contested code hand-over: the fallback of the previous range (RG-253-15).
+    pub(super) head: String,
+    /// `1` while the ended session waits for the pilot's answer (RG-253-13);
+    /// re-armed when the wait leaves.
+    pub(super) question_wait: bool,
 }
 
 impl Rec {
@@ -645,6 +712,12 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             ended_by_pilot: t("ended_by_pilot") == "1",
             started_at: t("started_at").parse().ok(),
             launching: t("launching") != "0",
+            figures: anvil_agents::provider::Figures::of_texts(|k| st.text(k)),
+            why: t("why"),
+            class: anvil_agents::delegation::Class::parse(&t("class")),
+            hand_over_refused: t("hand_over_refused"),
+            head: t("head"),
+            question_wait: t("question_wait") == "1",
         });
     }
     Ok(out)
@@ -702,6 +775,77 @@ pub(super) async fn settings<S: Store>(
         t("a_session_secs").as_deref(),
         t("default_sandbox").as_deref(),
     ))
+}
+
+/// The run limits of the pilot settings record (ST-253 RG-253-1), read at each launch and
+/// each resume.
+pub(super) async fn run_limits<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<RunLimits, ActionError> {
+    let st = view.state("settings", "pilot").await.map_err(map_store)?;
+    let t = |k: &str| st.as_ref().and_then(|s| s.text(k));
+    Ok(RunLimits::from_texts(
+        t("run_max_tokens").as_deref(),
+        t("run_time_limit_secs").as_deref(),
+    ))
+}
+
+/// The providers a project's code may be sent to (RG-253-8), from the record `settings`
+/// keyed `key::scoped(project, "providers")`; no project or no setting reads as both allowed.
+pub(super) async fn allowed_providers<S: Store>(
+    view: &ModuleStore<'_, S>,
+    project: Option<&str>,
+) -> Result<anvil_agents::settings::AllowedProviders, ActionError> {
+    let Some(project) = project else {
+        return Ok(anvil_agents::settings::AllowedProviders::default());
+    };
+    let key = anvil_agents::key::scoped(project, "providers");
+    let st = view.state("settings", &key).await.map_err(map_store)?;
+    let text = st.as_ref().and_then(|s| s.text("allowed"));
+    Ok(anvil_agents::settings::AllowedProviders::from_text(
+        text.as_deref(),
+    ))
+}
+
+/// The provider of a session record when the project does not allow it (RG-253-8), `None`
+/// when allowed; one answer for the resume, the continuation and the late push alert.
+pub(super) async fn refused_provider<S: Store>(
+    view: &ModuleStore<'_, S>,
+    projects: &impl super::scope::ProjectOf,
+    rec: &Rec,
+) -> Result<Option<Provider>, ActionError> {
+    let project = super::scope::session_project(projects, rec);
+    let allowed = allowed_providers(view, project.as_deref()).await?;
+    let provider = if rec.model.is_empty() {
+        if rec.tool == Provider::Vibe.as_str() {
+            Provider::Vibe
+        } else {
+            Provider::ClaudeCode
+        }
+    } else {
+        provider_of(&rec.model)
+    };
+    Ok((!allowed.allows(provider)).then_some(provider))
+}
+
+/// The write that keeps a seen report's figures in the session record (ST-253 RG-253-2):
+/// the report's figures when its end is not `working`, no write otherwise, through one
+/// helper at every site that reads a report and already writes.
+pub(super) fn keep_write(
+    id: &str,
+    report: &Read<RunReport>,
+) -> Vec<(String, String, anvil_core::Change)> {
+    let Read::Seen(r) = report else {
+        return Vec::new();
+    };
+    let Some(figures) = anvil_agents::provider::figures_of(r) else {
+        return Vec::new();
+    };
+    let fields: Vec<(&str, String)> = figures.fields().into_iter().collect();
+    if fields.is_empty() {
+        return Vec::new();
+    }
+    record("session", id, fields)
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {
@@ -1065,7 +1209,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         setup::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         triage::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// RG-216-22: before any write, the first `after` story of the epic that is not `Finished`
@@ -1127,7 +1271,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             orchestrates: project.into(),
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// `agents.setup.start` after its checks: a confined launch of the role `setup` in the pseudo
@@ -1147,7 +1291,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             setup: Some((key.into(), project.into())),
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// `agents.inbox.triage` after its checks: a confined launch of the role `inbox-triager` in the
@@ -1164,7 +1308,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             prompt: triage::prompt(repo),
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// `agents.story.draft`: a `story-writer` launch whose first instruction frames the friction
@@ -1182,7 +1326,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             prompt,
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// The machine's launch (ST-76 RG-76-3): the same path and gate as `session start`, in the
@@ -1197,6 +1341,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         prompt: &str,
         expected: Option<u32>,
         ctx: &Context<'_, S>,
+        run: Option<&crate::modules::review_port::StoreReviews>,
     ) -> Result<Output, ActionError> {
         let ask = Start {
             chantier: name.into(),
@@ -1208,13 +1353,14 @@ impl<R: anvil_core::Repo> Agents<R> {
             expected,
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, run).await
     }
 
     async fn launch_of<S: Store>(
         &self,
         mut ask: Start,
         ctx: &Context<'_, S>,
+        run: Option<&crate::modules::review_port::StoreReviews>,
     ) -> Result<Output, ActionError> {
         if !valid_name(&ask.chantier) {
             return Err(refuse("chantier_invalid", "chantier must match [a-z0-9-]+"));
@@ -1293,15 +1439,35 @@ impl<R: anvil_core::Repo> Agents<R> {
         if let Some((c, sheet)) = coding {
             let root = Path::new(&ask.repo);
             let sheet = sheet.as_deref();
-            ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store);
+            // RG-253-15: a contested code hand-over stores no commit on its entry; the range
+            // then takes the head the wiring stored on that session's record at the hand-over.
+            let fallback = {
+                let all = recs(&ctx.store).await?;
+                c.history
+                    .iter()
+                    .rev()
+                    .find(|e| e.kind == "submitted" && e.phase == "code")
+                    .and_then(|e| all.iter().find(|r| r.id == e.by))
+                    .and_then(|r| opt(&r.head))
+            };
+            ask.prompt += &super::pack::pack_for(
+                root,
+                &ask.chantier,
+                &c,
+                sheet,
+                &rec.base,
+                &store,
+                fallback.as_deref(),
+            );
         }
         ask.prompt += &self
-            .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id)
+            .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id, run)
             .await?;
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
+        let limits = run_limits(&ctx.store).await?;
         let spec = match self
-            .make_copy(&ask, &rec, card, &store, &data, memory)
+            .make_copy(&ask, &rec, card, &store, &data, memory, limits)
             .await
         {
             Ok(spec) => spec,
@@ -1394,14 +1560,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             .map_err(as_refusal)
     }
 
-    /// The store file: the data directory's own under test, else the process's.
-    fn store_file(&self) -> Result<PathBuf, ActionError> {
-        match &self.data {
-            Some(d) => Ok(d.join("anvil.db")),
-            None => store_path(),
-        }
-    }
-
     /// The commit the copy starts from: the repository head. A hand `base` other than the head is
     /// refused (`docs/decisions/ST-38a-launcher.md`); a machine launch starts at its stored commit.
     async fn base_of(&self, ask: &Start) -> Result<String, ActionError> {
@@ -1459,6 +1617,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut extra = Vec::new();
         let mut route = Route::default();
         let mut coding = None;
+        // The gate of the item this launch works for, for the cap alert of RG-253-10.
+        let mut cap = None;
         let (new, key) = if let Some((setup_key, project)) = &ask.setup {
             // no gate, no cap: one live session per (project, repo) instead (ST-78 RG-78-2)
             let prior = ctx
@@ -1489,6 +1649,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role, ask.expected)
                 .await?;
             let reg = scope::Registry(ctx.projects);
+            // RG-253-5: no start while the budget is spent.
+            if super::chantier::budget_spent(gate.rec.budget, &gate.key, &ask.repo, &all, &reg) {
+                return Err(refuse("budget_spent", "the work item's budget is spent"));
+            }
             let live = cap_count(&all, &reg, &ask.chantier, &ask.repo);
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
             route = gate.route;
@@ -1504,6 +1668,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 );
                 return Err(refuse("escalation_exhausted", why));
             }
+            cap = Some((gate.key.clone(), gate.rec.clone(), gate.project.clone()));
             let key = [
                 ("phase", gate.phase),
                 ("round", gate.round.to_string()),
@@ -1521,6 +1686,38 @@ impl<R: anvil_core::Repo> Agents<R> {
             (Vec::new(), Vec::new())
         };
         self.seam("reserved");
+        // RG-253-10: a routed tier left without a model stops the launch and asks the pilot,
+        // through the same path as the exhausted escalation above; it never takes a costlier
+        // model by itself.
+        let routed = match pick.route(ask, &route) {
+            Ok(r) => r,
+            Err(tier) => {
+                if let Some((k, r, p)) = &cap {
+                    super::chantier::raise_cap(ctx, k, r, p).await?;
+                }
+                let why = format!(
+                    "tier {} of {}: the pilot left the tier without a model, the launch stops and asks the pilot",
+                    tier as u8 + 1,
+                    ask.chantier
+                );
+                return Err(refuse("escalation_exhausted", why));
+            }
+        };
+        // RG-253-8: the project's allowed providers bound the model's provider. The refusal
+        // happens before the lease is taken: nothing starts and no lease file leaks (da A4).
+        let reg = scope::Registry(ctx.projects);
+        let project = scope::ProjectOf::of_repo(&reg, &ask.repo);
+        let allowed = allowed_providers(&ctx.store, project.as_deref()).await?;
+        let provider = provider_of(&routed.model);
+        if !allowed.allows(provider) {
+            return Err(refuse(
+                anvil_agents::refusal::PROVIDER_NOT_ALLOWED,
+                format!(
+                    "the project allows no launch towards {}: the pilot's provider setting refuses it",
+                    provider.as_str()
+                ),
+            ));
+        }
         // ponytail: advisory flock on one device; a second machine on the store is out of scope (RA-T6)
         let lease_path = lease::session_lease_path(data, &rec.id).ok_or_else(|| {
             ActionError::tool_error("launch_failed", "the session id is not a file name")
@@ -1531,7 +1728,6 @@ impl<R: anvil_core::Repo> Agents<R> {
                 format!("the launch lease cannot be taken: {e:?}"),
             )
         })?;
-        let routed = pick.route(ask, &route);
         let fields = vec![
             ("chantier", ask.chantier.clone()),
             ("role", ask.role.clone()),
@@ -1560,6 +1756,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let alert = [(Alert::RoleUndeclared.as_str().to_string(), now as i64)];
             fields.push(("alerts", alerts_text(&alert)));
         }
+        // RG-253-9: the why line of the choice, kept on the record at the reserve.
+        if !routed.why.is_empty() {
+            fields.push(("why", routed.why.clone()));
+        }
         let writes = [record(CAT, &rec.id, fields), new, extra].concat();
         if let Err(e) = ctx.store.apply(&writes).await {
             let _ = std::fs::remove_file(&lease_path);
@@ -1569,6 +1769,8 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// Steps 4 and 5: the copy, then the private files.
+    // ponytail: group the copy inputs (store, data, memory, limits) when the driver is reshaped
+    #[allow(clippy::too_many_arguments)]
     async fn make_copy(
         &self,
         ask: &Start,
@@ -1577,6 +1779,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         store: &Path,
         data: &Path,
         memory: bool,
+        limits: RunLimits,
     ) -> Result<LaunchSpec, ActionError> {
         let failed = |why: String| refuse("copy_failed", why);
         if let Some(parent) = Path::new(&rec.copy).parent() {
@@ -1598,6 +1801,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (mcp, settings) =
             write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow, &deny)
                 .map_err(|e| failed(format!("session files: {e}")))?;
+        // ST-254 RG-254-1: the shim folder Anvil writes, first in the session PATH — the
+        // cargo shim naming this anvil and the store the launch names, by a temporary file
+        // then a rename (write_shim of modules::turn).
+        crate::modules::turn::write_shim(data, &self.shim_store()?)
+            .map_err(|e| failed(format!("shim: {e}")))?;
         Ok(LaunchSpec {
             name: tool_name(&rec.id),
             copy: rec.copy.clone(),
@@ -1615,6 +1823,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             tools: card.tools.map(String::from),
             mode: card.mode,
             read_only: card::read_only(card),
+            max_tokens: Some(limits.max_tokens),
+            time_limit_secs: Some(limits.time_limit_secs),
+            // ST-254 RG-254-1: the shim folder Anvil writes, prepended to the session PATH.
+            turn_shim_dir: Some(data.join("turn").to_string_lossy().into_owned()),
         })
     }
 
@@ -2007,6 +2219,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         let data = self.data()?;
         let all = recs(&ctx.store).await?;
         let now = ctx.clock.now();
+        let tool_refs: BTreeMap<String, String> = all
+            .iter()
+            .filter_map(|r| Some((r.id.clone(), r.tool_ref.clone()?)))
+            .collect();
         let sessions = all.into_iter().map(|r| {
             let tracked = Tracked {
                 id: r.id,
@@ -2035,6 +2251,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             async |batch| {
                 let mut writes = Vec::new();
                 for (id, pending) in batch {
+                    // RG-253-2: a session that stops keeps the figures of the run it ended.
+                    if let Some((State::Stopped | State::Inactive, _)) = pending.state
+                        && let Some(tool_ref) = tool_refs.get(&id)
+                    {
+                        writes.extend(keep_write(&id, &self.launcher.report(tool_ref)));
+                    }
                     writes.extend(record(CAT, &id, poll_fields(pending)));
                 }
                 ctx.store.apply(&writes).await.map_err(map_apply)?;
@@ -2159,12 +2381,14 @@ struct Pick {
     mode: router::Mode,
 }
 
-/// Model, effort and tier a launch starts with.
+/// Model, effort, tier and why line a launch starts with (RG-253-9).
 struct Routed {
     model: String,
     source: ModelSource,
     effort: String,
     tier: String,
+    /// The one line of facts why the launch has its model; empty for a `setup` launch.
+    why: String,
 }
 
 fn task_of(role: &str, r: &Route) -> router::Task {
@@ -2179,7 +2403,9 @@ fn task_of(role: &str, r: &Route) -> router::Task {
 
 impl Pick {
     /// A pin first; `setup` without a pin stays `sonnet`; else the router. The launch's own effort wins.
-    fn route(&self, ask: &Start, r: &Route) -> Routed {
+    /// `Err(tier)`: the routed tier was left without a model and no pin or model named at the
+    /// launch wins (RG-253-10) — the launch stops and asks the pilot.
+    fn route(&self, ask: &Start, r: &Route) -> Result<Routed, router::Tier> {
         let own = |e: Option<String>| {
             Some(ask.effort.clone())
                 .filter(|e| !e.is_empty())
@@ -2187,16 +2413,25 @@ impl Pick {
                 .unwrap_or_default()
         };
         if ask.setup.is_some() && self.pin.is_none() {
-            return Routed {
+            return Ok(Routed {
                 model: "sonnet".into(),
                 source: ModelSource::Role,
                 effort: own(None),
                 tier: String::new(),
-            };
+                why: String::new(),
+            });
         }
         // `reserve` refused an exhausted task before this call
         let tier =
             router::tier_in(&task_of(&ask.role, r), self.mode).unwrap_or(router::Tier::Three);
+        // RG-253-10: a tier left without a model stops the launch, unless a pin or a model
+        // named at the launch wins; it never takes a costlier model by itself.
+        if ask.source != ModelSource::Launch
+            && self.pin.is_none()
+            && router::declaration_of(&self.tiers, tier).is_none()
+        {
+            return Err(tier);
+        }
         let (d, source) = router::choose(tier, self.pin.as_ref(), &self.tiers);
         // RG-2: the launch's own model overrides the declaration and the router's choice.
         let (model, source) = if ask.source == ModelSource::Launch {
@@ -2204,12 +2439,19 @@ impl Pick {
         } else {
             (d.model, source)
         };
-        Routed {
+        // RG-253-9: the line of facts; a launch-named model is not the pin's doing.
+        let pin = self
+            .pin
+            .as_ref()
+            .filter(|_| ask.source != ModelSource::Launch);
+        let why = router::why_line(&task_of(&ask.role, r), self.mode, pin, tier, source);
+        Ok(Routed {
             model,
             source,
             effort: own(d.effort),
             tier: (tier as u8 + 1).to_string(),
-        }
+            why,
+        })
     }
 }
 
@@ -2278,6 +2520,90 @@ pub(super) async fn session_limit<S: Store>(
     ]))
 }
 
+/// `agents.settings.run-limits` (pilot only, RG-253-1): stores `max_tokens` and
+/// `time_limit_secs` as `run_max_tokens` and `run_time_limit_secs` of the pilot settings
+/// record.
+pub(super) async fn run_limits_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    let Some(&Value::Int(max_tokens)) = o.get("max_tokens") else {
+        unreachable!("max_tokens is required")
+    };
+    let Some(&Value::Int(time_limit_secs)) = o.get("time_limit_secs") else {
+        unreachable!("time_limit_secs is required")
+    };
+    let fields = vec![
+        ("run_max_tokens", max_tokens.to_string()),
+        ("run_time_limit_secs", time_limit_secs.to_string()),
+    ];
+    ctx.store
+        .apply(&record("settings", "pilot", fields))
+        .await
+        .map_err(map_apply)?;
+    let limits = run_limits(&ctx.store).await?;
+    Ok(object([
+        ("max_tokens", Value::Int(limits.max_tokens as i64)),
+        ("time_limit_secs", Value::Int(limits.time_limit_secs as i64)),
+    ]))
+}
+
+/// `agents.settings.providers` (pilot only, RG-253-8): stores the canonical-JSON list of
+/// provider words as the field `allowed` of the record `settings` keyed
+/// `key::scoped(project, "providers")`. An unknown project is refused `project_invalid`,
+/// a word outside `claude`/`vibe` or a duplicate `input_invalid`.
+pub(super) async fn providers_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    let project = s(input, "project");
+    let reg = scope::Registry(ctx.projects);
+    if !scope::ProjectOf::names(&reg).iter().any(|n| n == &project) {
+        return Err(refuse(
+            anvil_agents::refusal::PROJECT_INVALID,
+            format!("{project}: no registered project"),
+        ));
+    }
+    let Some(Value::List(items)) = o.get("providers") else {
+        return Err(refuse(
+            anvil_agents::refusal::INPUT_INVALID,
+            "providers is a list of provider words",
+        ));
+    };
+    let mut words: Vec<Value> = Vec::new();
+    for v in items {
+        let Value::Str(w) = v else {
+            return Err(refuse(
+                anvil_agents::refusal::INPUT_INVALID,
+                "providers is a list of provider words",
+            ));
+        };
+        if !matches!(w.as_str(), "claude" | "vibe") || words.contains(v) {
+            return Err(refuse(
+                anvil_agents::refusal::INPUT_INVALID,
+                format!("{w}: not a unique provider word among claude and vibe"),
+            ));
+        }
+        words.push(v.clone());
+    }
+    let key = anvil_agents::key::scoped(&project, "providers");
+    let json = encode(&Value::List(words.clone()));
+    ctx.store
+        .apply(&record("settings", &key, vec![("allowed", json)]))
+        .await
+        .map_err(map_apply)?;
+    Ok(object([
+        ("project", Value::Str(project)),
+        ("providers", Value::List(words)),
+    ]))
+}
+
 /// `agents.settings.tier` (pilot only): stores the tier's model and effort (RG-138-6).
 pub(super) async fn tier_set<S: Store>(
     input: &Value,
@@ -2293,7 +2619,11 @@ pub(super) async fn tier_set<S: Store>(
         input_text(input, "model").unwrap_or_default().to_string(),
         input_text(input, "effort").unwrap_or_default().to_string(),
     );
-    validate_model(&model).map_err(|r| ActionError::refusal(r.id, r.message))?;
+    // RG-253-10 (da A1): the single word `-` leaves the tier without a model; every other
+    // invalid text is still refused at the setting.
+    if model != "-" {
+        validate_model(&model).map_err(|r| ActionError::refusal(r.id, r.message))?;
+    }
     validate_effort(&effort).map_err(|r| ActionError::refusal(r.id, r.message))?;
     let (km, ke) = (format!("tier{n}_model"), format!("tier{n}_effort"));
     let fields = vec![(km.as_str(), model.clone()), (ke.as_str(), effort.clone())];

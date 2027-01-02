@@ -26,6 +26,7 @@ use crate::launcher::{
 use crate::lease;
 use crate::limit::{LimitFact, iso_ms};
 use crate::provider::{RunEnd, RunReport, Tokens, end_of};
+use crate::settings::RunLimits;
 
 /// The environment variable that names the `vibe` executable.
 pub const BIN_VAR: &str = "ANVIL_VIBE";
@@ -49,6 +50,11 @@ struct RunSpec<'a> {
     run_dir: &'a Path,
     /// The mandate prompt: the launch's prompt, the resume's message.
     prompt: &'a str,
+    /// The run's limits (ST-253 RG-253-1), argued into `--max-tokens` and `--time-limit`.
+    limits: RunLimits,
+    /// The shim folder first in the PATH of the run (ST-254 RG-254-1); `None` leaves the
+    /// ambient PATH untouched.
+    turn_shim_dir: Option<&'a str>,
 }
 
 impl Vibe {
@@ -76,6 +82,8 @@ impl Vibe {
             mcp,
             run_dir,
             prompt,
+            limits,
+            turn_shim_dir,
         } = spec;
         let mandate_path = run_dir.join("mandate.md");
         write_file(&mandate_path, &mandate(&state.copy, prompt)).map_err(LaunchError::Refused)?;
@@ -85,8 +93,9 @@ impl Vibe {
             run_dir,
             &mandate_path,
             &state.max_price,
+            limits,
         ));
-        let env = run_env(rights, mcp, &state.copy);
+        let env = run_env(rights, mcp, &state.copy, turn_shim_dir);
         let env_refs: Vec<(&str, Option<&str>)> = env
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_deref()))
@@ -170,7 +179,15 @@ pub fn rights(copy: &str, read_only: bool, settings: &Value) -> Rights {
         "make",
     ];
     if !read_only {
-        prefixes.extend(["git add", "git commit", "git mv", "git rm", "mkdir"]);
+        // RG-253-15: `git cherry-pick` lets a write session take back a previous hand-over.
+        prefixes.extend([
+            "git add",
+            "git commit",
+            "git mv",
+            "git rm",
+            "git cherry-pick",
+            "mkdir",
+        ]);
     }
     let mut allowlist: Vec<Value> = Vec::new();
     for p in prefixes {
@@ -282,9 +299,10 @@ pub fn mandate(copy: &str, prompt: &str) -> String {
 
 /// Whether the ambient variable `name` passes to the run (RG-6): a fixed list (home, path,
 /// locale, shell, cargo homes, proxies, certificates). No token of the caller, no ambient
-/// `VIBE_*` setting; the adapter sets its own.
+/// `VIBE_*` setting; the adapter sets its own. `CARGO_BUILD_JOBS` is kept (ST-254 da A6): a
+/// pilot-set value passes through and is not overwritten at exec time.
 pub fn kept_env(name: &str) -> bool {
-    const KEPT: [&str; 26] = [
+    const KEPT: [&str; 27] = [
         "HOME",
         "PATH",
         "LANG",
@@ -298,6 +316,7 @@ pub fn kept_env(name: &str) -> bool {
         "LOGNAME",
         "CARGO_HOME",
         "RUSTUP_HOME",
+        "CARGO_BUILD_JOBS",
         "HTTP_PROXY",
         "HTTPS_PROXY",
         "ALL_PROXY",
@@ -331,11 +350,14 @@ struct SessionState {
     /// Anvil's `settings.json` and `mcp.json` of the session, re-read at each start (RG-5, RG-6).
     settings_file: Option<String>,
     mcp_config: Option<String>,
+    /// The shim folder first in the PATH of every run (ST-254 RG-254-1), kept in the state
+    /// so a resume prefixes the same folder as the launch.
+    turn_shim_dir: Option<String>,
 }
 
 impl SessionState {
     fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "name": self.name,
             "session_id": self.session_id,
             "group": self.group,
@@ -348,7 +370,13 @@ impl SessionState {
             "stopped": self.stopped,
             "settings_file": self.settings_file,
             "mcp_config": self.mcp_config,
-        })
+        });
+        // ST-254 RG-254-1: the field is absent when None, so a state written before the
+        // shim keeps its old shape and old files still read.
+        if let Some(d) = &self.turn_shim_dir {
+            v["turn_shim_dir"] = json!(d);
+        }
+        v
     }
 
     /// The state of the next run, before its start (RG-10).
@@ -386,6 +414,10 @@ fn read_state(vibe: &Path) -> Option<SessionState> {
             .map(String::from),
         mcp_config: v
             .get("mcp_config")
+            .and_then(Value::as_str)
+            .map(String::from),
+        turn_shim_dir: v
+            .get("turn_shim_dir")
             .and_then(Value::as_str)
             .map(String::from),
     })
@@ -533,9 +565,11 @@ fn session_end(vibe: &Path, state: &SessionState) -> RunEnd {
 
 /// The observation words of an end (RG-7): `working` and `finished` as status, the stopped
 /// ends as state, `undetermined` as status; `stopped` when Anvil stopped the session (RG-9).
+/// RG-253-7: a session Anvil stopped reads `stopped` whatever the end of its last run.
 fn words(end: RunEnd, stopped: bool) -> (Option<&'static str>, Option<&'static str>) {
     match end {
         RunEnd::Working => (Some("busy"), None),
+        RunEnd::Finished if stopped => (None, Some("stopped")),
         RunEnd::Finished => (Some("idle"), None),
         RunEnd::Interrupted | RunEnd::Budget | RunEnd::Quota | RunEnd::Failed => {
             (None, Some(if stopped { "stopped" } else { "failed" }))
@@ -707,13 +741,15 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// RG-4's arguments after the session-id/resume pair, in order.
+/// RG-4's arguments after the session-id/resume pair, in order. The run limits
+/// (ST-253 RG-253-1) are argued from `limits`, never from literals.
 fn tool_args(
     copy: &str,
     rights: &Rights,
     run_dir: &Path,
     mandate: &Path,
     max_price: &str,
+    limits: RunLimits,
 ) -> Vec<String> {
     let mut a = vec!["--approval-policy".into(), rights.policy.into()];
     for t in &rights.tools {
@@ -731,9 +767,9 @@ fn tool_args(
         "--prompt-file".into(),
         mandate.display().to_string(),
         "--time-limit".into(),
-        "3600".into(),
+        limits.time_limit_secs.to_string(),
         "--max-tokens".into(),
-        "20000000".into(),
+        limits.max_tokens.to_string(),
         "--max-price".into(),
         max_price.into(),
     ]);
@@ -742,8 +778,14 @@ fn tool_args(
 
 /// The run's environment (RG-6): only the kept ambient variables pass, then the `VIBE_*`
 /// settings; every other ambient variable is removed through the lease's `Run::Fixed` env
-/// list, which is applied last.
-fn run_env(rights: &Rights, mcp: &Value, copy: &str) -> Vec<(String, Option<String>)> {
+/// list, which is applied last. `shim` (ST-254 RG-254-1) comes first in the PATH, so every
+/// cargo the session runs goes through the turn.
+fn run_env(
+    rights: &Rights,
+    mcp: &Value,
+    copy: &str,
+    shim: Option<&str>,
+) -> Vec<(String, Option<String>)> {
     // ponytail: non-UTF-8 variable names are removed lossily; they never carry a token.
     let mut env: Vec<(String, Option<String>)> = std::env::vars_os()
         .filter(|(k, _)| !kept_env(&k.to_string_lossy()))
@@ -771,6 +813,15 @@ fn run_env(rights: &Rights, mcp: &Value, copy: &str) -> Vec<(String, Option<Stri
     ] {
         env.push((k.into(), Some("false".into())));
     }
+    // ST-254 RG-254-1: the shim folder first in the PATH, so the session's cargo takes a
+    // turn; the ambient PATH follows it, and the real cargo is found past the shim folder.
+    if let Some(shim) = shim {
+        let ambient = std::env::var_os("PATH").unwrap_or_default();
+        env.push((
+            "PATH".into(),
+            Some(format!("{shim}:{}", ambient.to_string_lossy())),
+        ));
+    }
     env
 }
 
@@ -794,7 +845,8 @@ impl Launcher for Vibe {
     /// and `false` for `VIBE_ENABLE_CONNECTORS`, `VIBE_ENABLE_SUBAGENTS`,
     /// `VIBE_ENABLE_TELEMETRY`, `VIBE_ENABLE_UPDATE_CHECKS`, `VIBE_HEADLESS_KEEP_PROCESSES`,
     /// `VIBE_INCLUDE_COMMIT_SIGNATURE`; no `VIBE_DEFAULT_APPROVAL_POLICY`, everything else
-    /// removed.
+    /// removed. ST-254 RG-254-1: `spec.turn_shim_dir` comes first in the PATH, at the launch
+    /// and at each resume (kept in the state), so the session's cargo takes a turn.
     fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {
         // RG-5: refused before any start.
         if spec.sandbox {
@@ -863,6 +915,7 @@ impl Launcher for Vibe {
             stopped: false,
             settings_file: Some(spec.settings_file.clone()),
             mcp_config: Some(spec.mcp_config.clone()),
+            turn_shim_dir: spec.turn_shim_dir.clone(),
         };
         write_state(&vibe, &state).map_err(LaunchError::Refused)?;
         // The detached start (RG-3, RG-4): the arguments exactly as RG-4 lists them.
@@ -876,6 +929,11 @@ impl Launcher for Vibe {
             args.push(e.clone());
         }
         let reference = format!("{REF_PREFIX}{id}");
+        let d = RunLimits::default();
+        let limits = RunLimits {
+            max_tokens: spec.max_tokens.unwrap_or(d.max_tokens),
+            time_limit_secs: spec.time_limit_secs.unwrap_or(d.time_limit_secs),
+        };
         self.start(
             taken,
             &vibe,
@@ -887,6 +945,8 @@ impl Launcher for Vibe {
                 mcp: &mcp,
                 run_dir: &run_dir,
                 prompt: spec.prompt.as_deref().unwrap_or(""),
+                limits,
+                turn_shim_dir: spec.turn_shim_dir.as_deref(),
             },
         )
     }
@@ -976,7 +1036,12 @@ impl Launcher for Vibe {
     /// and again with the group id after it, always by temporary file then rename: a resume
     /// cut in between reads `undetermined`, never the previous run's end, and never signals
     /// the previous group.
-    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+    fn resume(
+        &self,
+        reference: &str,
+        message: Option<&str>,
+        limits: RunLimits,
+    ) -> Result<Resumed, LaunchError> {
         let id = id_of(reference)
             .ok_or_else(|| LaunchError::Refused(format!("{reference} is not a Vibe reference")))?;
         let vibe = self.sessions.join(&id).join("vibe");
@@ -1026,6 +1091,8 @@ impl Launcher for Vibe {
                 mcp: &mcp,
                 run_dir: &run_dir,
                 prompt: message.unwrap_or(""),
+                limits,
+                turn_shim_dir: next.turn_shim_dir.as_deref(),
             },
         ) {
             Ok(tool_ref) => Ok(Resumed {
@@ -1149,7 +1216,16 @@ mod tests {
             "make",
         ];
         if !read_only {
-            prefixes.extend(["git add", "git commit", "git mv", "git rm", "mkdir"]);
+            // RG-253-15: the coder adds `git cherry-pick` to the write prefixes of rights();
+            // this expectation is red until then, so the coder never touches a test.
+            prefixes.extend([
+                "git add",
+                "git commit",
+                "git mv",
+                "git rm",
+                "git cherry-pick",
+                "mkdir",
+            ]);
         }
         let mut out = Vec::new();
         for p in prefixes {
@@ -1286,6 +1362,7 @@ mod tests {
             stopped: true,
             settings_file: Some("/w/settings.json".into()),
             mcp_config: Some("/w/mcp.json".into()),
+            turn_shim_dir: None,
         };
         let next = state.next_run();
         assert_eq!(next.run, 4);
@@ -1319,6 +1396,7 @@ mod tests {
             "LOGNAME",
             "CARGO_HOME",
             "RUSTUP_HOME",
+            "CARGO_BUILD_JOBS",
             "HTTP_PROXY",
             "HTTPS_PROXY",
             "ALL_PROXY",
@@ -1351,4 +1429,46 @@ mod tests {
             assert!(!kept_env(name), "{name}");
         }
     }
+}
+
+// At the top level of the file, not inside `mod tests`: the seal attributes a run by the
+// test's last name segment, and an inline module would prefix the symbol (`tests::`).
+#[cfg(test)]
+// CTDD: RG-253-15
+#[test]
+fn a_write_session_may_cherry_pick_and_a_read_only_one_may_not() {
+    let s = json!({"permissions": {"allow": [], "deny": ["Bash(docker:*)"]}});
+    let has = |r: &Rights, prefix: &str| {
+        r.tool_settings["bash"]["allowlist"]
+            .as_array()
+            .expect("an allowlist")
+            .contains(&json!(prefix))
+    };
+    let r = rights("/w/copy", false, &s);
+    assert!(
+        has(&r, "git cherry-pick"),
+        "the write allowlist carries git cherry-pick: {}",
+        r.tool_settings["bash"]["allowlist"]
+    );
+    assert!(
+        has(&r, "git -C /w/copy cherry-pick"),
+        "with its git -C form: {}",
+        r.tool_settings["bash"]["allowlist"]
+    );
+    let ro = rights("/w/copy", true, &s);
+    assert!(
+        !has(&ro, "git cherry-pick"),
+        "a read-only session keeps today's list: {}",
+        ro.tool_settings["bash"]["allowlist"]
+    );
+    assert!(!has(&ro, "git -C /w/copy cherry-pick"));
+    // git push stays always denied
+    let denied = |r: &Rights| {
+        r.tool_settings["bash"]["denylist"]
+            .as_array()
+            .expect("a denylist")
+            .contains(&json!("git push"))
+    };
+    assert!(denied(&r));
+    assert!(denied(&ro));
 }

@@ -100,9 +100,103 @@ pub fn end_of(outcome: &str, error_code: Option<&str>) -> RunEnd {
     }
 }
 
+/// The figures of a session kept in its record (ST-253 RG-253-2): what a report gives when
+/// its run has ended. Each fact is absent when the report gives none, never 0; an old record
+/// decodes with all absent.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Figures {
+    pub runs: Option<u32>,
+    pub input: Option<u64>,
+    pub cached: Option<u64>,
+    pub output: Option<u64>,
+    pub cost_usd: Option<f64>,
+    pub ran_ms: Option<u64>,
+}
+
+impl Figures {
+    /// The fields of the session record (RG-253-2): absent facts are absent, never 0.
+    pub fn fields(&self) -> Vec<(&'static str, String)> {
+        let mut out = Vec::new();
+        let num = |v: Option<u64>| v.map(|n| n.to_string());
+        if let Some(r) = self.runs {
+            out.push(("runs", r.to_string()));
+        }
+        for (k, v) in [
+            ("input", num(self.input)),
+            ("cached", num(self.cached)),
+            ("output", num(self.output)),
+            ("ran_ms", num(self.ran_ms)),
+        ] {
+            if let Some(v) = v {
+                out.push((k, v));
+            }
+        }
+        if let Some(c) = self.cost_usd {
+            out.push(("cost_usd", format!("{c}")));
+        }
+        out
+    }
+
+    /// From the record's texts; an absent or unparsable field reads as absent (RG-253-2).
+    pub fn of_texts(get: impl Fn(&str) -> Option<String>) -> Self {
+        let num = |k: &str| get(k).and_then(|t| t.parse::<u64>().ok());
+        Self {
+            runs: get("runs").and_then(|t| t.parse::<u32>().ok()),
+            input: num("input"),
+            cached: num("cached"),
+            output: num("output"),
+            cost_usd: get("cost_usd").and_then(|t| t.parse::<f64>().ok()),
+            ran_ms: num("ran_ms"),
+        }
+    }
+}
+
+/// What a report gives to keep in the session record (RG-253-2): `None` while the run works
+/// or the report is unread; a later ended run overwrites the figures with its own sums.
+pub fn figures_of(r: &RunReport) -> Option<Figures> {
+    if r.end == RunEnd::Working {
+        return None;
+    }
+    let (input, cached, output) = match r.tokens {
+        Some(t) => (Some(t.input), Some(t.cached), Some(t.output)),
+        None => (None, None, None),
+    };
+    Some(Figures {
+        runs: Some(r.runs),
+        input,
+        cached,
+        output,
+        cost_usd: r.cost_usd,
+        ran_ms: r.ran_ms,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The RG-253-2 red tests of `figures_of` live in `crates/agents/tests/cost.rs`, with the
+    // other tests of the story: the seal runs them in the integration target.
+
+    /// Green against the stub: the record encoding roundtrips (RG-253-2 plumbing).
+    #[test]
+    fn figures_roundtrip_through_the_record_fields() {
+        let f = Figures {
+            runs: Some(2),
+            input: Some(10),
+            cached: Some(4),
+            output: Some(6),
+            cost_usd: Some(0.25),
+            ran_ms: Some(1000),
+        };
+        let fields = f.fields();
+        let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        assert_eq!(Figures::of_texts(get), f);
+        // an old record, without the fields, decodes with all absent
+        let empty = Figures::of_texts(|_| None);
+        assert_eq!(empty, Figures::default());
+        assert!(empty.fields().is_empty());
+    }
 
     #[test]
     fn provider_of_models() {

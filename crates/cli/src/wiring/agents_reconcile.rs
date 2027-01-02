@@ -3,12 +3,15 @@
 //! Specs: `.ctdd/stories/ST-216/`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use anvil_agents::adapters::claude_code::tool_name;
+use anvil_agents::exec::Probe;
 use anvil_agents::lease;
 use anvil_agents::machine::{Launch, owed_launch};
+use anvil_agents::orphan;
 use anvil_agents::reconcile::{
     Action, Caller, Class, Facts, ItemFacts, MAX_TRIES, SessionRow, class_of, decision_check, owed,
     plan_reconcile,
@@ -25,6 +28,7 @@ use super::session::{
     CAT as SESSION, Rec, lock, observed_since, read_at, recs, refuse, settings, write_read_at,
 };
 use super::*;
+use crate::modules::review_port::StoreReviews;
 
 pub const RECONCILE: &str = "agents.reconcile";
 pub const DECLARE_ENDED: &str = "agents.session.declare-ended";
@@ -139,6 +143,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Work items whose review merged outside.",
                     string(None),
                 ),
+                out(
+                    "orphans",
+                    "Processes of ended sessions: stopped orphans and report-only processes.",
+                    rows(&["session", "pid", "verdict", "outcome"]),
+                ),
                 prop(
                     "observation",
                     "Whether the tool is observed, since when (ms).",
@@ -164,8 +173,12 @@ struct Gathered {
     items: BTreeMap<String, (String, String, Option<Launch>)>,
     /// Unscoped items that owe a launch and stay read-only (RG-134-4).
     unscoped: Vec<String>,
+    /// Items whose budget is spent; no launch is planned, reported in skipped (RG-253-5).
+    budget_spent: Vec<String>,
     /// Last good read of the tool when older than `D_OBSERVE_SECS` (RG-216-17).
     since: Option<u64>,
+    /// Whether a work item is live (`live().is_ok()`) (RG-254-7).
+    live_item: bool,
 }
 
 #[derive(Default)]
@@ -196,6 +209,41 @@ pub(super) fn warning_message(id: &str) -> &'static str {
 }
 
 impl<R: anvil_core::Repo> Agents<R> {
+    /// ST-254 RG-254-7: whether the tick is quiet — nothing to deliver and nothing to sweep.
+    /// Reads only the already-open `ctx.store`; the quiet case opens the store zero times.
+    /// Quiet means: no live work item, no running session, no armed resuming session, no
+    /// pending push.
+    async fn is_quiet<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gathered,
+    ) -> Result<bool, ActionError> {
+        if g.live_item {
+            return Ok(false);
+        }
+        let now = ctx.clock.now();
+        let all = recs(&ctx.store).await?;
+        for r in &all {
+            // a running session keeps the tick working
+            if r.lifecycle().live() {
+                return Ok(false);
+            }
+            // an armed resuming session keeps the tick working
+            if let Some(at) = r.resuming
+                && now.saturating_sub(at) < 300_000
+            {
+                return Ok(false);
+            }
+        }
+        // a pending push keeps the tick working
+        for (_, st) in ctx.store.records("push").await.map_err(map_store)? {
+            if st.text("state").as_deref() == Some("pending") {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// One run: a session caller is refused `not_pilot_action`; `Author::System` is the system
     /// caller, any other the pilot (SD-4). Test seam `planned`: after the plan, before the first
     /// action. At most one `Launch` that reaches the tool per run (RG-216-8, D-2).
@@ -209,6 +257,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Err(Refusal::new(NOT_PILOT_ACTION, "caller", why).to_action_error());
         }
         let data = self.data()?;
+        // ST-254 RG-254-6: one open store is shared by the review reads of the whole run —
+        // the launch message and deliver_questions read through it, so the integrity check
+        // runs once per run, not once per read. Without a selected store (a dev run refuses
+        // the default) there is no sharing and each read opens its own, as before.
+        let run_reviews = super::exec::store_path().ok().map(StoreReviews::at);
         // the leases are held to the end of the run (RG-216-13)
         let mut guards = Vec::new();
         let g = self.gather(input, ctx, &data, &mut guards).await?;
@@ -234,7 +287,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let Some(l) = launch.as_ref().filter(|l| l.attempt == *attempt) else {
                         continue;
                     };
-                    slot = !self.launch_owed(ctx, name, repo, l, &mut rep).await?;
+                    slot = !self
+                        .launch_owed(ctx, name, repo, l, &mut rep, run_reviews.as_ref())
+                        .await?;
                 }
                 Action::Warn { chantier, id } => rep.warnings.push(object([
                     ("chantier", text(&g.items[chantier].0)),
@@ -255,7 +310,13 @@ impl<R: anvil_core::Repo> Agents<R> {
         // RG-252-8: the runs that ended without handing over, after the plan and before the
         // report, outside any lock this run holds (the pushes take their own).
         self.continue_ended(ctx).await?;
-        self.deliver_questions(ctx).await?;
+        // ST-254 RG-254-7: a quiet tick does no work beyond noticing it. Quiet means: no
+        // live work item, no running session, no armed resuming session, no pending push.
+        // All of these are read from the already-open `ctx.store`, so the quiet case opens
+        // the store zero times.
+        if !self.is_quiet(ctx, &g).await? {
+            self.deliver_questions(ctx, run_reviews.as_ref()).await?;
+        }
         let planned: BTreeSet<&str> = plan
             .iter()
             .filter_map(|a| match a {
@@ -274,10 +335,17 @@ impl<R: anvil_core::Repo> Agents<R> {
                 rep.skipped.push(object(row));
             }
         }
+        for name in &g.budget_spent {
+            let row = [("chantier", text(name)), ("why", text("budget_spent"))];
+            rep.skipped.push(object(row));
+        }
         for name in &g.unscoped {
             let row = [("chantier", text(name)), ("why", text(LEGACY_UNSCOPED))];
             rep.skipped.push(object(row));
         }
+        // ST-254 RG-254-4/5: the orphan sweep of the ended sessions, before the report
+        let all = recs(&ctx.store).await?;
+        let orphans = sweep_orphans(&data, &all);
         let seen = [("available", Value::Bool(g.since.is_none()))];
         let since = g.since.map(|t| ("since", Value::Int(t as i64)));
         Ok(object([
@@ -289,6 +357,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("stopped", strs(&rep.stopped)),
             ("warnings", Value::List(rep.warnings)),
             ("merged_outside", strs(&rep.merged_outside)),
+            ("orphans", Value::List(orphans)),
             ("observation", object(seen.into_iter().chain(since))),
         ]))
     }
@@ -330,6 +399,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let since = observed_since(all.iter(), at, now);
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         let mut unscoped = Vec::new();
+        let mut budget_spent_items = Vec::new();
+        let mut live_item = false;
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -355,6 +426,14 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             // a launch goes to the repository's project, which must still be the item's
             let owed = owed.filter(|_| !frozen && !scope::moved(&reg, &row));
+            // RG-253-5: no owed launch while the budget is spent; the item is reported
+            // in skipped with why budget_spent.
+            let budget_spent =
+                super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &all, &reg);
+            if budget_spent && owed.is_some() {
+                budget_spent_items.push(row.name.clone());
+            }
+            let owed = if budget_spent { None } else { owed };
             let launch = owed.and(owed_launch(&st.rec, &row.name, story.as_deref()));
             let open = !close_item(&stored_items, &st.decision).is_empty();
             items.push(ItemFacts {
@@ -372,6 +451,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     _ => None,
                 },
             });
+            live_item |= st.rec.live().is_ok();
             chantiers.push((row.key.clone(), st.repo.clone(), st.rec));
             info.insert(row.key, (row.name, st.repo, launch));
         }
@@ -425,7 +505,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             facts,
             items: info,
             unscoped,
+            budget_spent: budget_spent_items,
             since,
+            live_item,
         })
     }
 
@@ -699,8 +781,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         repo: &str,
         l: &Launch,
         rep: &mut Report,
+        run: Option<&StoreReviews>,
     ) -> Result<bool, ActionError> {
-        let run = self.launch_machine(
+        let launching = self.launch_machine(
             name,
             repo,
             &l.role,
@@ -708,8 +791,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             &l.message,
             Some(l.attempt),
             ctx,
+            run,
         );
-        let e = match run.await {
+        let e = match launching.await {
             Ok(o) => {
                 rep.launched.push(object([
                     ("chantier", text(name)),
@@ -755,4 +839,142 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         Ok(false)
     }
+}
+
+/// The pids of the process group `pgid`, from `pgrep -g <pgid>`.
+fn list_group_processes(pgid: i64) -> Vec<i64> {
+    let out = Command::new("pgrep")
+        .args(["-g", &pgid.to_string()])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output();
+    let Ok(out) = out else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| line.trim().parse::<i64>().ok())
+        .collect()
+}
+
+/// The live process `pid`, read now: its group and command line from one `ps -ww` call and
+/// its working folder; `None` when `ps` prints nothing (the process is gone).
+fn live_of(pid: i64) -> Option<orphan::Live> {
+    let out = Command::new("ps")
+        .args(["-ww", "-p", &pid.to_string(), "-o", "pgid=,command="])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let (pgid, command) = text.trim().split_once(char::is_whitespace)?;
+    Some(orphan::Live {
+        pgid: pgid.parse().ok()?,
+        command: command.trim().to_string(),
+        cwd: process_cwd(pid),
+    })
+}
+
+/// The working folder of `pid`, read through `lsof -Fn -p <pid> -a -d cwd`: the `-F` option
+/// prints each field on its own line with a prefix (`n` for the path), so a path holding
+/// spaces is read whole. `None` when the read fails or the process is gone.
+fn process_cwd(pid: i64) -> Option<PathBuf> {
+    let out = Command::new("lsof")
+        .args(["-Fn", "-p", &pid.to_string(), "-a", "-d", "cwd"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output();
+    let Ok(out) = out else {
+        return None;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let path = text.lines().find_map(|line| line.strip_prefix('n'))?;
+    if path.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(path);
+    Some(std::fs::canonicalize(&path).unwrap_or(path))
+}
+
+/// The orphan sweep of one run (ST-254 RG-254-4/5): for each session record that has ended
+/// with a free run lease (da A2: the recorded group in the adapter's `state.json` under
+/// `<data>/sessions/<id>/vibe/`, the lease of its `run.log`), the live processes of its
+/// recorded group are listed (da A9: `ps` and `lsof`, parsed in this wiring) and classified
+/// with `anvil_agents::orphan`. An orphan is stopped one pid at a time (`orphan::stop_pid`,
+/// da A1: never the group, re-verified before each signal), a process meeting one condition
+/// only is reported and never signalled, and a process whose group matches no record is never
+/// touched. Each classification is a row `{"session", "pid", "verdict"}` with verdict
+/// `orphan` or `report_only`; an orphan row adds `outcome` (`PidStop`). The rows are the
+/// `orphans` field of the report.
+pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
+    let mut rows = Vec::new();
+    for rec in all {
+        if !matches!(rec.lifecycle(), Lifecycle::Ended(_)) {
+            continue;
+        }
+        // da A2: the recorded group and copy live in the adapter's state.json
+        let vibe = data.join("sessions").join(&rec.id).join("vibe");
+        let state_path = vibe.join("state.json");
+        let Ok(state_text) = std::fs::read_to_string(&state_path) else {
+            continue;
+        };
+        let Ok(state) = serde_json::from_str::<serde_json::Value>(&state_text) else {
+            continue;
+        };
+        let Some(pgid) = state.get("group").and_then(|v| v.as_i64()) else {
+            continue; // the adapter recorded no group: never swept
+        };
+        let copy = state
+            .get("copy")
+            .and_then(|v| v.as_str())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(&rec.copy));
+        // the working copy is canonicalized by the wiring (the Record contract): lsof
+        // returns the canonical path, the stored one may carry a symlinked prefix
+        let copy = std::fs::canonicalize(&copy).unwrap_or(copy);
+        // the run lease of run.log must be free (the run is over)
+        let run_log = vibe.join("run.log");
+        if lease::probe(&run_log) == Probe::Held {
+            continue;
+        }
+        let record = orphan::Record {
+            pgid: Some(pgid),
+            copy: copy.clone(),
+            ended: true,
+            lease_free: true,
+        };
+        for pid in list_group_processes(pgid) {
+            // a process gone since the listing has no row
+            let Some(live) = live_of(pid) else {
+                continue;
+            };
+            let verdict = orphan::classify(&live, &record);
+            match verdict {
+                orphan::Verdict::Orphan => {
+                    // da A1: re-verify before each signal; a recycled pid is never signalled
+                    let still = || {
+                        live_of(pid).is_some_and(|l| {
+                            orphan::classify(&l, &record) == orphan::Verdict::Orphan
+                        })
+                    };
+                    let outcome = orphan::stop_pid(pid, &still);
+                    rows.push(object([
+                        ("session", text(&rec.id)),
+                        ("pid", Value::Int(pid)),
+                        ("verdict", text("orphan")),
+                        ("outcome", text(outcome.as_str())),
+                    ]));
+                }
+                orphan::Verdict::ReportOnly => {
+                    rows.push(object([
+                        ("session", text(&rec.id)),
+                        ("pid", Value::Int(pid)),
+                        ("verdict", text("report_only")),
+                    ]));
+                }
+                orphan::Verdict::NotMine => {}
+            }
+        }
+    }
+    rows
 }

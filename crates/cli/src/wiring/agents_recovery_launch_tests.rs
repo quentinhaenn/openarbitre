@@ -7,12 +7,15 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
 use anvil_agents::adapters::docker::SimDocker;
-use anvil_agents::launcher::{Mode, SimLauncher};
+use anvil_agents::launcher::{LaunchSpec, Mode, SimLauncher};
 use anvil_agents::lease;
 use anvil_agents::session::{EndedAs, Lifecycle};
-use anvil_core::{PortError, Repo as _, SimRepo};
+use anvil_core::{Author, ModuleStore, PortError, Principal, Repo as _, SimRepo};
 
-use super::super::chantier::tests::{Fx, Shared, fx_builtin};
+use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
+use super::super::reconcile::RECONCILE;
+use super::super::role::SET as ROLE_SET;
+use super::super::wake::RESUME;
 use super::*;
 use crate::store::block_on;
 
@@ -44,7 +47,7 @@ fn launch(f: &Fx, n: u32) -> Result<Value, ActionError> {
     let ctx = f.ctx(None);
     let run = f
         .agents
-        .launch_machine("c", "/r", "planner", "", "go", Some(n), &ctx);
+        .launch_machine("c", "/r", "planner", "", "go", Some(n), &ctx, None);
     block_on(run).expect("ready")
 }
 
@@ -444,7 +447,7 @@ fn release_removes_the_lease_file() {
     let id = only(&f);
     assert!(lease_path(&f, &id).exists(), "left after the launch");
     let ctx = f.ctx(None);
-    block_on(super::end::release_session(&f.dir, &ctx.store, &id))
+    block_on(super::end::release_session(&f.dir, &ctx.store, &id, None))
         .unwrap()
         .expect("released");
     assert!(!lease_path(&f, &id).exists());
@@ -480,4 +483,223 @@ fn poll_right_after_ok_with_name_absent_keeps_running_then_not_found_after_grace
         rec(&f, &id).lifecycle(),
         Lifecycle::Ended(EndedAs::NotFound)
     );
+}
+
+// ---- ST-253 second part: allowed providers and a tier without a model ----
+
+/// The pilot's allowed-providers setting of project `p`, as the action stores it (RG-253-8):
+/// the canonical-JSON list in the field `allowed` of `settings` keyed `scoped(p, "providers")`.
+fn allow_providers(f: &Fx, json: &str) {
+    let ctx = f.ctx(None);
+    let key = anvil_agents::key::scoped("p", "providers");
+    let w = record("settings", &key, vec![("allowed", json.to_string())]);
+    block_on(ctx.store.apply(&w)).unwrap().unwrap();
+}
+
+/// `agents.reconcile` as the System caller.
+fn reconcile(f: &Fx) -> Value {
+    let mut ctx = f.ctx(None);
+    ctx.author = Author::System;
+    ctx.principal = Principal::Agent { session: None };
+    ctx.store = ModuleStore::new(&f.store, "agents", Author::System, &f.clock);
+    let run = f.agents.execute(RECONCILE, val(&[], &[]), &ctx);
+    block_on(run).expect("ready").expect("a report")
+}
+
+fn rows<'a>(v: &'a Value, k: &str) -> &'a [Value] {
+    match v {
+        Value::Object(o) => match o.get(k) {
+            Some(Value::List(l)) => l,
+            other => panic!("{k}: {other:?}"),
+        },
+        other => panic!("object: {other:?}"),
+    }
+}
+
+// CTDD: RG-253-8
+#[test]
+fn a_launch_towards_a_disallowed_provider_is_refused_and_nothing_starts() {
+    let (f, _) = world("rg253-provider", &[]);
+    allow_providers(&f, "[\"vibe\"]");
+    // the router's default models are Claude's: the hand launch is refused
+    let e = f
+        .run(
+            LAUNCH,
+            &[("chantier", "c"), ("repo", "/r"), ("role", "planner")],
+            &[],
+        )
+        .expect_err("the hand launch is refused");
+    assert_eq!(e.id(), "provider_not_allowed");
+    assert!(ids(&f).is_empty(), "no session record: {:?}", ids(&f));
+    assert!(copies(&f).is_empty(), "no copy: {:?}", copies(&f));
+    assert!(
+        lease_files(&f).is_empty(),
+        "no lease leaked (da A4): {:?}",
+        lease_files(&f)
+    );
+    assert_eq!(
+        f.field("chantier", "c", "launch_refused_id"),
+        "",
+        "a hand launch stores no refusal"
+    );
+    // the machine launch is refused too, and leaks no lease
+    let e = launch(&f, 1).expect_err("the machine launch is refused");
+    assert_eq!(e.id(), "provider_not_allowed");
+    assert!(ids(&f).is_empty(), "no session record: {:?}", ids(&f));
+    assert!(
+        lease_files(&f).is_empty(),
+        "no lease leaked (da A4): {:?}",
+        lease_files(&f)
+    );
+    // da A2: the id reads Terminal in the reconciliation's closed table
+    assert_eq!(
+        anvil_agents::reconcile::class_of("provider_not_allowed"),
+        anvil_agents::reconcile::Class::Terminal
+    );
+}
+
+// CTDD: RG-253-8
+#[test]
+fn an_owed_launch_towards_a_disallowed_provider_is_shown_and_not_stored() {
+    let (f, _) = world("rg253-owed", &[]);
+    allow_providers(&f, "[\"vibe\"]");
+    let out = reconcile(&f);
+    // red against the stub: the owed launch runs whatever the setting
+    assert!(
+        rows(&out, "launched").is_empty(),
+        "no launch while disallowed: {out:?}"
+    );
+    let row = rows(&out, "refused")
+        .iter()
+        .find(|r| txt(r, "chantier") == "c")
+        .expect("a refused row for c");
+    assert_eq!(txt(row, "id"), "provider_not_allowed");
+    assert_eq!(txt(row, "class"), "terminal");
+    // store_refusal excludes the id: nothing accumulates against the item, so
+    // once the provider is allowed again the owed launch goes on
+    assert_eq!(f.field("chantier", "c", "launch_refused_id"), "");
+    allow_providers(&f, "[\"claude\",\"vibe\"]");
+    let out = reconcile(&f);
+    assert!(
+        !rows(&out, "launched").is_empty(),
+        "the owed launch runs once allowed: {out:?}"
+    );
+}
+
+// CTDD: RG-253-8
+#[test]
+fn a_resume_towards_a_disallowed_provider_is_refused_before_the_state_write() {
+    let (f, _) = world("rg253-resume", &[]);
+    // a stopped session of c whose model is Claude's
+    let copy = f.dir.join("copy").join("s-1");
+    std::fs::create_dir_all(&copy).unwrap();
+    let spec = LaunchSpec {
+        name: "an-s-1".into(),
+        copy: copy.to_string_lossy().into_owned(),
+        ..LaunchSpec::default()
+    };
+    let tool_ref = f.sim.launch(&spec).expect("the tool accepts");
+    f.sim.script("an-s-1", 0, "", "stopped", "");
+    for (k, v) in [
+        ("chantier", "c".to_string()),
+        ("repo", "/r".to_string()),
+        ("role", "planner".to_string()),
+        ("attempt", "90".to_string()),
+        ("state", "stopped".to_string()),
+        ("tool", "claude".to_string()),
+        ("model", "sonnet".to_string()),
+        ("tool_ref", tool_ref),
+        ("copy", copy.to_string_lossy().into_owned()),
+    ] {
+        f.put_field("session", "s-1", k, &v);
+    }
+    allow_providers(&f, "[\"vibe\"]");
+    // red against the stub: the resume runs whatever the setting
+    let e = f
+        .run(RESUME, &[("id", "s-1")], &[])
+        .expect_err("the resume is refused");
+    assert_eq!(e.id(), "provider_not_allowed");
+    assert_eq!(
+        field(&f, "s-1", "state"),
+        "stopped",
+        "the state write never happened"
+    );
+    assert_eq!(field(&f, "s-1", "resuming"), "");
+    assert!(f.sim.resumed().is_empty(), "the tool was never called");
+}
+
+// CTDD: RG-253-10
+#[test]
+fn a_tier_left_without_a_model_stops_the_launch_and_asks_the_pilot() {
+    // the setting action accepts the single word `-` (da A1: validate_model refuses it today)
+    let (f, _) = world("rg253-dash-set", &[]);
+    let out = f
+        .run_as(
+            None,
+            TIER_SET,
+            object([
+                ("tier", Value::Int(2)),
+                ("model", Value::Str("-".into())),
+                ("effort", Value::Str("medium".into())),
+            ]),
+        )
+        .expect("the pilot sets the word -");
+    assert_eq!(txt(&out, "model"), "-");
+    assert_eq!(f.field("settings", "pilot", "tier2_model"), "-");
+    // a launch that lands on the model-less tier stops and asks the pilot,
+    // through the same path as the exhausted escalation
+    let (f, _) = world("rg253-dash-launch", &[]);
+    f.put_field("settings", "pilot", "tier2_model", "-");
+    let e = f
+        .run(
+            LAUNCH,
+            &[("chantier", "c"), ("repo", "/r"), ("role", "planner")],
+            &[],
+        )
+        .expect_err("the launch stops at the model-less tier");
+    assert_eq!(e.id(), "escalation_exhausted");
+    assert!(
+        e.message().contains("tier 2"),
+        "the message names the tier: {}",
+        e.message()
+    );
+    assert!(ids(&f).is_empty(), "nothing starts: {:?}", ids(&f));
+    assert!(copies(&f).is_empty(), "no copy");
+    assert!(
+        lease_files(&f).is_empty(),
+        "no lease leaked: {:?}",
+        lease_files(&f)
+    );
+    // it never takes a costlier model by itself: no record exists at all
+    // a model named at the launch still wins
+    let (f, _) = world("rg253-dash-own", &[]);
+    f.put_field("settings", "pilot", "tier2_model", "-");
+    let out = f
+        .run(
+            LAUNCH,
+            &[
+                ("chantier", "c"),
+                ("repo", "/r"),
+                ("role", "planner"),
+                ("model", "opus"),
+            ],
+            &[],
+        )
+        .expect("a model named at the launch wins");
+    assert_eq!(txt(&out, "result"), "started");
+    // a pin still wins: the pilot declared that model himself
+    let (f, _) = world("rg253-dash-pin", &[]);
+    f.put_field("settings", "pilot", "tier2_model", "-");
+    f.run(ROLE_SET, &[("role", "planner"), ("model", "opus")], &[])
+        .expect("the pin is declared");
+    let out = f
+        .run(
+            LAUNCH,
+            &[("chantier", "c"), ("repo", "/r"), ("role", "planner")],
+            &[],
+        )
+        .expect("the pin wins over the model-less tier");
+    assert_eq!(txt(&out, "result"), "started");
+    let spec = f.sim.launched().pop().expect("a launch");
+    assert_eq!(spec.model.as_deref(), Some("opus"));
 }

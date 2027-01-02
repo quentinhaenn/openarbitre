@@ -133,6 +133,8 @@ fn code(i: &Inputs, files: &[&str]) -> Result<String, ()> {
 }
 
 /// The pack text of a codeur's code-phase launch at `base` (`""` when no source gives anything).
+/// `fallback_head` is the head stored on the session record of a contested code hand-over
+/// (RG-253-15), taken by the range when that hand-over stores no commit.
 pub(super) fn pack_for(
     root: &Path,
     name: &str,
@@ -140,6 +142,7 @@ pub(super) fn pack_for(
     sheet: Option<&str>,
     base: &str,
     store: &Path,
+    fallback_head: Option<&str>,
 ) -> String {
     let Some(r) = reads_of(root, name, rec, sheet) else {
         return String::new();
@@ -165,7 +168,7 @@ pub(super) fn pack_for(
         None => vec![],
     };
     let notes = |files: &[String]| memory_lines(store, root, files);
-    let pack = assemble(&Inputs {
+    let mut pack = assemble(&Inputs {
         sheet: r.text.as_deref().unwrap_or_default(),
         num: &r.num,
         lock: r.lock.as_ref(),
@@ -174,6 +177,22 @@ pub(super) fn pack_for(
         created: &created,
         notes: &notes,
     });
+    // RG-253-15: a code phase reopened after a new skeleton round names the previous
+    // hand-over's range to take back first, then make the new sealed tests green.
+    let phase = rec
+        .current()
+        .map(|i| rec.phases[i].name.as_str())
+        .unwrap_or_default();
+    if let Some((base, head)) =
+        anvil_agents::pack::previous_code_range(&rec.history, phase, fallback_head)
+    {
+        pack.blocks.push((
+            "Previous work",
+            format!(
+                "Code was handed over before at commits {base}..{head}. Take it back first (git cherry-pick {base}..{head}), then make the new sealed tests green."
+            ),
+        ));
+    }
     render(&pack)
 }
 

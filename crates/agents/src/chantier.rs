@@ -365,6 +365,8 @@ pub struct Chantier {
     pub alert: Alert,
     /// The pilot's intention of the work item, never changed after `create` (ST-252 RG-252-10).
     pub intent: String,
+    /// The pilot's token budget of the work item (ST-253 RG-253-3); `None` when none is set.
+    pub budget: Option<u64>,
 }
 
 fn transition(why: impl Into<String>) -> Refusal {
@@ -406,6 +408,7 @@ impl Chantier {
             end: End::None,
             alert: Alert::None,
             intent: String::new(),
+            budget: None,
         };
         c.log("created", "", by, now);
         c.stamp(0);
@@ -898,6 +901,9 @@ impl Chantier {
         if !self.intent.is_empty() {
             fields.push(("intent", self.intent.clone()));
         }
+        if let Some(b) = self.budget {
+            fields.push(("budget", b.to_string()));
+        }
         fields
     }
 
@@ -927,6 +933,8 @@ impl Chantier {
             end,
             alert: Alert::parse(&t("alert")).ok_or(Malformed)?,
             intent: t("intent"),
+            // RG-253-3: an old record reads as no budget; an unparsable value reads as none.
+            budget: get("budget").and_then(|v| v.parse::<u64>().ok()),
         }))
     }
 }
