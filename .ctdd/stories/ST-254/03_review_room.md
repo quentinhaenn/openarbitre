@@ -39,3 +39,19 @@ A compound git log+status, pgrep -x cargo-nextest, sysctl reads, git remote -v, 
 ## Verdict
 
 Pilot. The code matches the sheet and the da on every rule (above), and the new tests are green through the production paths — but F0 needs a design decision only the pilot can make (how spawned-binary tests are given facts), F1 needs a skeleton round (test carve-out), and F2/F3 a code round once F0 is decided. A gesture with the F0 options is deposited alongside this review.
+
+---
+
+# Reviews after integration (2027-01-02)
+
+Validations of this work item were delegated to the technical orchestrator; none is a personal validation of the pilot.
+
+- Review of the phase (Mistral Flash, above): F0 (spawned tests read the real machine), F1 (an old test contradicts RG-254-26), F2 (false waiting rows), F3 (stale comment). All fixed on the integration branch. It took the false `critical` pressure for a fact of the machine.
+- Reading by the orchestrator: the macOS pressure was read from a percentage (`kern.memorystatus_level`), so every start would have been refused for ever; the folder of a session about to be continued was deleted.
+- Critical review (Opus, independent): one blocker (sessions whose run had ended still counted for memory, so finished work could hold everything), four majors (a machine under 8 GB never starts; a session resumed by hand that waits for a permission stays invisible; the sweep did not exclude a resume; folders given back too late), five minors. Fixed in 90814b68 with ten red tests first (1fc41d08); tests by the orchestrator, code by two fresh coders.
+
+Known limits:
+- The memory of a session is an estimate (4 GB by default), not a measure.
+- A stopped session resumed by hand in its tool and idle again before a poll is not seen.
+- A session whose tool cannot tell its state counts for memory until the pilot ends it.
+- The facts are read at each decision: a build that loads the machine delays the next start until the load falls.
