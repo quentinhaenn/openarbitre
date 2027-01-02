@@ -239,6 +239,7 @@ fn plant_sim_lists_exactly_the_live_sessions_of_the_profile() {
                 o.status.as_deref(),
                 o.state.as_deref(),
                 o.waiting_for.as_deref(),
+                None,
             );
             assert_eq!(
                 state,

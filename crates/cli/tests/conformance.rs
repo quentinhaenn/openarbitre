@@ -117,10 +117,13 @@ fn runs_tests(a: &Json) -> bool {
 /// and the MCP surface is an agent session: its result differs by surface; covered by wiring tests.
 /// `agents.chantier.open` the same way: a session never opens a work item with an intention (RG-252-10).
 /// `law.compile` keeps the repository rule of `law.verify`, which the command line alone is free of.
+/// `agents.machine.show` reads the live machine (RG-254-25): two calls can read different facts,
+/// so its result differs by surface; covered by wiring/agents_machine_tests.rs.
 fn authority_by_surface(a: &Json) -> bool {
     a["name"] == "agents.reconcile"
         || a["name"] == "agents.chantier.open"
         || a["name"] == "law.compile"
+        || a["name"] == "agents.machine.show"
 }
 
 fn names(m: &ModuleInfo) -> BTreeSet<String> {

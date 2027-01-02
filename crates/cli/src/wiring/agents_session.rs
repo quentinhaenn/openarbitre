@@ -1613,6 +1613,15 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
         let all = recs(&ctx.store).await?;
+        // RG-254-21: no start without room on the machine, whatever the path that funnels
+        // through reserve; the refusal names the reason, and machine_full is never stored
+        // against the item, so the next tick retries by itself once there is room.
+        if let Some(reason) = self.room_verdict(ctx, &all, true).await? {
+            return Err(refuse(
+                anvil_agents::room::MACHINE_FULL,
+                format!("no room on the machine: {}", reason.as_str()),
+            ));
+        }
         let state_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
         let mut extra = Vec::new();
         let mut route = Route::default();

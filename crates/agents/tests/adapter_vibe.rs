@@ -310,6 +310,7 @@ fn observe(f: &Fake, id: &str) -> (Observation, (State, bool), RunReport) {
         o.status.as_deref(),
         o.state.as_deref(),
         o.waiting_for.as_deref(),
+        None,
     );
     let report = match adapter.report(&format!("vibe-{id}")) {
         Read::Seen(r) => r,
