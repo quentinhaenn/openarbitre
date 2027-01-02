@@ -363,6 +363,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 return Err(refuse("budget_spent", "the work item's budget is spent"));
             }
         }
+        // RG-254-21: no resume without room on the machine — a hand resume and the delivery
+        // of a pending push alike; the push stays pending and raises no late alert, and
+        // machine_full is never stored. A session already live adds no new estimate.
+        if let Some(reason) = self.room_verdict(ctx, &all, !live_of(rec).live()).await? {
+            return Err(super::machine::no_room(reason));
+        }
         // RG-253-8: a resume towards a provider the project does not allow is refused before
         // the state write; nothing starts. A pending push delivery goes through here too and
         // stays pending until the provider is allowed again.
@@ -525,10 +531,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             .filter(|o| o.cwd.as_deref().is_some_and(|c| same_path(c, &rec.copy)))
             .filter(|o| !claimed(&o.tool_ref))
             .map(|o| {
+                // RG-254-26: an unclaimed session has no stored state to pass.
                 let state = map_observation(
                     o.status.as_deref(),
                     o.state.as_deref(),
                     o.waiting_for.as_deref(),
+                    None,
                 )
                 .0;
                 object([
@@ -977,10 +985,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let seen = self.launcher.read(Duration::from_secs(T_READ_SECS));
                 let idle = seen.ok().and_then(|seen| {
                     let o = seen.into_iter().find(|o| o.tool_ref == reference)?;
+                    // RG-254-26: the stored state is passed to the shared mapping.
                     let st = map_observation(
                         o.status.as_deref(),
                         o.state.as_deref(),
                         o.waiting_for.as_deref(),
+                        rec.state,
                     );
                     Some(st.0)
                 });
@@ -1065,6 +1075,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await?
                 && super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &sessions, &reg)
             {
+                continue;
+            }
+            // RG-254-21: no late alert while the machine has no room; the push stays pending
+            // and is delivered once there is room.
+            if self.room_verdict(ctx, &sessions, true).await?.is_some() {
                 continue;
             }
             writes.extend(record(PUSH, &p.id, vec![("alerted", "1".into())]));

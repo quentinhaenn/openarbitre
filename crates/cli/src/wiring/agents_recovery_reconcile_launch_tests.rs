@@ -41,6 +41,28 @@ fn plant_refusal(f: &Fx, id: &str, attempt: u32, tries: u32, at: u64, not_before
     }
 }
 
+// ---- ST-2541 RG-254-23: nobody starves ----
+
+// CTDD: RG-254-23
+#[test]
+fn owed_launches_are_tried_longest_waiting_first_whatever_the_name() {
+    let (f, _faulty) = world("rl-wait-order", &[]);
+    // world() opens "c" owed and older than anything this test opens; hand it over so only
+    // "b" and "a" owe a launch (c waits for the pilot, as in the thirty-days test)
+    f.hand_over(C, "planner");
+    // two owed items: "b" started its attempt long before "a", though its name sorts after
+    f.open("b", "planner").unwrap();
+    f.clock.advance(10_000);
+    f.open("a", "planner").unwrap();
+    let out = reconcile(&f, By::System);
+    // red against the stub: the name order launches "a" first; da A1 pins owed_since to the
+    // `at` of the entry that started the current attempt, so "b" has waited longest.
+    assert_eq!(launched(&out), vec![pair("b", "1")]);
+    // the slot is spent by the launch that reached the tool: "a" waits for the next tick
+    let out = reconcile(&f, By::System);
+    assert_eq!(launched(&out), vec![pair("a", "1")]);
+}
+
 // ---- once: the decision seam and the two drivers ----
 
 #[test]

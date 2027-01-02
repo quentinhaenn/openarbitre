@@ -854,6 +854,8 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     documented.extend(["hold", "intention"]);
     // RG-253-9, 13: declared by the descriptor, served only when the fact exists
     documented.extend(["hold_request", "why"]);
+    // RG-254-22: declared by the descriptor, served only on the machine hold
+    documented.push("hold_reason");
     documented.sort_unstable();
     assert_eq!(doc, documented);
 }
@@ -3852,6 +3854,11 @@ mod recovery_reconcile_tests;
 #[cfg(test)]
 #[path = "agents_st254_tests.rs"]
 mod st254_tests;
+
+// ST-2541: the declaration site of the room wiring tests (named at the skeleton hand-over).
+#[cfg(test)]
+#[path = "agents_machine_tests.rs"]
+mod machine_tests;
 
 // CTDD: REF-02, DA-13
 #[test]

@@ -48,6 +48,12 @@ impl State {
         .find(|x| x.as_str() == s)
     }
 
+    /// Whether the session is estimated to take memory (RG-254-21).
+    // Stub: every live session.
+    pub fn takes_memory(self) -> bool {
+        !matches!(self, State::Inactive | State::Stopped | State::NotFound)
+    }
+
     /// Counts toward the cap: anything not stopped or not found (`unknown` included).
     pub fn live(self) -> bool {
         !matches!(self, State::Stopped | State::NotFound)
@@ -89,29 +95,41 @@ pub fn state_now(
 }
 
 /// State of one raw tool entry; `true` when the vocabulary is not known (rule "state vocabulary").
+/// `stored` is the session's stored state (RG-254-26, da A5): stopped by Anvil and observed
+/// idle reads stopped — never inactive again —, observed working reads working (a hand resume
+/// that works again reads live), an unknown word reads stopped (never reactivate on an
+/// unreadable word); absent from the listing reads as today (the caller skips).
 pub fn map_observation(
     status: Option<&str>,
     state: Option<&str>,
     waiting_for: Option<&str>,
+    stored: Option<State>,
 ) -> (State, bool) {
     let unknown = (State::Unknown, true);
-    if matches!(state, Some("stopped" | "failed")) {
-        return (State::Stopped, false);
-    }
-    match waiting_for {
-        Some("permission prompt") => return (State::WaitingPermission, false),
-        Some(_) => return unknown,
-        None => {}
-    }
-    match status {
-        Some("busy") => return (State::Active, false),
-        Some("idle") => return (State::Inactive, false),
-        Some("waiting") | None => {}
-        Some(_) => return unknown,
-    }
-    match state {
-        Some("blocked" | "done") => (State::Inactive, false),
-        _ => unknown,
+    let mapped = if matches!(state, Some("stopped" | "failed")) {
+        (State::Stopped, false)
+    } else {
+        match waiting_for {
+            Some("permission prompt") => (State::WaitingPermission, false),
+            Some(_) => unknown,
+            None => match status {
+                Some("busy") => (State::Active, false),
+                Some("idle") => (State::Inactive, false),
+                Some("waiting") | None => match state {
+                    Some("blocked" | "done") => (State::Inactive, false),
+                    _ => unknown,
+                },
+                Some(_) => unknown,
+            },
+        }
+    };
+    // RG-254-26: a session stopped by Anvil stays stopped — only a working observation reads
+    // live again; anything else (idle, a permission prompt, an unreadable word) reads stopped.
+    let working = matches!(mapped.0, State::Active | State::WaitingPermission);
+    if stored == Some(State::Stopped) && !working {
+        (State::Stopped, mapped.1)
+    } else {
+        mapped
     }
 }
 
@@ -403,6 +421,7 @@ pub fn plan_poll(sessions: &[Tracked], read: &Result<Vec<Observation>, ReadError
                 o.status.as_deref(),
                 o.state.as_deref(),
                 o.waiting_for.as_deref(),
+                s.state,
             ),
             None if matches!(s.state, Some(State::Stopped | State::NotFound)) => continue,
             None => (State::NotFound, false),

@@ -1,0 +1,12 @@
+# ST-254 zones (the room on the machine): format in CONTRIBUTING.md and docs/ci.md. A file not listed gets Full.
+# Always Full by scripts/full-paths.toml: crates/agents/src/session.rs,
+# crates/cli/src/wiring/{agents_session,agents_chantier,agents_wake}.rs,
+# crates/cli/tests/conformance.rs.
+# Full here: the new pure module of the rules (the gate, the hold, the wait order and the
+# deletion decision: authority and data that can be lost), the pilot settings read, the
+# after_run row, the plan order, the action registry, the new wiring file (the pilot-only
+# settings write and the machine facts the gates read), the continuation and reconcile
+# wiring (the tick deletes build folders), the pilot-only list.
+Full = ["crates/agents/src/room.rs", "crates/agents/src/settings.rs", "crates/agents/src/delegation.rs", "crates/agents/src/reconcile.rs", "crates/agents/src/session.rs", "crates/cli/src/wiring/agents.rs", "crates/cli/src/wiring/agents_machine.rs", "crates/cli/src/wiring/agents_session.rs", "crates/cli/src/wiring/agents_chantier.rs", "crates/cli/src/wiring/agents_wake.rs", "crates/cli/src/wiring/agents_delegation.rs", "crates/cli/src/wiring/agents_reconcile.rs", "crates/cli/tests/pilot_only/ST-254.txt", "crates/cli/tests/conformance.rs"]
+Std = ["crates/agents/tests/room.rs", "crates/agents/tests/session.rs", "crates/agents/tests/adapter_vibe.rs", "crates/agents/tests/claude_code.rs", "crates/cli/src/wiring/agents_machine_tests.rs", "crates/cli/src/wiring/agents_recovery_reconcile_launch_tests.rs", "crates/cli/tests/agents_setup_live.rs", "crates/cli/tests/mvp_store_snapshot.rs"]
+Gen = ["crates/agents/src/lib.rs", ".ctdd/stories/ST-2541/zones.toml"]

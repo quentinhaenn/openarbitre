@@ -83,10 +83,17 @@ fn every_state_follows_every_state() {
             let got = plan_poll(&[t], &Ok(vec![o]));
             // `unknown` is a vocabulary failure: it sets the watched flag, so it is a change
             // even from `unknown`.
-            let changed = from != to || to == State::Unknown;
+            // a stopped session reads live again only when the tool shows it alive (RG-254-26)
+            let alive = matches!(to, State::Active | State::WaitingPermission);
+            let want = if from == State::Stopped && !alive {
+                State::Stopped
+            } else {
+                to
+            };
+            let changed = from != want || to == State::Unknown;
             assert_eq!(got.len(), usize::from(changed), "{from:?} -> {to:?}");
             if let Some(u) = got.first() {
-                assert_eq!(u.state, to);
+                assert_eq!(u.state, want);
             }
         }
     }
@@ -106,7 +113,8 @@ fn obs(tool_ref: &str, (status, state, waiting): (&str, &str, &str)) -> Observat
 
 #[test]
 fn the_tool_vocabulary_maps_as_in_s7() {
-    let m = |s, st, w| map_observation(s, st, w);
+    // RG-254-26: no stored state is passed here, so the mapping reads as today.
+    let m = |s, st, w| map_observation(s, st, w, None);
     assert_eq!(
         m(Some("waiting"), Some("blocked"), Some("permission prompt")),
         (State::WaitingPermission, false)
@@ -440,4 +448,90 @@ fn one_alert_per_entry_into_the_question_wait_and_leaving_rearms_it() {
         "a new wait raises it again"
     );
     assert_eq!(Alert::QuestionWait.as_str(), "question waiting");
+}
+
+// CTDD: RG-254-21
+#[test]
+fn a_session_whose_run_has_ended_takes_no_memory() {
+    for state in [State::Active, State::WaitingPermission, State::Unknown] {
+        assert!(state.takes_memory(), "{state:?}");
+    }
+    for state in [State::Inactive, State::Stopped, State::NotFound] {
+        assert!(!state.takes_memory(), "{state:?}");
+    }
+}
+
+// ---- RG-254-26: a stopped session stays stopped ----
+
+// CTDD: RG-254-26
+#[test]
+fn a_session_stopped_by_anvil_reads_stopped_when_the_tool_reports_it_idle() {
+    // da A5 truth table, stored stopped x tool reading; red against the stub, which ignores
+    // the stored state and maps idle to inactive whatever the record says.
+    let stopped = Some(State::Stopped);
+    // idle reads stopped, never inactive again
+    assert_eq!(
+        map_observation(Some("idle"), Some("done"), None, stopped),
+        (State::Stopped, false)
+    );
+    assert_eq!(
+        map_observation(None, Some("blocked"), None, stopped),
+        (State::Stopped, false)
+    );
+    // working reads working: a hand resume that works again reads live
+    assert_eq!(
+        map_observation(Some("busy"), Some("blocked"), None, stopped),
+        (State::Active, false)
+    );
+    // a prompt proves it is alive: resumed by hand in the tool, it waits for a permission
+    assert_eq!(
+        map_observation(
+            Some("waiting"),
+            Some("blocked"),
+            Some("permission prompt"),
+            stopped
+        ),
+        (State::WaitingPermission, false)
+    );
+    // an unknown word reads stopped: never reactivate on an unreadable word
+    assert_eq!(
+        map_observation(Some("dreaming"), None, None, stopped),
+        (State::Stopped, true)
+    );
+    // no stored state: the mapping reads as today
+    assert_eq!(
+        map_observation(Some("idle"), Some("done"), None, None),
+        (State::Inactive, false)
+    );
+    assert_eq!(
+        map_observation(Some("idle"), Some("done"), None, Some(State::Active)),
+        (State::Inactive, false)
+    );
+}
+
+// CTDD: RG-254-26
+#[test]
+fn the_poll_writes_no_update_for_a_stopped_session_observed_idle() {
+    let t = Tracked {
+        id: "s".into(),
+        tool_ref: Some("r".into()),
+        state: Some(State::Stopped),
+        vocabulary_unknown: false,
+        resuming: false,
+    };
+    // red against the stub: the poll writes inactive over stopped, so the reconciliation
+    // re-stops the session at every tick
+    assert_eq!(
+        plan_poll(
+            std::slice::from_ref(&t),
+            &Ok(vec![obs("r", ("idle", "done", ""))])
+        ),
+        vec![]
+    );
+    // absent from the listing: as today, an ended session stays ended
+    assert_eq!(plan_poll(std::slice::from_ref(&t), &Ok(vec![])), vec![]);
+    // observed working reads live again: the update is written
+    let ups = plan_poll(&[t], &Ok(vec![obs("r", ("busy", "blocked", ""))]));
+    assert_eq!(ups.len(), 1, "{ups:?}");
+    assert_eq!(ups[0].state, State::Active);
 }

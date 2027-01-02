@@ -59,6 +59,8 @@ mod exec_ticket;
 mod exec_ticket_tests;
 #[path = "agents_limit.rs"]
 mod limit;
+#[path = "agents_machine.rs"]
+mod machine;
 #[path = "agents_orchestrator.rs"]
 mod orchestrator;
 #[path = "agents_pack.rs"]
@@ -110,6 +112,9 @@ type Seam = Box<dyn FnMut(&str)>;
 pub struct Agents<R> {
     repo: R,
     launcher: Box<dyn Launcher>,
+    /// The reader of the machine facts (ST-254 RG-254-20), `machine::default_machine` (da A3);
+    /// `with_machine` injects the facts a test needs.
+    machine: Box<dyn anvil_agents::room::Machine>,
     forge: Box<dyn crate::modules::envforge::RepoForge>,
     docker: Box<dyn Docker>,
     /// The data directory when it is not the store's (tests); else derived from the store path.
@@ -141,6 +146,7 @@ impl<R> Agents<R> {
                 claude: ClaudeCode::from_env(),
                 vibe: Vibe::new(bin, sessions),
             }),
+            machine: machine::default_machine(),
             forge: Box::new(forge),
             docker: Box::new(CliDocker::new()),
             data: None,
@@ -197,6 +203,13 @@ impl<R> Agents<R> {
     #[cfg(test)]
     fn with_launcher(mut self, launcher: impl Launcher + 'static) -> Self {
         self.launcher = Box::new(launcher);
+        self
+    }
+
+    /// The machine facts of a test (ST-254 RG-254-20, da A3): injected, never the real machine.
+    #[cfg(test)]
+    fn with_machine(mut self, machine: impl anvil_agents::room::Machine + 'static) -> Self {
+        self.machine = Box::new(machine);
         self
     }
 
@@ -1071,6 +1084,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(session::descriptors())
         .chain(role::descriptors())
         .chain(limit::descriptors())
+        .chain(machine::descriptors())
         .chain(wake::descriptors())
         .chain(orchestrator::descriptors())
         .chain(chantier::descriptors())
@@ -1142,6 +1156,8 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 limit::SHOW => self.limits_show(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 session::RUN_LIMITS => session::run_limits_set(&input, ctx).await,
+                machine::MACHINE_SHOW => self.machine_show(ctx).await,
+                machine::MACHINE_LIMITS_SET => machine::machine_limits_set(&input, ctx).await,
                 session::PROVIDERS => session::providers_set(&input, ctx).await,
                 session::TIER_SET => session::tier_set(&input, ctx).await,
                 reconcile::RECONCILE => self.reconcile(&input, ctx).await,

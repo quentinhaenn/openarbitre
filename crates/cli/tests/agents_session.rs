@@ -1235,3 +1235,30 @@ fn a_launch_message_starts_with_the_lead_then_a_blank_line_then_the_prompt_and_t
         &log[last..]
     );
 }
+
+// CTDD: RG-254-20
+#[test]
+fn a_test_build_reads_the_real_machine_only_when_asked() {
+    let f = fx("machine-facts");
+    let facts = |extra: &[(&str, &str)]| {
+        let (code, d) = f.run(&["agents", "machine", "show"], extra);
+        assert_eq!(code, 0, "{d}");
+        d["facts"].clone()
+    };
+    let keys = [
+        "total_memory_gb",
+        "disk_free_gb",
+        "load_per_core",
+        "pressure",
+    ];
+    // no test depends on the load, the disk or the memory of the machine it runs on
+    let hidden = facts(&[]);
+    for k in keys {
+        assert_eq!(hidden[k], "unknown", "{k}");
+    }
+    // the real adapter answers every fact (Linux may offer no pressure file)
+    let real = facts(&[("ANVIL_TEST_MACHINE", "real")]);
+    for k in &keys[..if cfg!(target_os = "macos") { 4 } else { 3 }] {
+        assert_ne!(real[*k], "unknown", "{k}");
+    }
+}

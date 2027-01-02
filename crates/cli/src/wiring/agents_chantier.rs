@@ -335,6 +335,11 @@ fn show_out() -> Vec<Property> {
             false,
         ),
         word(
+            "hold_reason",
+            "The reason of the machine hold (memory, disk, processor or pressure, RG-254-21), absent otherwise.",
+            false,
+        ),
+        word(
             "why",
             "The why line of the session holding the current attempt (RG-253-9), absent when none.",
             false,
@@ -397,6 +402,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word(
             "hold",
             "The hold of an ended run (stopped, quota or runs, RG-252-8), absent otherwise.",
+            false,
+        ),
+        word(
+            "hold_reason",
+            "The reason of the machine hold (memory, disk, processor or pressure, RG-254-21), absent otherwise.",
             false,
         ),
     ]
@@ -1244,6 +1254,60 @@ struct Seen {
 pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored) -> Vec<&'a Rec> {
     let of = |x: &&Rec| scope::works_for(reg, x, &st.key, &st.repo);
     all.iter().filter(of).collect()
+}
+
+/// RG-254-22: whether the item waits for a start — an owed launch, or a pending push (a queued
+/// continuation is one) of a session that does not work.
+async fn waiting_for_start<S: Store>(
+    view: &ModuleStore<'_, S>,
+    reg: &scope::Registry<'_>,
+    all: &[Rec],
+    st: &Stored,
+) -> Result<bool, ActionError> {
+    let mine = mine_of(all, reg, st);
+    let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
+    if anvil_agents::reconcile::owed(&st.rec, &holders).is_some() {
+        return Ok(true);
+    }
+    let ids: Vec<&str> = mine
+        .iter()
+        .filter(|r| !super::machine::takes_memory(r))
+        .map(|r| r.id.as_str())
+        .collect();
+    let pushes = super::wake::pushes(view).await?;
+    Ok(pushes
+        .iter()
+        .any(|p| p.state == "pending" && ids.contains(&p.session.as_str())))
+}
+
+impl<R: anvil_core::Repo> Agents<R> {
+    /// RG-254-22: the hold word of an item and, for `machine`, the gate's reason — the hold of
+    /// its ended run first, then the budget, then a wait for a start without room.
+    pub(super) async fn hold_of<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        st: &Stored,
+        all: &[Rec],
+        after: Option<After>,
+    ) -> Result<(Option<&'static str>, Option<anvil_agents::room::Reason>), ActionError> {
+        let reg = scope::Registry(ctx.projects);
+        let mut word = match after {
+            Some(After::Hold(word)) => Some(word),
+            _ => None,
+        };
+        if word.is_none() && budget_spent(st.rec.budget, &st.key, &st.repo, all, &reg) {
+            word = Some("budget");
+        }
+        let waits = match word {
+            Some(word) => word == "machine",
+            None => waiting_for_start(&ctx.store, &reg, all, st).await?,
+        };
+        if !waits {
+            return Ok((word, None));
+        }
+        let reason = self.room_verdict(ctx, all, true).await?;
+        Ok((word.or(reason.map(|_| "machine")), reason))
+    }
 }
 
 /// Whether the item's budget is spent (RG-253-4, RG-253-5): a budget is set and the spend of
@@ -2593,15 +2657,20 @@ async fn sealed_lane_lanes<S: Store>(ctx: &Context<'_, S>) -> Result<usize, Acti
     .turn_lanes)
 }
 
-/// Whether `copy` has uncommitted or untracked files, ignored files excepted (RG-252-6).
-/// A git failure is a refusal, never "clean".
-pub(super) fn copy_dirty(copy: &Path) -> Result<bool, ActionError> {
+/// The first 5 uncommitted or untracked paths of `copy`, as `git status --porcelain` gives them,
+/// ignored files excepted (RG-252-6); empty when clean. A git failure is a refusal, never "clean".
+pub(super) fn dirty_paths(copy: &Path) -> Result<Vec<String>, ActionError> {
     let out = std::process::Command::new("git")
         .current_dir(copy)
         .args(["status", "--porcelain"])
         .output();
     match out {
-        Ok(o) if o.status.success() => Ok(!o.stdout.is_empty()),
+        Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .filter_map(|l| l.get(3..))
+            .take(5)
+            .map(str::to_string)
+            .collect()),
         _ => Err(precheck_failed(
             "the copy's state cannot be read: git status failed".into(),
         )),
@@ -2787,18 +2856,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
         // RG-252-9: what follows the ended run of the held session, before the view is computed
-        let mut hold_word: Option<String> = None;
         if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
             facts.after = Some(ended.after);
-            if let After::Hold(word) = ended.after {
-                hold_word = Some(word.to_string());
-                // RG-253-13: the question hold names the decision item it waits for.
-                if word == "question"
-                    && let Some(q) = &ended.question
-                    && let Value::Object(o) = &mut out
-                {
-                    o.insert("hold_request".into(), Value::Str(q.clone()));
-                }
+            // RG-253-13: the question hold names the decision item it waits for.
+            if ended.after == After::Hold("question")
+                && let Some(q) = &ended.question
+                && let Value::Object(o) = &mut out
+            {
+                o.insert("hold_request".into(), Value::Str(q.clone()));
             }
         }
         // RG-253-9: the why line of the session holding the current attempt, absent when none.
@@ -2811,16 +2876,15 @@ impl<R: anvil_core::Repo> Agents<R> {
         {
             o.insert("why".into(), Value::Str(h.why.clone()));
         }
-        // RG-253-4: the budget hold is derived, never stored; it is served even when
-        // `ended_of` returns nothing (the item is not delegated, or no session holds the
-        // attempt). The display order follows the after_run rows: stopped, quota, budget, runs.
-        if hold_word.is_none() && budget_spent(st.rec.budget, &st.key, &st.repo, &seen.all, &reg) {
-            hold_word = Some("budget".to_string());
-        }
-        if let Some(word) = hold_word
-            && let Value::Object(o) = &mut out
-        {
-            o.insert("hold".into(), Value::Str(word));
+        // RG-253-4, RG-254-22: the budget and machine holds are derived, never stored.
+        let (word, reason) = self.hold_of(ctx, st, &seen.all, facts.after).await?;
+        if let Value::Object(o) = &mut out {
+            if let Some(word) = word {
+                o.insert("hold".into(), Value::Str(word.into()));
+            }
+            if let Some(reason) = reason {
+                o.insert("hold_reason".into(), Value::Str(reason.as_str().into()));
+            }
         }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
@@ -3054,22 +3118,15 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let mut facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
                     self.review_facts(ctx, st, &mut facts).await?;
                     // RG-252-9: the hold of an ended run, before the view is computed.
-                    // RG-253-4: the budget hold is derived; the display order follows the
-                    // after_run rows: stopped, quota, budget, runs.
-                    let mut hold_word: Option<String> = None;
                     if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
                         facts.after = Some(ended.after);
-                        if let After::Hold(word) = ended.after {
-                            hold_word = Some(word.to_string());
-                        }
                     }
-                    if hold_word.is_none()
-                        && budget_spent(c.budget, &st.key, &st.repo, &seen.all, &reg)
-                    {
-                        hold_word = Some("budget".to_string());
+                    let (word, reason) = self.hold_of(ctx, st, &seen.all, facts.after).await?;
+                    if let Some(word) = word {
+                        fields.push(("hold", text(word)));
                     }
-                    if let Some(word) = hold_word {
-                        fields.push(("hold", text(&word)));
+                    if let Some(reason) = reason {
+                        fields.push(("hold_reason", text(reason.as_str())));
                     }
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
@@ -3382,6 +3439,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                 | PHASE_WAITING
                 | CHANTIER_ENDED
                 | PROVIDER_NOT_ALLOWED
+                // RG-254-21: `machine_full` is never stored against the item — the condition is
+                // transient, the next tick retries the launch by itself once there is room
+                | anvil_agents::room::MACHINE_FULL
         ) {
             return Ok(());
         }
@@ -3951,8 +4011,17 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         // RG-252-6: a skeleton or code submit refuses a copy with uncommitted or untracked
         // files, ignored files excepted.
-        if phase != "sheet" && copy_dirty(copy)? {
-            let why = format!("{}: uncommitted or untracked files", by.copy);
+        let dirty = if phase == "sheet" {
+            Vec::new()
+        } else {
+            dirty_paths(copy)?
+        };
+        if !dirty.is_empty() {
+            let why = format!(
+                "{}: uncommitted or untracked files: {}; commit them, or take a scratch file away with `git add <path>` then `git rm -r -f <path>`",
+                by.copy,
+                dirty.join(", ")
+            );
             return Err(ActionError::refusal(COPY_NOT_CLEAN, why));
         }
         // ST-254 RG-254-3 (T-5 option a): the sealed run of a hand-over takes a turn — the

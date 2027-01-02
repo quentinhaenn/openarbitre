@@ -162,6 +162,7 @@ fn item(key: &str, owed: Option<u32>) -> ItemFacts {
         key: key.into(),
         name: key.into(),
         owed,
+        owed_since: None,
         refused: None,
         decision_ok: DecisionCheck::Ok,
         merged: None,
@@ -594,6 +595,8 @@ fn any_item() -> impl Strategy<Value = ItemFacts> {
             name: key.clone(),
             key,
             owed,
+            // RG-254-23: absent sorts last, ties by key — the name order is unchanged.
+            owed_since: None,
             refused: refused.map(|(id, tries, nb)| refusal(id, tries, nb)),
             decision_ok,
             merged,

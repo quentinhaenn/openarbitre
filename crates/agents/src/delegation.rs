@@ -73,11 +73,12 @@ pub fn needed_denial(text: &str) -> bool {
 }
 
 /// The class of an ended run that handed nothing over (RG-253-11), first row that holds:
-/// a needed denial reads `Permission` before everything else; a hand-over refused for a
+/// a needed denial reads `Permission` before everything else, but not an end `Budget`: a run
+/// cut by its own limit was working past the denial and reads `Budget`; a hand-over refused for a
 /// sealed test (`not_compiling`, `not_run`, `test_not_green`) reads `Red` before the end
 /// words; then the end words; `Interrupted`, `Undetermined` and `Working` read `Unknown`.
 pub fn classify(end: RunEnd, denied: &[String], hand_over_refused: Option<&str>) -> Class {
-    if denied.iter().any(|d| needed_denial(d)) {
+    if end != RunEnd::Budget && denied.iter().any(|d| needed_denial(d)) {
         return Class::Permission;
     }
     if matches!(
@@ -115,7 +116,12 @@ pub struct Continued {
 /// quota row and before the runs row; RG-253-12 reads the permission and quota rows from the
 /// run's class (a quota end reads `quota` whatever the kept class, but a `permission` class
 /// outranks it) and RG-253-13 adds the question row after the budget row and before the runs
-/// row.
+/// row; RG-254-22 adds the machine row after the budget row and before the question row, the
+/// verdict passed in as a fact the way `budget_spent` is (the `machine` parameter, appended
+/// last so the existing call sites read unchanged but for the new argument).
+// The rows are independent facts passed in one by one; the sealed tests call the function
+// positionally, so the arguments stay flat (RG-254-22).
+#[allow(clippy::too_many_arguments)]
 pub fn after_run(
     end: RunEnd,
     continued: Continued,
@@ -124,6 +130,7 @@ pub fn after_run(
     budget_spent: bool,
     question_waiting: bool,
     class: Class,
+    machine: Option<crate::room::Reason>,
 ) -> After {
     if end == RunEnd::Working || push_pending {
         return After::Nothing;
@@ -139,6 +146,10 @@ pub fn after_run(
     }
     if budget_spent {
         return After::Hold("budget");
+    }
+    // RG-254-22: the machine row, after the budget and before the question
+    if machine.is_some() {
+        return After::Hold("machine");
     }
     if question_waiting {
         return After::Hold("question");
