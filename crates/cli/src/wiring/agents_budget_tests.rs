@@ -568,6 +568,18 @@ fn the_spend_of_a_namesake_item_elsewhere_closes_no_gate() {
 
 // CTDD: RG-253-5
 #[test]
+fn a_spent_item_that_owes_no_launch_is_not_reported_as_skipped() {
+    let f = world("rg253-not-owed");
+    f.open(C, "planner").unwrap();
+    // its session holds the attempt: nothing is owed
+    plant(&f, "s-1", C, "planner", "vibe", "stopped");
+    plant_figures(&f, "s-1", "100", "0", "0");
+    f.put_field("chantier", C, "budget", "100");
+    assert!(rows(&reconcile(&f), "skipped").is_empty());
+}
+
+// CTDD: RG-253-5
+#[test]
 fn a_decision_launch_while_spent_is_refused_and_stores_no_refusal() {
     let f = world("rg253-decision-launch");
     f.open(C, "planner").unwrap();

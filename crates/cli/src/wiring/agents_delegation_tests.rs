@@ -886,6 +886,31 @@ fn a_code_submit_refuses_an_attribute_added_above_a_sealed_test() {
     assert_eq!(f.get("st-9").history.len(), history, "nothing moved");
 }
 
+#[test]
+fn a_file_out_of_the_plan_is_asked_to_the_pilot_in_a_full_cycle_too() {
+    let (f, copy, _s, _h) = code_world("asks-full", LIB_OK);
+    let commit = |files: &[(&str, &str)]| {
+        let h = copy.commit(files, "more");
+        f.agents.repo.set_head(&copy.dir.to_string_lossy(), &h);
+    };
+    let said = |verdict: &str| {
+        let args = [("chantier", "st-9"), ("verdict", verdict), ("note", "why")];
+        f.run_as(Some("s-code"), SUBMIT, val(&args, &[]))
+    };
+    commit(&[("crates/a/src/extra.rs", "")]);
+    assert_eq!(said("").expect_err("unplanned").id(), "precheck_failed");
+    // asking the pilot opens nothing else: a sealed test stays sealed
+    let ignored = TEST_TAGGED.replace("#[test]", "#[ignore]\n#[test]");
+    commit(&[("crates/a/tests/t.rs", &ignored)]);
+    let e = said("pilot").expect_err("a sealed test was changed");
+    assert!(e.message().contains("sealed_changed"), "{}", e.message());
+    commit(&[("crates/a/tests/t.rs", TEST_TAGGED)]);
+    let out = said("pilot").expect("handed to the pilot");
+    assert_eq!(txt(&out, "state"), "to_validate");
+    let last = f.get("st-9").history.last().unwrap().warnings.clone();
+    assert_eq!(last, ["file_not_planned crates/a/src/extra.rs:0"]);
+}
+
 // CTDD: RG-252-6
 #[test]
 fn a_code_submit_refuses_a_sealed_test_whose_package_has_no_manifest() {
@@ -1171,12 +1196,33 @@ fn an_ended_run_keeps_its_class_and_only_reasoning_and_red_count() {
             f.put_field("session", id, "class", class);
         }
     }
+    // passes of earlier attempts: a session of the current one would hold it
+    for id in ["s-1", "s-2", "s-3", "s-4", "s-5"] {
+        f.put_field("session", id, "attempt", "3");
+    }
     let ctx = f.ctx(None);
     let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "codeur", None))
         .expect("ready")
         .expect("the gate");
     // red against the stub: every ended code session without a hand-over counts
     assert_eq!(gate.route.failed_passes, 2);
+}
+
+// CTDD: RG-253-12
+#[test]
+fn an_ended_session_still_holds_its_attempt_under_a_delegation() {
+    let f = world("rg253-one-holder");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    // continued by a push, or held by the pilot's stop: never doubled by another launch
+    for by in ["", "pilot"] {
+        f.put_field("session", "s-1", "stopped_by", by);
+        let ctx = f.ctx(None);
+        let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "codeur", None));
+        let e = gate.expect("ready").err().expect("one session per attempt");
+        assert_eq!(e.id(), "launch_exists", "stopped by {by:?}");
+    }
 }
 
 // CTDD: RG-253-12

@@ -260,6 +260,7 @@ fn the_sweep_reads_the_process_again_before_each_signal() {
     let rows = sweep_orphans(&f.dir, &all);
     let took = t0.elapsed();
     assert_eq!(cell(&rows[0], "verdict"), "orphan");
+    assert_eq!(cell(&rows[0], "outcome"), "stopped");
     // gone at the TERM: judged on the line kept from before, it would look alive for the whole
     // grace (5 s) and its number, maybe another program's by then, would get a KILL
     assert!(took < Duration::from_secs(4), "{took:?}");
