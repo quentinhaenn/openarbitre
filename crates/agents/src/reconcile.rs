@@ -331,8 +331,7 @@ pub fn plan_reconcile(f: &Facts) -> Vec<Action> {
             });
         }
     }
-    // RG-254-23: the owed launches in wait order (longest-waiting first, ties by key; the
-    // stub of `room::by_wait` is the name order, so nothing changes yet).
+    // RG-254-23: the owed launches in wait order, longest-waiting first, ties by key
     let mut launch_order: Vec<&ItemFacts> =
         items.iter().filter(|i| i.owed.is_some()).copied().collect();
     launch_order
