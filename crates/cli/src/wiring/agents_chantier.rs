@@ -2502,7 +2502,8 @@ pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
         };
         // a `should panic` test prints `test a::t - should panic ... ok`
         let path = path.split(" - ").next().unwrap_or(path);
-        if path.rsplit("::").next() != Some(name) {
+        // the line names the sealed test: its path is `name` or ends with `::name`
+        if path != name && !path.ends_with(&format!("::{name}")) {
             continue;
         }
         match result.trim() {
