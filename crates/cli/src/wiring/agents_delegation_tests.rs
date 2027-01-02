@@ -1212,26 +1212,7 @@ fn the_ended_session_waiting_for_an_answer_says_so() {
     plant_end(&f, "s-1", "c", "vibe", "mistral-large");
     f.sim
         .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
-    // a decision request of the session, waiting for the pilot's answer
-    f.put_field("gesture", "g-1", "verified", "1");
-    f.put_field("gesture", "g-1", "session", "s-1");
-    let ctx = f.ctx(None);
-    block_on(ctx.store.apply_items(
-        &[],
-        &[ItemOp::Create {
-            id: Some("g-1".into()),
-            kind: ItemType::PendingDecision,
-            title: "Answer the question".into(),
-            recipient: Recipient::Pilot,
-            origin_object: None,
-            parent: None,
-            due: None,
-            on_behalf_of_user: false,
-            options: vec![("a".into(), "A".into())],
-        }],
-    ))
-    .expect("ready")
-    .expect("the item is created");
+    ask_pilot(&f, "s-1", "g-1");
     reconcile(&f);
     reconcile(&f);
     // no continuation is queued while the question waits (guard: true today too)
@@ -1250,6 +1231,92 @@ fn the_ended_session_waiting_for_an_answer_says_so() {
     // the working condition never leads while this hold stands
     let blocking = obj(&out).get("blocking").expect("a blocking condition");
     assert_ne!(txt(blocking, "condition"), "working", "{out:?}");
+}
+
+/// A decision request of `session`, waiting for the pilot's answer.
+fn ask_pilot(f: &Fx, session: &str, id: &str) {
+    f.put_field("gesture", id, "verified", "1");
+    f.put_field("gesture", id, "session", session);
+    let ctx = f.ctx(None);
+    block_on(ctx.store.apply_items(
+        &[],
+        &[ItemOp::Create {
+            id: Some(id.into()),
+            kind: ItemType::PendingDecision,
+            title: "Answer the question".into(),
+            recipient: Recipient::Pilot,
+            origin_object: None,
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options: vec![("a".into(), "A".into())],
+        }],
+    ))
+    .expect("ready")
+    .expect("the item is created");
+}
+
+// CTDD: RG-253-8
+#[test]
+fn a_late_push_towards_a_disallowed_provider_raises_no_alert() {
+    let f = world("rg253-late-push");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    f.sim
+        .set_report("an-s-1", report(RunEnd::Finished, 1, vec![]));
+    reconcile(&f);
+    let key = pushes(&f, "s-1")[0].0.clone();
+    allow_providers(&f, "[\"claude\"]");
+    f.clock.advance(700_000); // older than D_PUSH_MS (ten minutes)
+    f.run(super::super::session::REFRESH, &[], &[])
+        .expect("refresh");
+    assert_eq!(pushes(&f, "s-1")[0].2, "pending");
+    assert_eq!(f.field("push", &key, "alerted"), "");
+    assert_eq!(f.field("session", "s-1", "alerts"), "");
+    // allowed again, the same push goes
+    allow_providers(&f, "[\"claude\",\"vibe\"]");
+    f.run(super::super::session::REFRESH, &[], &[])
+        .expect("refresh");
+    assert_eq!(pushes(&f, "s-1")[0].2, "delivered");
+}
+
+// CTDD: RG-253-12
+#[test]
+fn the_kept_class_is_the_one_of_the_last_ended_run() {
+    let f = world("rg253-last-class");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    for (end, runs, kept) in [
+        (RunEnd::Finished, 1, "reasoning"),
+        (RunEnd::Working, 2, "reasoning"), // not ended: the last ended run still stands
+        (RunEnd::Interrupted, 2, "unknown"),
+    ] {
+        f.sim.set_report("an-s-1", report(end, runs, vec![]));
+        reconcile(&f);
+        assert_eq!(f.field("session", "s-1", "class"), kept, "{end:?}");
+    }
+}
+
+// CTDD: RG-253-13
+#[test]
+fn the_question_notice_waits_for_the_end_of_the_run() {
+    let f = world("rg253-early-question");
+    f.up_to("c", 3);
+    grant(&f, "c");
+    plant_end(&f, "s-1", "c", "vibe", "mistral-large");
+    ask_pilot(&f, "s-1", "g-1");
+    for (end, notices) in [(RunEnd::Working, 0), (RunEnd::Finished, 1)] {
+        f.sim.set_report("an-s-1", report(end, 1, vec![]));
+        reconcile(&f);
+        let alerts = f.field("session", "s-1", "alerts");
+        assert_eq!(
+            alerts.matches("question waiting").count(),
+            notices,
+            "{end:?}: {alerts}"
+        );
+    }
 }
 
 // CTDD: RG-253-14
