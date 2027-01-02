@@ -206,6 +206,44 @@ pub(super) fn warning_message(id: &str) -> &'static str {
 }
 
 impl<R: anvil_core::Repo> Agents<R> {
+    /// ST-254 RG-254-7: whether the tick is quiet — nothing to deliver and nothing to sweep.
+    /// Reads only the already-open `ctx.store`; the quiet case opens the store zero times.
+    /// Quiet means: no work item, no running session, no armed resuming session, no pending
+    /// push, no late alert.
+    async fn is_quiet<S: Store>(&self, ctx: &Context<'_, S>, g: &Gathered) -> Result<bool, ActionError> {
+        if !g.facts.items.is_empty() {
+            return Ok(false);
+        }
+        let now = ctx.clock.now();
+        let all = recs(&ctx.store).await?;
+        for r in &all {
+            // a running session keeps the tick working
+            if r.lifecycle().live() {
+                return Ok(false);
+            }
+            // an armed resuming session keeps the tick working
+            if let Some(at) = r.resuming {
+                if now.saturating_sub(at) < 300_000 {
+                    return Ok(false);
+                }
+            }
+            // a late alert keeps the tick working
+            for (kind, at) in &r.alerts {
+                let at: u64 = (*at).max(0) as u64;
+                if kind == "push" && now.saturating_sub(at) > 60_000 {
+                    return Ok(false);
+                }
+            }
+        }
+        // a pending push keeps the tick working
+        for (_, st) in ctx.store.records("push").await.map_err(map_store)? {
+            if st.text("state").as_deref() == Some("pending") {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// One run: a session caller is refused `not_pilot_action`; `Author::System` is the system
     /// caller, any other the pilot (SD-4). Test seam `planned`: after the plan, before the first
     /// action. At most one `Launch` that reaches the tool per run (RG-216-8, D-2).
@@ -265,9 +303,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         // RG-252-8: the runs that ended without handing over, after the plan and before the
         // report, outside any lock this run holds (the pushes take their own).
         self.continue_ended(ctx).await?;
-        // ST-254 RG-254-7: a quiet tick does no work beyond noticing it. With no work item
-        // at all there is nothing to deliver: the store is not opened.
-        if !g.facts.items.is_empty() {
+        // ST-254 RG-254-7: a quiet tick does no work beyond noticing it. Quiet means: no
+        // work item, no running session, no armed resuming session, no pending push, no
+        // late alert. All of these are read from the already-open `ctx.store`, so the quiet
+        // case opens the store zero times.
+        if !self.is_quiet(ctx, &g).await? {
             self.deliver_questions(ctx).await?;
         }
         let planned: BTreeSet<&str> = plan
@@ -827,11 +867,12 @@ fn list_group_processes(pgid: i64) -> Vec<(i64, String)> {
     rows
 }
 
-/// The working folder of `pid`, read through `lsof -p <pid> -a -d cwd`; the last field of the
-/// output is the path, canonicalized. `None` when the read fails or the process is gone.
+/// The working folder of `pid`, read through `lsof -Fn -p <pid> -a -d cwd`: the `-F` option
+/// prints each field on its own line with a prefix (`n` for the path), so a path holding
+/// spaces is read whole. `None` when the read fails or the process is gone.
 fn process_cwd(pid: i64) -> Option<PathBuf> {
     let out = Command::new("lsof")
-        .args(["-p", &pid.to_string(), "-a", "-d", "cwd"])
+        .args(["-Fn", "-p", &pid.to_string(), "-a", "-d", "cwd"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .output();
@@ -839,8 +880,9 @@ fn process_cwd(pid: i64) -> Option<PathBuf> {
         return None;
     };
     let text = String::from_utf8_lossy(&out.stdout);
-    let line = text.lines().last()?;
-    let path = line.split_whitespace().last()?;
+    let path = text
+        .lines()
+        .find_map(|line| line.strip_prefix('n'))?;
     if path.is_empty() {
         return None;
     }
