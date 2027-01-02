@@ -953,6 +953,26 @@ fn a_code_submit_refuses_a_dirty_or_untracked_copy_but_not_an_ignored_file() {
     copy.write("crates/a/src/extra.rs", "pub fn g() {}\n");
     let e = submit_code(&f).expect_err("an untracked file");
     assert_eq!(e.id(), "copy_not_clean", "{}", e.message());
+    // a session that may not delete files reads how to take one away with what it may run
+    let message = e.message().to_string();
+    for remedy in [
+        "crates/a/src/extra.rs",
+        "git add <path>",
+        "git rm -f <path>",
+    ] {
+        assert!(message.contains(remedy), "{remedy}: {message}");
+    }
+    for args in [
+        &["add", "crates/a/src/extra.rs"][..],
+        &["rm", "-q", "-f", "crates/a/src/extra.rs"][..],
+    ] {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&copy.dir)
+            .status();
+        assert!(out.expect("git runs").success());
+    }
+    submit_code(&f).expect("the remedy makes the copy clean");
     // an ignored file is accepted (already holds today: no clean check exists yet)
     let (f, copy, _s, _h) = code_world("proof-ignored", LIB_OK);
     copy.write("debug.log", "x\n");

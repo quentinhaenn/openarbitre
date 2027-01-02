@@ -1376,6 +1376,29 @@ fn every_mandate_says_to_decide_alone_and_what_a_missing_file_means() {
 
 // CTDD: RG-252-11
 #[test]
+fn a_mandate_that_writes_says_where_scratch_files_go() {
+    let scratch = "Put scratch files under target/, which git ignores";
+    for (roles, writes) in [
+        (&[][..], true),
+        (&["planner"][..], false),
+        (&["planner", "devil-advocate"][..], true),
+        (&["planner", "devil-advocate", "skeleton"][..], true),
+        (
+            &["planner", "devil-advocate", "skeleton", "codeur"][..],
+            false,
+        ),
+    ] {
+        let mut c = advance(Chantier::create(&builtin_full(), "system", 1), roles);
+        c.intent = "Run the cycle alone".into();
+        let m = owed_launch(&c, "st-252", Some("ST-252"))
+            .expect("a launch is owed")
+            .message;
+        assert_eq!(m.contains(scratch), writes, "after {roles:?}: {m}");
+    }
+}
+
+// CTDD: RG-252-11
+#[test]
 fn the_sheet_mandate_gives_the_path_and_the_form_of_the_zones() {
     let mut c = Chantier::create(&builtin_full(), "system", 1);
     c.intent = "Run the cycle alone".into();
