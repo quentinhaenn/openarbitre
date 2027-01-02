@@ -73,11 +73,12 @@ pub fn needed_denial(text: &str) -> bool {
 }
 
 /// The class of an ended run that handed nothing over (RG-253-11), first row that holds:
-/// a needed denial reads `Permission` before everything else; a hand-over refused for a
+/// a needed denial reads `Permission` before everything else, but not an end `Budget`: a run
+/// cut by its own limit was working past the denial and reads `Budget`; a hand-over refused for a
 /// sealed test (`not_compiling`, `not_run`, `test_not_green`) reads `Red` before the end
 /// words; then the end words; `Interrupted`, `Undetermined` and `Working` read `Unknown`.
 pub fn classify(end: RunEnd, denied: &[String], hand_over_refused: Option<&str>) -> Class {
-    if denied.iter().any(|d| needed_denial(d)) {
+    if end != RunEnd::Budget && denied.iter().any(|d| needed_denial(d)) {
         return Class::Permission;
     }
     if matches!(
