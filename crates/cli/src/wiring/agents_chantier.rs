@@ -2506,6 +2506,10 @@ pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
 }
 
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
+/// ST-254 RG-254-3 (T-5 option a): the cargo carries the holder's marker, so a nested cargo
+/// of a sealed test takes no second turn; the caller holds the lane in process for the whole
+/// run (`hold_lane` of `modules::turn` at the call sites), and this signature is unchanged so
+/// the sealed REF-01 test stays.
 fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
     let mut out = Vec::new();
     for s in tests {
@@ -2517,6 +2521,9 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
         cmd.current_dir(copy)
             .env_remove("CARGO_BUILD_BUILD_DIR")
             .args(&args);
+        for (k, v) in anvil_agents::turn::holder_env() {
+            cmd.env(k, v);
+        }
         let Ok(res) = cmd.output() else {
             continue;
         };
@@ -2534,6 +2541,20 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
         });
     }
     out
+}
+
+/// The lanes of a sealed run (ST-254 RG-254-3): the pilot setting `turn_lanes`, read from
+/// the already-open store; absent or invalid reads as the default 1 (RG-254-1).
+async fn sealed_lane_lanes<S: Store>(ctx: &Context<'_, S>) -> Result<usize, ActionError> {
+    let settings = ctx
+        .store
+        .state("settings", "pilot")
+        .await
+        .map_err(map_store)?;
+    Ok(anvil_agents::settings::TurnSettings::from_texts(
+        settings.and_then(|s| s.text("turn_lanes")).as_deref(),
+    )
+    .turn_lanes)
 }
 
 /// Whether `copy` has uncommitted or untracked files, ignored files excepted (RG-252-6).
@@ -3257,6 +3278,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 &l.message,
                 Some(l.attempt),
                 ctx,
+                None,
             );
             match run.await {
                 Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
@@ -3856,6 +3878,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             let why = format!("{}: uncommitted or untracked files", by.copy);
             return Err(ActionError::refusal(COPY_NOT_CLEAN, why));
         }
+        // ST-254 RG-254-3 (T-5 option a): the sealed run of a hand-over takes a turn — the
+        // caller holds the lowest free lane in process for the whole run, and run_sealed
+        // marks its cargo, so a nested cargo takes no second turn. The facts of the lane
+        // (the data dir, the lanes of the pilot setting) are read here, before the checks.
+        let lane_data = self.data()?;
+        let lane_lanes = sealed_lane_lanes(ctx).await?;
         let checked = submit::check_submit(
             submit::Check {
                 item: &st.rec,
@@ -3880,7 +3908,19 @@ impl<R: anvil_core::Repo> Agents<R> {
             },
             || added_lines(copy, &by.base, &head),
             || law_findings(copy, &head, &by.base, sheet, &num),
-            |cited| seal_skeleton(copy, &head, cited, &run_sealed).map_err(violation_findings),
+            |cited| {
+                // ST-254 RG-254-3: the lane is held in process while the sealed tests run.
+                let _lane =
+                    crate::modules::turn::hold_lane(&lane_data, lane_lanes, &mut std::io::stderr())
+                        .map_err(|why| {
+                            vec![Finding {
+                                rule: Kind::NotRun.name(),
+                                file: why,
+                                line: 0,
+                            }]
+                        })?;
+                seal_skeleton(copy, &head, cited, &run_sealed).map_err(violation_findings)
+            },
             async || task_states(ctx, &st.project, name).await,
             |base, cited, named| {
                 let lock = seal_at(copy, base, cited)?;
@@ -3914,6 +3954,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 && let Some(skel) = st.rec.handed_over("skeleton")
             {
                 let lock = seal_at(copy, skel, &cited).map_err(precheck_failed)?;
+                // ST-254 RG-254-3: the lane is held in process for the whole sealed run.
+                let _lane =
+                    crate::modules::turn::hold_lane(&lane_data, lane_lanes, &mut std::io::stderr())
+                        .map_err(precheck_failed)?;
                 // a sealed test that cannot run here is `not_run`: it refuses the hand-over
                 let bad = anvil_ctdd::lock::check_green(&lock, &run_sealed(copy, &lock.tests));
                 if !bad.is_empty() {

@@ -1065,7 +1065,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             eprintln!("anvil: pull request search: {}", e.message());
         }
         // queued whatever the tool can do: the push waits
-        self.deliver_questions(ctx).await?;
+        self.deliver_questions(ctx, None).await?;
         if !self.can_push() {
             return Ok(false);
         }

@@ -237,24 +237,46 @@ fn delivery_record(
 }
 
 impl<R: anvil_core::Repo> Agents<R> {
-    fn reading<T>(&self, f: impl FnOnce(&dyn Reviews) -> Result<T, String>) -> Result<T, String> {
+    fn reading<T>(
+        &self,
+        run: Option<&StoreReviews>,
+        f: impl FnOnce(&dyn Reviews) -> Result<T, String>,
+    ) -> Result<T, String> {
         match &self.reviews {
             Some(r) => f(r.as_ref()),
-            None => {
-                let path = super::store_path().map_err(|e| e.message().to_string())?;
-                f(&StoreReviews::at(path))
-            }
+            None => match run {
+                // ST-254 RG-254-6: the run's shared store, opened once for the whole run.
+                Some(r) => f(r),
+                None => {
+                    let path = super::store_path().map_err(|e| e.message().to_string())?;
+                    f(&StoreReviews::at(path))
+                }
+            },
         }
     }
 
     fn review_of(&self, pr: &str) -> Result<OfPr, String> {
-        self.reading(|r| r.of(pr))
+        self.reading(None, |r| r.of(pr))
+    }
+
+    /// `review_of` on the run's shared store (ST-254 RG-254-6): a read of the same run
+    /// opens no second store.
+    fn review_of_run(&self, run: &StoreReviews, pr: &str) -> Result<OfPr, String> {
+        self.reading(Some(run), |r| r.of(pr))
     }
 
     /// Every pull request Review knows, with what it holds; `None` when it cannot be listed.
-    /// ST-254 RG-254-6: one `StoreReviews` is shared by the whole run, so the store is
-    /// opened once, not once per pull request.
     fn all_reviews(&self) -> Option<Vec<(String, Result<OfPr, String>)>> {
+        self.all_reviews_with(None)
+    }
+
+    /// `all_reviews` with the run's shared store when the caller has one (ST-254 RG-254-6:
+    /// one `StoreReviews` is shared by the whole run, so the store is opened once, not once
+    /// per pull request or per read); without one, each call opens its own.
+    fn all_reviews_with(
+        &self,
+        run: Option<&StoreReviews>,
+    ) -> Option<Vec<(String, Result<OfPr, String>)>> {
         match &self.reviews {
             Some(r) => {
                 let prs = r.prs().ok()?;
@@ -268,8 +290,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                 )
             }
             None => {
-                let path = super::store_path().ok()?;
-                let reviews = StoreReviews::at(path);
+                let owned;
+                let reviews = match run {
+                    Some(r) => r,
+                    None => {
+                        owned = StoreReviews::at(super::store_path().ok()?);
+                        &owned
+                    }
+                };
                 let prs = reviews.prs().ok()?;
                 Some(
                     prs.into_iter()
@@ -382,13 +410,15 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// Queues the pushes of the questions and answers, withdraws the stale ones. What cannot be
-    /// read is neither sent nor withdrawn.
+    /// read is neither sent nor withdrawn. `run` is the run's shared review store (ST-254
+    /// RG-254-6), `None` outside a reconciliation run.
     pub(super) async fn deliver_questions<S: Store>(
         &self,
         ctx: &Context<'_, S>,
+        run: Option<&StoreReviews>,
     ) -> Result<(), ActionError> {
         let _lock = lock(&self.data()?)?;
-        let Some(all) = self.all_reviews() else {
+        let Some(all) = self.all_reviews_with(run) else {
             return Ok(());
         };
         let (mut open, mut replies, mut unread) = (Vec::new(), Vec::new(), Vec::new());
@@ -501,13 +531,15 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// What a launch message says of the work item's review: the citations of the attempt, then
-    /// the open questions. Records who was given them.
+    /// the open questions. Records who was given them. `run` is the run's shared review store
+    /// (ST-254 RG-254-6), `None` outside a reconciliation run.
     pub(super) async fn launch_review<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         repo: &str,
         name: &str,
         session: &str,
+        run: Option<&StoreReviews>,
     ) -> Result<String, ActionError> {
         let reg = scope::Registry(ctx.projects);
         let Some(st) = super::chantier::load_of(&ctx.store, &reg, repo, name).await? else {
@@ -521,7 +553,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         if matches!(route(&all_claims(ctx).await?, &pr), Route::Unrouted) {
             return Ok(cited(&st, &BTreeMap::new()));
         }
-        let of = self.review_of(&pr);
+        let of = match run {
+            Some(r) => self.review_of_run(r, &pr),
+            None => self.review_of(&pr),
+        };
         let summaries = of.as_ref().map(|o| o.summaries.clone()).unwrap_or_default();
         let mut out = cited(&st, &summaries);
         let Ok(of) = of else {

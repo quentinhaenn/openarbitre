@@ -714,7 +714,7 @@ fn second_launch_of_same_attempt_is_the_same_launch() {
     let go = || {
         block_on(
             f.agents
-                .launch_machine("c", "/r", "planner", "", "go", Some(1), &ctx),
+                .launch_machine("c", "/r", "planner", "", "go", Some(1), &ctx, None),
         )
     };
     go().expect("ready").expect("first launch");

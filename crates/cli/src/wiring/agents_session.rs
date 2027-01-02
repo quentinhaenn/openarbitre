@@ -1128,7 +1128,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         setup::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         triage::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// RG-216-22: before any write, the first `after` story of the epic that is not `Finished`
@@ -1190,7 +1190,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             orchestrates: project.into(),
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// `agents.setup.start` after its checks: a confined launch of the role `setup` in the pseudo
@@ -1210,7 +1210,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             setup: Some((key.into(), project.into())),
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// `agents.inbox.triage` after its checks: a confined launch of the role `inbox-triager` in the
@@ -1227,7 +1227,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             prompt: triage::prompt(repo),
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// `agents.story.draft`: a `story-writer` launch whose first instruction frames the friction
@@ -1245,7 +1245,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             prompt,
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, None).await
     }
 
     /// The machine's launch (ST-76 RG-76-3): the same path and gate as `session start`, in the
@@ -1260,6 +1260,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         prompt: &str,
         expected: Option<u32>,
         ctx: &Context<'_, S>,
+        run: Option<&crate::modules::review_port::StoreReviews>,
     ) -> Result<Output, ActionError> {
         let ask = Start {
             chantier: name.into(),
@@ -1271,13 +1272,14 @@ impl<R: anvil_core::Repo> Agents<R> {
             expected,
             ..start_of(&Value::Object(Default::default()))
         };
-        self.launch_of(ask, ctx).await
+        self.launch_of(ask, ctx, run).await
     }
 
     async fn launch_of<S: Store>(
         &self,
         mut ask: Start,
         ctx: &Context<'_, S>,
+        run: Option<&crate::modules::review_port::StoreReviews>,
     ) -> Result<Output, ActionError> {
         if !valid_name(&ask.chantier) {
             return Err(refuse("chantier_invalid", "chantier must match [a-z0-9-]+"));
@@ -1359,7 +1361,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store);
         }
         ask.prompt += &self
-            .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id)
+            .launch_review(ctx, &ask.repo, &ask.chantier, &rec.id, run)
             .await?;
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
@@ -1669,6 +1671,27 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (mcp, settings) =
             write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow, &deny)
                 .map_err(|e| failed(format!("session files: {e}")))?;
+        // ST-254 RG-254-1: the shim folder Anvil writes, first in the session PATH — the
+        // cargo shim naming this anvil and this store, private like the session files. The
+        // store named is the selected one (`--store`, ANVIL_STORE); with none selected (a
+        // dev run refuses the default) the launch's own store file names it.
+        let turn = data.join("turn");
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&turn)
+            .map_err(|e| failed(format!("shim folder: {e}")))?;
+        let me = std::env::current_exe().map_err(|e| failed(format!("this anvil: {e}")))?;
+        let named = store_path().unwrap_or_else(|_| store.to_path_buf());
+        let mut shim = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o700)
+            .open(turn.join("cargo"))
+            .map_err(|e| failed(format!("shim: {e}")))?;
+        shim.write_all(crate::modules::turn::shim_script(&me, &named).as_bytes())
+            .map_err(|e| failed(format!("shim: {e}")))?;
         Ok(LaunchSpec {
             name: tool_name(&rec.id),
             copy: rec.copy.clone(),

@@ -20,17 +20,23 @@ pub const TURN: &str = "turn";
 /// The poll tick while every lane is taken, as `lease.rs` uses for its own waits.
 const TICK: Duration = Duration::from_millis(50);
 
+/// Single-quotes one path for the shim script, an embedded quote closed and reopened
+/// (`'` → `'\''`), so a folder name holding spaces or a quote survives (the data folder of
+/// macOS sits under `Application Support`).
+fn sh_quote(p: &Path) -> String {
+    format!("'{}'", p.to_string_lossy().replace('\'', "'\\''"))
+}
+
 /// The shim script Anvil writes as `<data>/turn/cargo` (RG-254-1): it execs the absolute
 /// path of the running anvil — `std::env::current_exe` when the shim is written, never a
 /// PATH lookup — with `turn`, the store (da A5: the shim embeds `--store`, it is written per
 /// `<data>`) and `cargo`, then the arguments. `turn` is the first word after the anvil path
 /// so `turn_if_asked` sees it before parsing.
-#[allow(dead_code)] // written by the session launch wiring, not yet wired
 pub fn shim_script(anvil: &Path, store: &Path) -> String {
     format!(
         "#!/bin/sh\nexec {} turn --store {} cargo \"$@\"\n",
-        anvil.display(),
-        store.display()
+        sh_quote(anvil),
+        sh_quote(store)
     )
 }
 
@@ -290,7 +296,6 @@ fn read_turn_lanes(store: &Path) -> Option<usize> {
 /// sealed REF-01 test stays) and sets the held marker of `anvil_agents::turn::holder_env` on
 /// its cargo, so a nested cargo takes no turn. While every lane is taken, the waiting message
 /// goes to `stderr` and the call polls at the lease tick, as `prepare` does.
-#[allow(dead_code)] // wired into run_sealed by the hand-over wiring
 pub fn hold_lane(data: &Path, lanes: usize, stderr: &mut dyn Write) -> Result<Lane, String> {
     take_lowest(data, lanes, stderr)
 }

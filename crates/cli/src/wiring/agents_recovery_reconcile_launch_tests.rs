@@ -107,7 +107,7 @@ fn racing_launch(dir: std::path::PathBuf, arrived: Arc<AtomicUsize>) -> (String,
         ai: None,
         principal: anvil_core::Principal::Pilot,
     };
-    let run = agents.launch_machine(C, "/r", "planner", "", "go", Some(1), &ctx);
+    let run = agents.launch_machine(C, "/r", "planner", "", "go", Some(1), &ctx, None);
     let got = match block_on(run).expect("ready") {
         Ok(out) => txt(&out, "result"),
         Err(e) => e.id().to_string(),
@@ -143,7 +143,7 @@ fn two_agents_sequential_second_sees_launch_exists() {
         .with_launcher(SimLauncher::new())
         .with_data(f.dir.clone());
     let ctx = f.ctx(None);
-    let run = second.launch_machine(C, "/r", "planner", "", "go", Some(1), &ctx);
+    let run = second.launch_machine(C, "/r", "planner", "", "go", Some(1), &ctx, None);
     let e = block_on(run).expect("ready").expect_err("held");
     assert_eq!(e.id(), "launch_exists");
     assert_eq!(ids(&f).len(), 1);
