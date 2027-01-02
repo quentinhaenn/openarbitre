@@ -3,12 +3,15 @@
 //! Specs: `.ctdd/stories/ST-216/`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use anvil_agents::adapters::claude_code::tool_name;
+use anvil_agents::exec::Probe;
 use anvil_agents::lease;
 use anvil_agents::machine::{Launch, owed_launch};
+use anvil_agents::orphan;
 use anvil_agents::reconcile::{
     Action, Caller, Class, Facts, ItemFacts, MAX_TRIES, SessionRow, class_of, decision_check, owed,
     plan_reconcile,
@@ -139,6 +142,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Work items whose review merged outside.",
                     string(None),
                 ),
+                out(
+                    "orphans",
+                    "Processes of ended sessions: stopped orphans and report-only processes.",
+                    rows(&["session", "pid", "verdict"]),
+                ),
                 prop(
                     "observation",
                     "Whether the tool is observed, since when (ms).",
@@ -257,7 +265,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         // RG-252-8: the runs that ended without handing over, after the plan and before the
         // report, outside any lock this run holds (the pushes take their own).
         self.continue_ended(ctx).await?;
-        self.deliver_questions(ctx).await?;
+        // ST-254 RG-254-7: a quiet tick does no work beyond noticing it. With no work item
+        // at all there is nothing to deliver: the store is not opened.
+        if !g.facts.items.is_empty() {
+            self.deliver_questions(ctx).await?;
+        }
         let planned: BTreeSet<&str> = plan
             .iter()
             .filter_map(|a| match a {
@@ -284,6 +296,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             let row = [("chantier", text(name)), ("why", text(LEGACY_UNSCOPED))];
             rep.skipped.push(object(row));
         }
+        // ST-254 RG-254-4/5: the orphan sweep of the ended sessions, before the report
+        let all = recs(&ctx.store).await?;
+        let orphans = sweep_orphans(&data, &all);
         let seen = [("available", Value::Bool(g.since.is_none()))];
         let since = g.since.map(|t| ("since", Value::Int(t as i64)));
         Ok(object([
@@ -295,6 +310,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("stopped", strs(&rep.stopped)),
             ("warnings", Value::List(rep.warnings)),
             ("merged_outside", strs(&rep.merged_outside)),
+            ("orphans", Value::List(orphans)),
             ("observation", object(seen.into_iter().chain(since))),
         ]))
     }
@@ -772,6 +788,66 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 }
 
+/// A live process of a recorded group, as the sweep sees it (da A9).
+struct GroupProc {
+    pid: i64,
+    command: String,
+    cwd: Option<PathBuf>,
+}
+
+/// Lists the processes of the process group `pgid`: `pgrep -g <pgid>` gives the pids, and
+/// `ps -p <pid> -o command=` gives each command line. Each row is `(pid, command)`.
+fn list_group_processes(pgid: i64) -> Vec<(i64, String)> {
+    let out = Command::new("pgrep")
+        .args(["-g", &pgid.to_string()])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output();
+    let Ok(out) = out else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        let Ok(pid) = line.parse::<i64>() else {
+            continue;
+        };
+        let cmd = Command::new("ps")
+            .args(["-p", &pid.to_string(), "-o", "command="])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output();
+        let command = cmd
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        rows.push((pid, command));
+    }
+    rows
+}
+
+/// The working folder of `pid`, read through `lsof -p <pid> -a -d cwd`; the last field of the
+/// output is the path, canonicalized. `None` when the read fails or the process is gone.
+fn process_cwd(pid: i64) -> Option<PathBuf> {
+    let out = Command::new("lsof")
+        .args(["-p", &pid.to_string(), "-a", "-d", "cwd"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output();
+    let Ok(out) = out else {
+        return None;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().last()?;
+    let path = line.split_whitespace().last()?;
+    if path.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(path);
+    Some(std::fs::canonicalize(&path).unwrap_or(path))
+}
+
 /// The orphan sweep of one run (ST-254 RG-254-4/5): for each session record that has ended
 /// with a free run lease (da A2: the recorded group in the adapter's `state.json` under
 /// `<data>/sessions/<id>/vibe/`, the lease of its `run.log`), the live processes of its
@@ -781,8 +857,80 @@ impl<R: anvil_core::Repo> Agents<R> {
 /// only is reported and never signalled, and a process whose group matches no record is never
 /// touched. Each classification is a row `{"session", "pid", "verdict"}` with verdict
 /// `orphan` or `report_only`; the rows are the `orphans` field of the report.
-// Stub: no session is swept, nothing is stopped, no row is reported.
 pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
-    let _ = (data, all);
-    Vec::new()
+    let mut rows = Vec::new();
+    for rec in all {
+        if !matches!(rec.lifecycle(), Lifecycle::Ended(_)) {
+            continue;
+        }
+        // da A2: the recorded group and copy live in the adapter's state.json
+        let vibe = data.join("sessions").join(&rec.id).join("vibe");
+        let state_path = vibe.join("state.json");
+        let Ok(state_text) = std::fs::read_to_string(&state_path) else {
+            continue;
+        };
+        let Ok(state) = serde_json::from_str::<serde_json::Value>(&state_text) else {
+            continue;
+        };
+        let Some(pgid) = state.get("group").and_then(|v| v.as_i64()) else {
+            continue; // the adapter recorded no group: never swept
+        };
+        let copy = state
+            .get("copy")
+            .and_then(|v| v.as_str())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(&rec.copy));
+        // the working copy is canonicalized by the wiring (the Record contract): lsof
+        // returns the canonical path, the stored one may carry a symlinked prefix
+        let copy = std::fs::canonicalize(&copy).unwrap_or(copy);
+        // the run lease of run.log must be free (the run is over)
+        let run_log = vibe.join("run.log");
+        if lease::probe(&run_log) == Probe::Held {
+            continue;
+        }
+        let record = orphan::Record {
+            pgid: Some(pgid),
+            copy: copy.clone(),
+            ended: true,
+            lease_free: true,
+        };
+        for (pid, command) in list_group_processes(pgid) {
+            let cwd = process_cwd(pid);
+            let live = orphan::Live {
+                pgid,
+                command: command.clone(),
+                cwd,
+            };
+            let verdict = orphan::classify(&live, &record);
+            match verdict {
+                orphan::Verdict::Orphan => {
+                    // da A1: re-verify before each signal; a recycled pid is never signalled
+                    let still = || {
+                        let cwd = process_cwd(pid);
+                        let live = orphan::Live {
+                            pgid,
+                            command: command.clone(),
+                            cwd,
+                        };
+                        orphan::classify(&live, &record) == orphan::Verdict::Orphan
+                    };
+                    let _ = orphan::stop_pid(pid, &still);
+                    rows.push(object([
+                        ("session", text(&rec.id)),
+                        ("pid", Value::Int(pid)),
+                        ("verdict", text("orphan")),
+                    ]));
+                }
+                orphan::Verdict::ReportOnly => {
+                    rows.push(object([
+                        ("session", text(&rec.id)),
+                        ("pid", Value::Int(pid)),
+                        ("verdict", text("report_only")),
+                    ]));
+                }
+                orphan::Verdict::NotMine => {}
+            }
+        }
+    }
+    rows
 }
