@@ -100,8 +100,8 @@ pub fn real_cargo(path: &OsStr, shim_dir: &Path) -> Option<PathBuf> {
 pub struct Lane {
     /// The lock file, held open by the holder.
     pub file: File,
-    /// The lock file path, for the report and the tests.
-    #[allow(dead_code)] // read by the tests and the report wiring
+    /// The lock file path, for the tests.
+    #[allow(dead_code)] // read by the tests only
     pub path: PathBuf,
 }
 

@@ -1,5 +1,5 @@
 //! ST-244: what the agents module reads and writes in Review, without a dependency between the two
-//! crates (RA-B1). Stub: nothing is read or written.
+//! crates (RA-B1).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -87,17 +87,6 @@ impl StoreReviews {
             path,
             store: std::cell::RefCell::new(None),
         }
-    }
-
-    /// The store opened once for one reconciliation run (ST-254 RG-254-6): the store is
-    /// opened now and every read shares this handle.
-    #[allow(dead_code)] // the run wiring passes one instance; `at` is the lazy path
-    pub(crate) fn open(path: PathBuf) -> Result<Self, ActionError> {
-        let store = open_existing(&path)?;
-        Ok(Self {
-            path,
-            store: std::cell::RefCell::new(store),
-        })
     }
 
     /// `f` over the `diff` records; `None` without a store.
