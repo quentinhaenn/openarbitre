@@ -367,6 +367,15 @@ impl<R: anvil_core::Repo> Agents<R> {
             .filter(|r| r.lifecycle().counts_toward_cap())
             .count();
         check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
+        // ST-254 RG-254-1: a resumed session gets the shim too, written before the resuming
+        // mark so a failure leaves no trace (write_shim of modules::turn).
+        let store = self.shim_store()?;
+        crate::modules::turn::write_shim(&data, &store).map_err(|e| {
+            refuse(
+                "shim_failed",
+                format!("the turn shim cannot be written: {e}"),
+            )
+        })?;
         let w = record(
             SESSION,
             id,

@@ -223,6 +223,22 @@ impl<R> Agents<R> {
             None => Ok(exec::data_dir(&exec::store_path()?)),
         }
     }
+
+    /// The store file of the launch wiring: the configured data dir's `anvil.db` when the
+    /// data dir is given (tests), the selected store otherwise.
+    fn store_file(&self) -> Result<std::path::PathBuf, ActionError> {
+        match &self.data {
+            Some(d) => Ok(d.join("anvil.db")),
+            None => exec::store_path(),
+        }
+    }
+
+    /// The store the turn shim names (ST-254 RG-254-1): the selected store (`--store`,
+    /// ANVIL_STORE); with none selected (a dev run refuses the default) the store file
+    /// above, which is what the launch names.
+    fn shim_store(&self) -> Result<std::path::PathBuf, ActionError> {
+        exec::store_path().or_else(|_| self.store_file())
+    }
 }
 
 fn word(name: &str, description: &str, required: bool) -> Property {

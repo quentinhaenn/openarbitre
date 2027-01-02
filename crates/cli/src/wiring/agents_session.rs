@@ -1460,14 +1460,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             .map_err(as_refusal)
     }
 
-    /// The store file: the data directory's own under test, else the process's.
-    fn store_file(&self) -> Result<PathBuf, ActionError> {
-        match &self.data {
-            Some(d) => Ok(d.join("anvil.db")),
-            None => store_path(),
-        }
-    }
-
     /// The commit the copy starts from: the repository head. A hand `base` other than the head is
     /// refused (`docs/decisions/ST-38a-launcher.md`); a machine launch starts at its stored commit.
     async fn base_of(&self, ask: &Start) -> Result<String, ActionError> {
@@ -1672,25 +1664,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow, &deny)
                 .map_err(|e| failed(format!("session files: {e}")))?;
         // ST-254 RG-254-1: the shim folder Anvil writes, first in the session PATH — the
-        // cargo shim naming this anvil and this store, private like the session files. The
-        // store named is the selected one (`--store`, ANVIL_STORE); with none selected (a
-        // dev run refuses the default) the launch's own store file names it.
-        let turn = data.join("turn");
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&turn)
-            .map_err(|e| failed(format!("shim folder: {e}")))?;
-        let me = std::env::current_exe().map_err(|e| failed(format!("this anvil: {e}")))?;
-        let named = store_path().unwrap_or_else(|_| store.to_path_buf());
-        let mut shim = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o700)
-            .open(turn.join("cargo"))
-            .map_err(|e| failed(format!("shim: {e}")))?;
-        shim.write_all(crate::modules::turn::shim_script(&me, &named).as_bytes())
+        // cargo shim naming this anvil and the store the launch names, by a temporary file
+        // then a rename (write_shim of modules::turn).
+        crate::modules::turn::write_shim(data, &self.shim_store()?)
             .map_err(|e| failed(format!("shim: {e}")))?;
         Ok(LaunchSpec {
             name: tool_name(&rec.id),
