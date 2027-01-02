@@ -404,6 +404,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "The hold of an ended run (stopped, quota or runs, RG-252-8), absent otherwise.",
             false,
         ),
+        word(
+            "hold_reason",
+            "The reason of the machine hold (memory, disk, processor or pressure, RG-254-21), absent otherwise.",
+            false,
+        ),
     ]
     .into_iter()
     .chain(view_props())
@@ -1249,6 +1254,28 @@ struct Seen {
 pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored) -> Vec<&'a Rec> {
     let of = |x: &&Rec| scope::works_for(reg, x, &st.key, &st.repo);
     all.iter().filter(of).collect()
+}
+
+/// RG-254-22/25: whether the item waits for a start — an owed launch (no session of the
+/// current attempt holds it) or a pending push of one of its sessions (a queued continuation
+/// is a pending push). Shared by the hold derivation of `show` and `list` and by
+/// `agents.machine.show`.
+pub(super) async fn waiting_for_start<S: Store>(
+    view: &ModuleStore<'_, S>,
+    reg: &scope::Registry<'_>,
+    all: &[Rec],
+    st: &Stored,
+) -> Result<bool, ActionError> {
+    let mine = mine_of(all, reg, st);
+    let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
+    if anvil_agents::reconcile::owed(&st.rec, &holders).is_some() {
+        return Ok(true);
+    }
+    let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
+    let pushes = super::wake::pushes(view).await?;
+    Ok(pushes
+        .iter()
+        .any(|p| p.state == "pending" && ids.contains(&p.session.as_str())))
 }
 
 /// Whether the item's budget is spent (RG-253-4, RG-253-5): a budget is set and the spend of
@@ -2828,14 +2855,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         // unknown facts serve no hold.
         let mut hold_reason: Option<String> = None;
         if hold_word.is_none() {
-            let mine = mine_of(&seen.all, &reg, st);
-            let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
-            let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
-            let waiting = anvil_agents::reconcile::owed(&st.rec, &holders).is_some()
-                || super::wake::pushes(&ctx.store)
-                    .await?
-                    .iter()
-                    .any(|p| p.state == "pending" && ids.contains(&p.session.as_str()));
+            let waiting = waiting_for_start(&ctx.store, &reg, &seen.all, st).await?;
             let verdict = self.room_verdict(ctx, &seen.all, true).await?;
             if let Some((word, reason)) =
                 anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))
@@ -3110,14 +3130,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     // `shown` — after the budget and before the question, never stored.
                     let mut hold_reason: Option<String> = None;
                     if hold_word.is_none() {
-                        let mine = mine_of(&seen.all, &reg, st);
-                        let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
-                        let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
-                        let waiting = anvil_agents::reconcile::owed(&st.rec, &holders).is_some()
-                            || super::wake::pushes(&ctx.store)
-                                .await?
-                                .iter()
-                                .any(|p| p.state == "pending" && ids.contains(&p.session.as_str()));
+                        let waiting = waiting_for_start(&ctx.store, &reg, &seen.all, st).await?;
                         let verdict = self.room_verdict(ctx, &seen.all, true).await?;
                         if let Some((word, reason)) =
                             anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))
@@ -3448,6 +3461,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                 | PHASE_WAITING
                 | CHANTIER_ENDED
                 | PROVIDER_NOT_ALLOWED
+                // RG-254-21: `machine_full` is never stored against the item — the condition is
+                // transient, the next tick retries the launch by itself once there is room
+                | anvil_agents::room::MACHINE_FULL
         ) {
             return Ok(());
         }

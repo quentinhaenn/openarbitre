@@ -5,12 +5,17 @@
 //! (store document st-2541.sheet.2) and its da (A2: the OS sources of each fact, A3: in
 //! cfg(test) the default is a stub with unknown facts, never the real adapter).
 
+use std::path::Path;
+
+#[cfg(not(test))]
+use anvil_agents::room::Pressure;
 use anvil_agents::room::{Machine, MachineFacts, MachineLimits, Reason};
 use anvil_agents::session::state_now;
 use anvil_core::{
     ActionDescriptor, ActionError, Context, ModuleStore, Output, Schema, Store, Value,
 };
 
+use super::chantier::{load, waiting_for_start};
 use super::session::{Rec, read_at, recs, settings};
 use super::*;
 
@@ -167,8 +172,8 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
 }
 
 /// `agents.settings.machine-limits` (pilot only, RG-254-20): stores the five limits as text
-/// fields of the pilot settings record `settings/pilot`.
-// Stub: writes nothing and reads back the defaults.
+/// fields of the pilot settings record `settings/pilot`, in one apply; the values are served
+/// read back, an invalid one reading as the default.
 pub(super) async fn machine_limits_set<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
@@ -176,7 +181,25 @@ pub(super) async fn machine_limits_set<S: Store>(
     let Value::Object(o) = input else {
         unreachable!("input conforms to an object schema")
     };
-    let _ = o;
+    let text = |k: &str| -> String {
+        match o.get(k) {
+            Some(Value::Int(n)) => n.to_string(),
+            Some(Value::Str(s)) => s.clone(),
+            _ => unreachable!("the schema requires {k}"),
+        }
+    };
+    let w = record(
+        "settings",
+        "pilot",
+        vec![
+            ("memory_share_pct", text("memory_share_pct")),
+            ("session_memory_gb", text("session_memory_gb")),
+            ("disk_free_floor_gb", text("disk_free_floor_gb")),
+            ("load_per_core_max", text("load_per_core_max")),
+            ("pressure_max", text("pressure_max")),
+        ],
+    );
+    ctx.store.apply(&w).await.map_err(map_apply)?;
     let limits = machine_limits(&ctx.store).await?;
     Ok(object([
         (
@@ -221,14 +244,14 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// The room verdict of RG-254-21 at a start path: `Some(reason)` when one more session
     /// does not fit — the facts of the machine (the adapter), the pilot's limits and the live
     /// session records of the store, through `room::fits`. A fact unknown never blocks.
-    // Stub: `fits` is the stub, so every start fits today.
     pub(super) async fn room_verdict<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         all: &[Rec],
         one_more: bool,
     ) -> Result<Option<Reason>, ActionError> {
-        let facts = self.machine.facts();
+        let data = self.data()?;
+        let facts = self.machine.facts(&data);
         let limits = machine_limits(&ctx.store).await?;
         let running = self.running_count(ctx, all).await?;
         Ok(anvil_agents::room::fits(&facts, &limits, running, one_more).err())
@@ -236,17 +259,29 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// `agents.machine.show` (RG-254-25): the facts (each unknown marked), the limits, what
     /// they allow now — the verdict of `room::fits` for one more session, with the reason when
-    /// no room — and what each held item waits for.
-    // Stub: the items waiting for a start are not gathered yet, so none is held.
+    /// no room — and what each held item waits for: the items of the caller's scope that wait
+    /// for a start (RG-254-22).
     pub(super) async fn machine_show<S: Store>(
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let facts = self.machine.facts();
+        let data = self.data()?;
+        let facts = self.machine.facts(&data);
         let limits = machine_limits(&ctx.store).await?;
         let all = recs(&ctx.store).await?;
         let running = self.running_count(ctx, &all).await?;
-        let shown = anvil_agents::room::shown(facts, limits, running, &[]);
+        let reg = scope::Registry(ctx.projects);
+        let who = scope::caller_project(ctx).await?;
+        let mut waiting = Vec::new();
+        for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
+            let Some(st) = load(&ctx.store, &row.key).await? else {
+                continue;
+            };
+            if waiting_for_start(&ctx.store, &reg, &all, &st).await? {
+                waiting.push(row.name.clone());
+            }
+        }
+        let shown = anvil_agents::room::shown(facts, limits, running, &waiting);
         let gb = |v: Option<u64>| v.map_or_else(|| "unknown".to_string(), |n| n.to_string());
         Ok(object([
             (
@@ -327,19 +362,151 @@ impl<R: anvil_core::Repo> Agents<R> {
 
 /// The one adapter that reads the facts of the machine (RG-254-20, da A2), constructed only in
 /// non-test builds (da A3). macOS reads `hw.memsize` (sysctl) for the total memory,
-/// `vm.loadavg` with `hw.ncpu` for the load per core, `statvfs` on the data volume for the
-/// free disk and the system's memory-pressure source for the level; Linux reads
-/// `/proc/meminfo`, `/proc/loadavg`, `statvfs` and `/proc/pressure/memory`, normalized to
-/// normal/high/critical with named thresholds (Linux offers no ready-made level). No daemon,
-/// no new dependency: the existing reconciliation tick is the only poll.
-// Stub: every fact reads unknown, and unknown never blocks.
+/// `getloadavg` with `hw.ncpu` for the load per core, `statvfs` on the data volume for the
+/// free disk and `kern.memorystatus_level` for the memory pressure; Linux reads
+/// `/proc/meminfo`, `getloadavg` with the processor count, `statvfs` and
+/// `/proc/pressure/memory`, normalized to normal/high/critical with the named thresholds
+/// below (Linux offers no ready-made level). A source that cannot be read yields an unknown
+/// fact, which never blocks a start. No daemon, no new dependency: the existing
+/// reconciliation tick is the only poll.
 #[cfg(not(test))]
 pub struct SysMachine;
 
 #[cfg(not(test))]
 impl Machine for SysMachine {
-    fn facts(&self) -> MachineFacts {
-        MachineFacts::default()
+    fn facts(&self, data: &Path) -> MachineFacts {
+        MachineFacts {
+            total_memory_gb: total_memory_gb(),
+            disk_free_gb: disk_free_gb(data),
+            load_per_core: load_per_core(),
+            pressure: pressure(),
+        }
+    }
+}
+
+/// The unit of the limits: the gibibyte (2^30 bytes), the machine's own word for its memory.
+#[cfg(not(test))]
+const GIB: u64 = 1 << 30;
+
+/// A macOS sysctl read as text (`sysctl -n <name>`); an unreadable source reads None, which
+/// never blocks a start.
+#[cfg(all(not(test), target_os = "macos"))]
+fn sysctl(name: &str) -> Option<String> {
+    let out = std::process::Command::new("sysctl")
+        .args(["-n", name])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The total memory, GB: `hw.memsize` on macOS, `MemTotal` of `/proc/meminfo` on Linux.
+#[cfg(not(test))]
+fn total_memory_gb() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        sysctl("hw.memsize")?.parse::<u64>().ok().map(|b| b / GIB)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let kb = text
+            .lines()
+            .find_map(|l| l.strip_prefix("MemTotal:"))?
+            .split_whitespace()
+            .next()?
+            .parse::<u64>()
+            .ok()?;
+        Some(kb * 1024 / GIB)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        None
+    }
+}
+
+/// The free disk of the data volume, GB: `statvfs` on `data`, the blocks available to an
+/// unprivileged user times the fragment size.
+#[cfg(not(test))]
+fn disk_free_gb(data: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let cpath = std::ffi::CString::new(data.as_os_str().as_bytes()).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    let r = unsafe { libc::statvfs(cpath.as_ptr(), &mut st) };
+    if r != 0 {
+        return None;
+    }
+    let bytes = (st.f_bavail as u64).saturating_mul(st.f_frsize as u64);
+    Some(bytes / GIB)
+}
+
+/// The processor load per core: the 1-minute load of `getloadavg` (POSIX, macOS and Linux
+/// alike) over the core count.
+#[cfg(not(test))]
+fn load_per_core() -> Option<f64> {
+    let mut load = [0.0f64; 1];
+    // getloadavg: 1 when it wrote the requested entries, less when it could not
+    let n = unsafe { libc::getloadavg(load.as_mut_ptr(), 1) };
+    if n < 1 {
+        return None;
+    }
+    let cores = core_count()?;
+    (cores > 0).then_some(load[0] / cores as f64)
+}
+
+#[cfg(all(not(test), target_os = "macos"))]
+fn core_count() -> Option<u64> {
+    sysctl("hw.ncpu")?.parse().ok()
+}
+
+#[cfg(all(not(test), target_os = "linux"))]
+fn core_count() -> Option<u64> {
+    std::thread::available_parallelism()
+        .ok()
+        .map(|n| n.get() as u64)
+}
+
+#[cfg(all(not(test), not(any(target_os = "macos", target_os = "linux"))))]
+fn core_count() -> Option<u64> {
+    None
+}
+
+/// The memory pressure normalized to a level. macOS reads `kern.memorystatus_level`
+/// (0 normal, 1 warning, 2 critical; best effort — an unreadable source reads unknown).
+/// Linux reads the `some avg10` of `/proc/pressure/memory`, the percent of the time tasks
+/// stalled on memory over 10 s, with the named thresholds: at least 20 critical, at least 5
+/// high, else normal.
+#[cfg(not(test))]
+fn pressure() -> Option<Pressure> {
+    #[cfg(target_os = "macos")]
+    {
+        match sysctl("kern.memorystatus_level")?.parse::<i32>().ok()? {
+            0 => Some(Pressure::Normal),
+            1 => Some(Pressure::High),
+            _ => Some(Pressure::Critical),
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let text = std::fs::read_to_string("/proc/pressure/memory").ok()?;
+        let some = text.lines().find(|l| l.starts_with("some "))?;
+        let avg10 = some
+            .split_whitespace()
+            .find_map(|f| f.strip_prefix("avg10="))?
+            .parse::<f64>()
+            .ok()?;
+        Some(if avg10 >= 20.0 {
+            Pressure::Critical
+        } else if avg10 >= 5.0 {
+            Pressure::High
+        } else {
+            Pressure::Normal
+        })
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        None
     }
 }
 
@@ -353,7 +520,7 @@ pub struct StubMachine {
 
 #[cfg(test)]
 impl Machine for StubMachine {
-    fn facts(&self) -> MachineFacts {
+    fn facts(&self, _data: &Path) -> MachineFacts {
         *self.facts.borrow()
     }
 }

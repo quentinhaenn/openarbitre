@@ -180,8 +180,9 @@ impl TurnSettings {
 impl crate::room::MachineLimits {
     /// From the stored texts of `memory_share_pct`, `session_memory_gb`, `disk_free_floor_gb`,
     /// `load_per_core_max` and `pressure_max` of the pilot settings record; an absent or
-    /// invalid value reads as the default (RG-254-20).
-    // Stub: the stored values are ignored, the defaults always read.
+    /// invalid value reads as the default (RG-254-20). The bounds are those of the action
+    /// `agents.settings.machine-limits`: the share 1 to 100, the session estimate at least 1,
+    /// the disk floor at least 0, the load ceiling a finite non-negative number.
     pub fn from_texts(
         memory_share_pct: Option<&str>,
         session_memory_gb: Option<&str>,
@@ -189,14 +190,24 @@ impl crate::room::MachineLimits {
         load_per_core_max: Option<&str>,
         pressure_max: Option<&str>,
     ) -> Self {
-        let _ = (
-            memory_share_pct,
-            session_memory_gb,
-            disk_free_floor_gb,
-            load_per_core_max,
-            pressure_max,
-        );
-        Self::default()
+        let d = Self::default();
+        let int = |t: Option<&str>, min: u64, max: Option<u64>, dflt: u64| {
+            t.and_then(|s| s.parse::<u64>().ok())
+                .filter(|v| *v >= min && max.is_none_or(|m| *v <= m))
+                .unwrap_or(dflt)
+        };
+        Self {
+            memory_share_pct: int(memory_share_pct, 1, Some(100), d.memory_share_pct),
+            session_memory_gb: int(session_memory_gb, 1, None, d.session_memory_gb),
+            disk_free_floor_gb: int(disk_free_floor_gb, 0, None, d.disk_free_floor_gb),
+            load_per_core_max: load_per_core_max
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(d.load_per_core_max),
+            pressure_max: pressure_max
+                .and_then(crate::room::Pressure::parse)
+                .unwrap_or(d.pressure_max),
+        }
     }
 }
 

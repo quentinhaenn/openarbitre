@@ -20,7 +20,7 @@ use anvil_agents::refusal::{
     CONFIRMATION_REQUIRED, LAUNCH_EXISTS, LEGACY_UNSCOPED, NOT_PILOT_ACTION, OBSERVATION_AVAILABLE,
     PHASE_CHANGED, SESSION_LOST, SESSION_NOT_LOST,
 };
-use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
+use anvil_agents::session::{EndedAs, Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
 
 use super::chantier::{HAS_SESSION, close_item, load, story_of};
@@ -368,7 +368,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let all = recs(&ctx.store).await?;
         let orphans = sweep_orphans(&data, &all);
         // ST-254 RG-254-24: the build folders given back, beside the orphan sweep.
-        let freed = sweep_targets(&data, &all);
+        let freed = self.sweep_targets(ctx, &data, &all).await?;
         let seen = [("available", Value::Bool(g.since.is_none()))];
         let since = g.since.map(|t| ("since", Value::Int(t as i64)));
         Ok(object([
@@ -872,6 +872,89 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         Ok(false)
     }
+
+    /// The build folders given back of one run (ST-254 RG-254-24): the copies
+    /// `anvil_agents::room::freed_candidates` answers from the per-session facts — the session
+    /// has handed its phase over, or its run has ended and it is stopped; its run lease is
+    /// free; no session of the same item is still running; git ignores `target` at the root of
+    /// the copy (`git check-ignore` for the ignore fact), and the folder exists (da watch) —
+    /// whose `<copy>/target` folder is deleted at the tick, the folder only, never the copy,
+    /// its branch or any file git knows or would show, and nothing outside the copies Anvil
+    /// created (the copies come from the session records); the copies of items still running
+    /// are never touched. Each row is `{"copy", "bytes"}`; the rows are the `freed` field of
+    /// the report. This overrides the "one mechanism" clause of docs/decisions/build-dirs.md
+    /// for `<copy>/target` of the copies Anvil created only (da A4). The session lease is
+    /// taken and held until the sweep ends, so a launch cannot start on a copy between the
+    /// facts and the deletion.
+    async fn sweep_targets<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        data: &Path,
+        all: &[Rec],
+    ) -> Result<Vec<Value>, ActionError> {
+        let reg = scope::Registry(ctx.projects);
+        let mut guards: Vec<lease::Taken> = Vec::new();
+        let mut facts = Vec::new();
+        for r in all.iter().filter(|r| !r.released && !r.copy.is_empty()) {
+            // the run lease of the session: taken and held until the sweep ends
+            let lease_free = lease::session_lease_path(data, &r.id)
+                .and_then(|p| lease::take(&p).ok())
+                .map(|g| {
+                    guards.push(g);
+                    true
+                })
+                .unwrap_or(false);
+            let item = scope::session_item(&ctx.store, &reg, r).await?;
+            // the session handed its phase over: a `submitted` entry of the current phase of
+            // the item, by this session, at the current attempt
+            let handed_over = item.as_ref().is_some_and(|st| {
+                let Some(i) = st.rec.current() else {
+                    return false;
+                };
+                let phase = st.rec.phases[i].name.as_str();
+                let attempt = st.rec.attempt();
+                st.rec.history.iter().any(|e| {
+                    e.kind == "submitted"
+                        && e.phase == phase
+                        && e.by == r.id
+                        && e.attempt == attempt
+                })
+            });
+            // no session of the same item is still running (the session itself included)
+            let item_running = all
+                .iter()
+                .any(|o| !o.released && o.lifecycle().live() && scope::same_item(&reg, o, r));
+            let target_exists = Path::new(&r.copy).join("target").is_dir();
+            // the ignore fact is read only for a copy that can still be a candidate (da
+            // watch); a pre-filter that excludes more than the pure rule never changes the
+            // answer, since `freed_candidates` requires every fact
+            let maybe = (handed_over || r.lifecycle() == Lifecycle::Ended(EndedAs::Stopped))
+                && lease_free
+                && !item_running
+                && target_exists;
+            facts.push(anvil_agents::room::FreedFacts {
+                copy: r.copy.clone(),
+                handed_over,
+                run_ended_stopped: r.lifecycle() == Lifecycle::Ended(EndedAs::Stopped),
+                lease_free,
+                item_running,
+                target_ignored: maybe && target_ignored(&r.copy),
+                target_exists,
+            });
+        }
+        let mut rows = Vec::new();
+        for copy in anvil_agents::room::freed_candidates(&facts) {
+            let target = Path::new(&copy).join("target");
+            let bytes = dir_bytes(&target);
+            if std::fs::remove_dir_all(&target).is_ok() {
+                rows.push(object([
+                    ("copy", text(&copy)),
+                    ("bytes", Value::Int(bytes as i64)),
+                ]));
+            }
+        }
+        Ok(rows)
+    }
 }
 
 /// Lists the processes of the process group `pgid`: `pgrep -g <pgid>` gives the pids, and
@@ -1014,33 +1097,31 @@ pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
     rows
 }
 
-/// The build folders given back of one run (ST-254 RG-254-24): the copies
-/// `anvil_agents::room::freed_candidates` answers from the per-session facts — the session has
-/// handed its phase over, or its run has ended and it is stopped; its run lease is free; no
-/// session of the same item is still running; git ignores `target` at the root of the copy
-/// (T-5: `git check-ignore` for the ignore fact), and the folder exists (da watch) — whose
-/// `<copy>/target` folder is deleted at the tick, the folder only, never the copy, its branch
-/// or any file git knows or would show, and nothing outside the copies Anvil created; the
-/// copies of items still running are never touched. Each row is `{"copy", "bytes"}`; the rows
-/// are the `freed` field of the report. This overrides the "one mechanism" clause of
-/// docs/decisions/build-dirs.md for `<copy>/target` of the copies Anvil created only (da A4).
-/// Stub: the hand-over, lease, item and ignore facts are not gathered yet, so no copy is a
-/// candidate, nothing is deleted and no row is reported.
-pub(super) fn sweep_targets(data: &Path, all: &[Rec]) -> Vec<Value> {
-    let facts: Vec<anvil_agents::room::FreedFacts> = all
-        .iter()
-        .map(|r| anvil_agents::room::FreedFacts {
-            copy: r.copy.clone(),
-            handed_over: false,
-            run_ended_stopped: r.state == Some(anvil_agents::session::State::Stopped),
-            lease_free: false,
-            item_running: true,
-            target_ignored: false,
-            target_exists: Path::new(&r.copy).join("target").is_dir(),
-        })
-        .collect();
-    // Stub: the deletion of <copy>/target is not written yet — the candidates' folders are
-    // left in place and no row is reported.
-    let _ = (data, anvil_agents::room::freed_candidates(&facts));
-    Vec::new()
+/// Git ignores `target` at the root of the copy (RG-254-24): `git check-ignore` answers it. A
+/// copy that is not a git repository, or git unreadable, reads not ignored — the safe side:
+/// nothing is deleted.
+fn target_ignored(copy: &str) -> bool {
+    Command::new("git")
+        .args(["-C", copy, "check-ignore", "-q", "target"])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// The bytes of a folder, recursively; an unreadable entry counts nothing. Symlinks are not
+/// followed.
+fn dir_bytes(p: &Path) -> u64 {
+    let mut total = 0;
+    if let Ok(rd) = std::fs::read_dir(p) {
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else {
+                continue;
+            };
+            if ft.is_dir() {
+                total += dir_bytes(&e.path());
+            } else if ft.is_file() {
+                total += e.metadata().map(|m| m.len()).unwrap_or(0);
+            }
+        }
+    }
+    total
 }

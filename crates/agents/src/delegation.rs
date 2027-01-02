@@ -131,7 +131,6 @@ pub fn after_run(
     class: Class,
     machine: Option<crate::room::Reason>,
 ) -> After {
-    let _ = machine;
     if end == RunEnd::Working || push_pending {
         return After::Nothing;
     }
@@ -146,6 +145,10 @@ pub fn after_run(
     }
     if budget_spent {
         return After::Hold("budget");
+    }
+    // RG-254-22: the machine row, after the budget and before the question
+    if machine.is_some() {
+        return After::Hold("machine");
     }
     if question_waiting {
         return After::Hold("question");

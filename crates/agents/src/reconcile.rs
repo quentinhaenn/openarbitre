@@ -126,15 +126,18 @@ pub enum Class {
     Terminal,
 }
 
-/// RG-216-5: closed table, any other id is terminal.
+/// RG-216-5: closed table, any other id is terminal; RG-254-21 (da A6): `machine_full` is
+/// transient — room frees up between ticks — so the report row reads right and the owed launch
+/// is retried (it is never stored against the item).
 pub fn class_of(id: &str) -> Class {
-    const TRANSIENT: [&str; 6] = [
+    const TRANSIENT: [&str; 7] = [
         "session_cap_reached",
         "quota_economy",
         "copy_failed",
         "launch_failed",
         "launcher_cannot_launch",
         "launch_refused",
+        crate::room::MACHINE_FULL,
     ];
     if TRANSIENT.contains(&id) {
         Class::Transient
