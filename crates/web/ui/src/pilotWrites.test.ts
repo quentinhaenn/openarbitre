@@ -194,14 +194,13 @@ test('ST-240 cleaning up a closed work item asks first, and says it frees nothin
   assert.equal((await sendVerb(w.send, [clean], 'clean_up', { confirmed: true })).text, 'Ended as ended: 2 resources released, nothing kept.')
 })
 
-test('a note says where it went, and when no session could receive it', async () => {
+test('a note says where it went, and that it waits when no session started', async () => {
   const said = async (sent_to: string, note: string, launched = '') => (await sendVerb(wire({ ok: true, data: { sent_to, launched } }).send, [verb()], 'resume', { project: 'atlas', note })).text
   assert.match(await said('orchestrator', 'x'), /^Done: Resume\. Your note went to the project's orchestrator\.$/)
-  assert.match(await said('', 'x'), /no session could receive it/)
+  assert.match(await said('', 'x'), /kept in the history for the session that starts this phase again/)
   assert.equal(await said('', ''), 'Done: Resume.')
   // The launch message carries the note.
   assert.equal(await said('', 'x', 's-12'), 'Done: Resume. Session s-12 started with your note.')
-  assert.equal(await said('submitter', 'x'), 'Done: Resume. Your note went to the session that handed this phase over, because the project has no orchestrator.')
 })
 
 test('a lost session still counts: the confirmation says so', () => {

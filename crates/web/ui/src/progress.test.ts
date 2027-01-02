@@ -91,8 +91,8 @@ test('a store story with a waiting phase and an open decision is reviewable', ()
 
 test('the panel says where the note goes before it is sent (case 45)', () => {
   assert.equal(noteTarget('p1', true), 'Your note goes to the orchestrator of p1.')
-  assert.equal(noteTarget('p1', false), 'p1 has no orchestrator: your note goes to the session that handed this over.')
-  assert.match(noteTarget('', true), /No project holds this repository/)
+  assert.equal(noteTarget('p1', false), 'p1 has no orchestrator: your note goes to the session that starts this phase again.')
+  assert.equal(noteTarget('', true), 'No project holds this repository: your note goes to the session that starts this phase again.')
 })
 
 // CTDD: RG-197-30
