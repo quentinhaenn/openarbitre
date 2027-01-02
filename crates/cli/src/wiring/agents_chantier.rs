@@ -537,7 +537,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 word(
                     "sent_to",
-                    "orchestrator, submitter (the project has no orchestrator) or empty.",
+                    "orchestrator (the live one of the project) or empty.",
                     true,
                 ),
                 word(
@@ -790,7 +790,7 @@ pub(super) fn unknown_chantier() -> ActionError {
     ))
 }
 
-/// The push a note queued: its records, id and recipient (`orchestrator`, `submitter`, or none).
+/// The push a note queued: its records, id and recipient (`orchestrator` or none).
 #[derive(Default)]
 struct Sent {
     writes: Vec<(String, String, Change)>,
