@@ -283,7 +283,11 @@ impl<R: Repo> Agents<R> {
             super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, all, &reg);
         // RG-254-22: the machine row of after_run, the verdict passed in as a fact the way
         // budget_spent is; while it holds, no continuation is queued.
-        let machine = self.room_verdict(ctx, all, true).await?;
+        let machine = if run.end == RunEnd::Working {
+            None
+        } else {
+            self.room_verdict(ctx, all, true).await?
+        };
         let after = after_run(
             run.end,
             continued,

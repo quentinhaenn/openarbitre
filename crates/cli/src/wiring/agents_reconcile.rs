@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use anvil_agents::adapters::claude_code::tool_name;
 use anvil_agents::exec::Probe;
+use anvil_agents::launcher::Read;
 use anvil_agents::lease;
 use anvil_agents::machine::{Launch, owed_launch};
 use anvil_agents::orphan;
+use anvil_agents::provider::RunEnd;
 use anvil_agents::reconcile::{
     Action, Caller, Class, Facts, ItemFacts, MAX_TRIES, SessionRow, class_of, decision_check, owed,
     plan_reconcile,
@@ -21,6 +23,7 @@ use anvil_agents::refusal::{
     PHASE_CHANGED, SESSION_LOST, SESSION_NOT_LOST,
 };
 use anvil_agents::session::{EndedAs, Lifecycle, T_READ_SECS, session_fenced, state_now};
+use anvil_agents::wake::resuming;
 use anvil_core::ActionDescriptor;
 
 use super::chantier::{HAS_SESSION, close_item, load, story_of};
@@ -421,10 +424,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut budget_spent_items = Vec::new();
         let mut live_item = false;
         let mut machine_full_items = Vec::new();
-        // RG-254-21: the room verdict of the tick, store-wide — no owed launch without room
-        // on the machine; the item is reported in skipped with why machine_full and nothing
-        // is stored against it, so the next tick plans the launch by itself once there is room.
-        let no_room = self.room_verdict(ctx, &all, true).await?.is_some();
+        // RG-254-21: the room verdict of the tick, store-wide, read once and only when a launch
+        // is owed; nothing is stored against the item, so the next tick plans it again.
+        let mut no_room: Option<bool> = None;
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -457,10 +459,14 @@ impl<R: anvil_core::Repo> Agents<R> {
             if budget_spent && owed.is_some() {
                 budget_spent_items.push(row.name.clone());
             }
-            if no_room && owed.is_some() {
+            if owed.is_some() && no_room.is_none() {
+                no_room = Some(self.room_verdict(ctx, &all, true).await?.is_some());
+            }
+            let full = owed.is_some() && no_room == Some(true);
+            if full {
                 machine_full_items.push(row.name.clone());
             }
-            let owed = if budget_spent || no_room { None } else { owed };
+            let owed = if budget_spent || full { None } else { owed };
             let launch = owed.and(owed_launch(&st.rec, &row.name, story.as_deref()));
             let open = !close_item(&stored_items, &st.decision).is_empty();
             items.push(ItemFacts {
@@ -871,91 +877,92 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(false)
     }
 
-    /// The build folders given back of one run (ST-254 RG-254-24): the copies
-    /// `anvil_agents::room::freed_candidates` answers from the per-session facts — the session
-    /// has handed its phase over, or its run has ended and it is stopped; its run lease is
-    /// free; no session of the same item is still running; git ignores `target` at the root of
-    /// the copy (`git check-ignore` for the ignore fact), and the folder exists (da watch) —
-    /// whose `<copy>/target` folder is deleted at the tick, the folder only, never the copy,
-    /// its branch or any file git knows or would show, and nothing outside the copies Anvil
-    /// created (the copies come from the session records); the copies of items still running
-    /// are never touched. Each row is `{"copy", "bytes"}`; the rows are the `freed` field of
-    /// the report. This overrides the "one mechanism" clause of docs/decisions/build-dirs.md
-    /// for `<copy>/target` of the copies Anvil created only (da A4). The session lease is
-    /// taken and held until the sweep ends, so a launch cannot start on a copy between the
-    /// facts and the deletion.
+    /// The build folders given back of one run (ST-254 RG-254-24): each candidate's
+    /// `<copy>/target` is moved to `<data>/trash` under the session lock, then the trash is
+    /// deleted without it (docs/decisions/build-dirs.md). Each row is `{"copy", "bytes"}`.
     async fn sweep_targets<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         data: &Path,
         all: &[Rec],
     ) -> Result<Vec<Value>, ActionError> {
-        let reg = scope::Registry(ctx.projects);
-        let mut guards: Vec<lease::Taken> = Vec::new();
-        let mut facts = Vec::new();
-        // the build folder is checked first: a copy without one costs neither a lease nor a store read
+        let trash = data.join("trash");
+        let mut moved = Vec::new();
+        // the build folder is checked first: a copy without one costs no store read
         for r in all.iter().filter(|r| {
             !r.released && !r.copy.is_empty() && Path::new(&r.copy).join("target").is_dir()
         }) {
-            // the run lease of the session: taken and held until the sweep ends
-            let lease_free = lease::session_lease_path(data, &r.id)
-                .and_then(|p| lease::take(&p).ok())
-                .map(|g| {
-                    guards.push(g);
-                    true
-                })
-                .unwrap_or(false);
-            let item = scope::session_item(&ctx.store, &reg, r).await?;
-            // the session handed its phase over: a `submitted` entry of the current phase of
-            // the item, by this session, at the current attempt
-            let handed_over = item.as_ref().is_some_and(|st| {
-                let Some(i) = st.rec.current() else {
-                    return false;
-                };
-                let phase = st.rec.phases[i].name.as_str();
-                let attempt = st.rec.attempt();
-                st.rec.history.iter().any(|e| {
-                    e.kind == "submitted"
-                        && e.phase == phase
-                        && e.by == r.id
-                        && e.attempt == attempt
-                })
-            });
-            // no session of the same item is still running (the session itself included)
-            let item_running = all
-                .iter()
-                .any(|o| !o.released && o.lifecycle().live() && scope::same_item(&reg, o, r));
-            // a stopped session that holds the current attempt and has not handed it over may
-            // be continued, so it is not "ended and stopped" for the sweep
-            let may_continue = item.as_ref().is_some_and(|st| {
-                st.rec.current().is_some() && r.attempt == Some(st.rec.attempt())
-            }) && !handed_over;
-            let run_ended_stopped =
-                r.lifecycle() == Lifecycle::Ended(EndedAs::Stopped) && !may_continue;
-            // the ignore fact is read only for a copy that can still be a candidate (da
-            // watch); a pre-filter that excludes more than the pure rule never changes the
-            // answer, since `freed_candidates` requires every fact
-            let maybe = (handed_over || run_ended_stopped) && lease_free && !item_running;
-            facts.push(anvil_agents::room::FreedFacts {
-                copy: r.copy.clone(),
-                handed_over,
-                run_ended_stopped,
-                in_use: !lease_free || item_running,
-                target_ignored: maybe && target_ignored(&r.copy),
-            });
-        }
-        let mut rows = Vec::new();
-        for copy in anvil_agents::room::freed_candidates(&facts) {
-            let target = Path::new(&copy).join("target");
-            let bytes = dir_bytes(&target);
-            if std::fs::remove_dir_all(&target).is_ok() {
-                rows.push(object([
-                    ("copy", text(&copy)),
-                    ("bytes", Value::Int(bytes as i64)),
-                ]));
+            if !self.frees(ctx, r).await? {
+                continue;
+            }
+            self.seam("freeing");
+            let _lock = lock(data)?;
+            let Some(r) = Self::reread(ctx, &r.id, |r| !r.released).await? else {
+                continue;
+            };
+            if !self.frees(ctx, &r).await? {
+                continue;
+            }
+            let dest = trash.join(&r.id);
+            let _ = std::fs::remove_dir_all(&dest);
+            if std::fs::create_dir_all(&trash).is_ok()
+                && std::fs::rename(Path::new(&r.copy).join("target"), &dest).is_ok()
+            {
+                moved.push((r.copy, dest));
             }
         }
+        let rows = moved
+            .iter()
+            .map(|(copy, dest)| {
+                object([
+                    ("copy", text(copy)),
+                    ("bytes", Value::Int(dir_bytes(dest) as i64)),
+                ])
+            })
+            .collect();
+        // leftovers of a crash included
+        for e in std::fs::read_dir(&trash).into_iter().flatten().flatten() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
         Ok(rows)
+    }
+
+    /// Whether the build folder of `r` may be given back now: `room::freed_candidates` on the
+    /// facts of this session (RG-254-24).
+    async fn frees<S: Store>(&self, ctx: &Context<'_, S>, r: &Rec) -> Result<bool, ActionError> {
+        let reg = scope::Registry(ctx.projects);
+        let item = scope::session_item(&ctx.store, &reg, r).await?;
+        let handed_over = item.as_ref().is_some_and(|st| {
+            st.rec
+                .history
+                .iter()
+                .any(|e| e.kind == "submitted" && e.by == r.id)
+        });
+        // a stopped session that holds the current attempt and has not handed it over may
+        // be continued, so it is not "ended and stopped" for the sweep
+        let may_continue = item
+            .as_ref()
+            .is_some_and(|st| st.rec.current().is_some() && r.attempt == Some(st.rec.attempt()))
+            && !handed_over;
+        let run_ended_stopped =
+            r.lifecycle() == Lifecycle::Ended(EndedAs::Stopped) && !may_continue;
+        if !handed_over && !run_ended_stopped {
+            return Ok(false);
+        }
+        let in_use = super::machine::takes_memory(r)
+            || resuming(r.resuming, ctx.clock.now())
+            || r.tool_ref.as_deref().is_some_and(|t| {
+                matches!(self.launcher.report(t), Read::Seen(run) if run.end == RunEnd::Working)
+            });
+        let facts = anvil_agents::room::FreedFacts {
+            copy: r.copy.clone(),
+            handed_over,
+            run_ended_stopped,
+            in_use,
+            // the ignore fact is read only for a copy that can still be a candidate
+            target_ignored: !in_use && target_ignored(&r.copy),
+        };
+        Ok(!anvil_agents::room::freed_candidates(&[facts]).is_empty())
     }
 }
 

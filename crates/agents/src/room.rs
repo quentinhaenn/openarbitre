@@ -130,7 +130,7 @@ impl Reason {
 /// session about to start. The checks, the first failing wins: the memory of the running
 /// sessions plus one more within `memory_share_pct` % of the total memory; the free disk at or
 /// above the floor; the load per core at or under the ceiling; the pressure at or under
-/// `pressure_max`. A fact unknown passes its check.
+/// `pressure_max`. A fact unknown passes its check; memory never refuses the first session.
 pub fn fits(
     facts: &MachineFacts,
     limits: &MachineLimits,
@@ -139,7 +139,9 @@ pub fn fits(
 ) -> Result<(), Reason> {
     // the memory, compared in integers so no rounding decides: the sessions' GB times 100
     // within the share of the total
-    if let Some(total) = facts.total_memory_gb {
+    if running > 0
+        && let Some(total) = facts.total_memory_gb
+    {
         let sessions = running as u64 + u64::from(one_more);
         let used = sessions.saturating_mul(limits.session_memory_gb);
         if used.saturating_mul(100) > total.saturating_mul(limits.memory_share_pct) {
@@ -206,11 +208,8 @@ pub struct FreedFacts {
 }
 
 /// RG-254-24: the copies whose build folder may be deleted — the session has handed its phase
-/// over, or its run has ended and it is stopped; its run lease is free; no session of the same
-/// item is still running; git ignores `target` at the root of the copy, and the folder exists.
-/// This overrides the "one mechanism" clause of docs/decisions/build-dirs.md for
-/// `<copy>/target` of the copies Anvil created only (da A4): the folder only, never the copy,
-/// its branch or any file git knows or would show, and nothing outside those copies.
+/// over, or its run has ended and it is stopped; no run of this session works in the copy; git
+/// ignores `target` at the root of the copy. Only the folder goes (docs/decisions/build-dirs.md).
 pub fn freed_candidates(sessions: &[FreedFacts]) -> Vec<String> {
     sessions
         .iter()

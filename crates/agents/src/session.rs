@@ -51,7 +51,7 @@ impl State {
     /// Whether the session is estimated to take memory (RG-254-21).
     // Stub: every live session.
     pub fn takes_memory(self) -> bool {
-        self.live()
+        !matches!(self, State::Inactive | State::Stopped | State::NotFound)
     }
 
     /// Counts toward the cap: anything not stopped or not found (`unknown` included).
@@ -125,7 +125,8 @@ pub fn map_observation(
     };
     // RG-254-26: a session stopped by Anvil stays stopped — only a working observation reads
     // live again; anything else (idle, a permission prompt, an unreadable word) reads stopped.
-    if stored == Some(State::Stopped) && mapped.0 != State::Active {
+    let working = matches!(mapped.0, State::Active | State::WaitingPermission);
+    if stored == Some(State::Stopped) && !working {
         (State::Stopped, mapped.1)
     } else {
         mapped

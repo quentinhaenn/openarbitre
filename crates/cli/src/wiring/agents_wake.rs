@@ -367,10 +367,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         // of a pending push alike; the push stays pending and raises no late alert, and
         // machine_full is never stored. A session already live adds no new estimate.
         if let Some(reason) = self.room_verdict(ctx, &all, !live_of(rec).live()).await? {
-            return Err(refuse(
-                anvil_agents::room::MACHINE_FULL,
-                format!("no room on the machine: {}", reason.as_str()),
-            ));
+            return Err(super::machine::no_room(reason));
         }
         // RG-253-8: a resume towards a provider the project does not allow is refused before
         // the state write; nothing starts. A pending push delivery goes through here too and

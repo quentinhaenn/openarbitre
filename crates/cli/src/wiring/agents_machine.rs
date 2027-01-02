@@ -9,13 +9,13 @@ use std::path::Path;
 
 use anvil_agents::room::Pressure;
 use anvil_agents::room::{Machine, MachineFacts, MachineLimits, Reason};
-use anvil_agents::session::state_now;
+use anvil_agents::session::State;
 use anvil_core::{
     ActionDescriptor, ActionError, Context, ModuleStore, Output, Schema, Store, Value,
 };
 
-use super::chantier::{load, waiting_for_start};
-use super::session::{Rec, read_at, recs, settings};
+use super::chantier::load;
+use super::session::{Rec, recs, refuse};
 use super::*;
 
 /// `agents.machine.show` (RG-254-25): a read open to the same callers as `agents.chantier.show`
@@ -224,22 +224,29 @@ pub(super) async fn machine_limits_set<S: Store>(
     ]))
 }
 
-impl<R: anvil_core::Repo> Agents<R> {
-    /// The count of the live session records of the store (RG-254-21: `running` = the live
-    /// session records, each estimated at `session_memory_gb`).
-    async fn running_count<S: Store>(
-        &self,
-        ctx: &Context<'_, S>,
-        all: &[Rec],
-    ) -> Result<usize, ActionError> {
-        let data = self.data()?;
-        let (cfg, at, now) = (settings(&ctx.store).await?, read_at(&data), ctx.clock.now());
-        Ok(all
-            .iter()
-            .filter(|r| !r.released && state_now(r.state, at, now, cfg.a_session_ms).takes_memory())
-            .count())
-    }
+/// RG-254-21: the `machine_full` refusal: the reason, then where to read and set the figures.
+pub(super) fn no_room(reason: Reason) -> ActionError {
+    refuse(
+        anvil_agents::room::MACHINE_FULL,
+        format!(
+            "no room on the machine: {}; `{MACHINE_SHOW}` gives the figures, `{MACHINE_LIMITS_SET}` the pilot's limits",
+            reason.as_str()
+        ),
+    )
+}
 
+/// RG-254-21: whether a session takes memory, from its last observation, however old: an ended
+/// run does not age into an unknown one.
+pub(super) fn takes_memory(r: &Rec) -> bool {
+    !r.released && r.state.is_none_or(State::takes_memory)
+}
+
+/// The sessions that take memory: `running` of `room::fits`.
+fn running_count(all: &[Rec]) -> usize {
+    all.iter().filter(|r| takes_memory(r)).count()
+}
+
+impl<R: anvil_core::Repo> Agents<R> {
     /// The room verdict of RG-254-21 at a start path: `Some(reason)` when one more session
     /// does not fit — the facts of the machine (the adapter), the pilot's limits and the live
     /// session records of the store, through `room::fits`. A fact unknown never blocks.
@@ -252,7 +259,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let data = self.data()?;
         let facts = self.machine.facts(&data);
         let limits = machine_limits(&ctx.store).await?;
-        let running = self.running_count(ctx, all).await?;
+        let running = running_count(all);
         Ok(anvil_agents::room::fits(&facts, &limits, running, one_more).err())
     }
 
@@ -268,15 +275,20 @@ impl<R: anvil_core::Repo> Agents<R> {
         let facts = self.machine.facts(&data);
         let limits = machine_limits(&ctx.store).await?;
         let all = recs(&ctx.store).await?;
-        let running = self.running_count(ctx, &all).await?;
+        let running = running_count(&all);
         let reg = scope::Registry(ctx.projects);
         let who = scope::caller_project(ctx).await?;
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
         let mut waiting = Vec::new();
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             let Some(st) = load(&ctx.store, &row.key).await? else {
                 continue;
             };
-            if waiting_for_start(&ctx.store, &reg, &all, &st).await? {
+            let after = self
+                .ended_of(ctx, &st, &all, &items)
+                .await?
+                .map(|e| e.after);
+            if self.hold_of(ctx, &st, &all, after).await?.0 == Some("machine") {
                 waiting.push(row.name.clone());
             }
         }

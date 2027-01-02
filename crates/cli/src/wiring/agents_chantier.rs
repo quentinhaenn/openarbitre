@@ -1256,11 +1256,9 @@ pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored
     all.iter().filter(of).collect()
 }
 
-/// RG-254-22/25: whether the item waits for a start — an owed launch (no session of the
-/// current attempt holds it) or a pending push of one of its sessions (a queued continuation
-/// is a pending push). Shared by the hold derivation of `show` and `list` and by
-/// `agents.machine.show`.
-pub(super) async fn waiting_for_start<S: Store>(
+/// RG-254-22: whether the item waits for a start — an owed launch, or a pending push (a queued
+/// continuation is one) of a session that does not work.
+async fn waiting_for_start<S: Store>(
     view: &ModuleStore<'_, S>,
     reg: &scope::Registry<'_>,
     all: &[Rec],
@@ -1271,11 +1269,45 @@ pub(super) async fn waiting_for_start<S: Store>(
     if anvil_agents::reconcile::owed(&st.rec, &holders).is_some() {
         return Ok(true);
     }
-    let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
+    let ids: Vec<&str> = mine
+        .iter()
+        .filter(|r| !super::machine::takes_memory(r))
+        .map(|r| r.id.as_str())
+        .collect();
     let pushes = super::wake::pushes(view).await?;
     Ok(pushes
         .iter()
         .any(|p| p.state == "pending" && ids.contains(&p.session.as_str())))
+}
+
+impl<R: anvil_core::Repo> Agents<R> {
+    /// RG-254-22: the hold word of an item and, for `machine`, the gate's reason — the hold of
+    /// its ended run first, then the budget, then a wait for a start without room.
+    pub(super) async fn hold_of<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        st: &Stored,
+        all: &[Rec],
+        after: Option<After>,
+    ) -> Result<(Option<&'static str>, Option<anvil_agents::room::Reason>), ActionError> {
+        let reg = scope::Registry(ctx.projects);
+        let mut word = match after {
+            Some(After::Hold(word)) => Some(word),
+            _ => None,
+        };
+        if word.is_none() && budget_spent(st.rec.budget, &st.key, &st.repo, all, &reg) {
+            word = Some("budget");
+        }
+        let waits = match word {
+            Some(word) => word == "machine",
+            None => waiting_for_start(&ctx.store, &reg, all, st).await?,
+        };
+        if !waits {
+            return Ok((word, None));
+        }
+        let reason = self.room_verdict(ctx, all, true).await?;
+        Ok((word.or(reason.map(|_| "machine")), reason))
+    }
 }
 
 /// Whether the item's budget is spent (RG-253-4, RG-253-5): a budget is set and the spend of
@@ -2824,18 +2856,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         self.review_facts(ctx, st, &mut facts).await?;
         // RG-252-9: what follows the ended run of the held session, before the view is computed
-        let mut hold_word: Option<String> = None;
         if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
             facts.after = Some(ended.after);
-            if let After::Hold(word) = ended.after {
-                hold_word = Some(word.to_string());
-                // RG-253-13: the question hold names the decision item it waits for.
-                if word == "question"
-                    && let Some(q) = &ended.question
-                    && let Value::Object(o) = &mut out
-                {
-                    o.insert("hold_request".into(), Value::Str(q.clone()));
-                }
+            // RG-253-13: the question hold names the decision item it waits for.
+            if ended.after == After::Hold("question")
+                && let Some(q) = &ended.question
+                && let Value::Object(o) = &mut out
+            {
+                o.insert("hold_request".into(), Value::Str(q.clone()));
             }
         }
         // RG-253-9: the why line of the session holding the current attempt, absent when none.
@@ -2848,43 +2876,15 @@ impl<R: anvil_core::Repo> Agents<R> {
         {
             o.insert("why".into(), Value::Str(h.why.clone()));
         }
-        // RG-253-4: the budget hold is derived, never stored; it is served even when
-        // `ended_of` returns nothing (the item is not delegated, or no session holds the
-        // attempt). The display order follows the after_run rows: stopped, quota, budget, runs.
-        if hold_word.is_none() && budget_spent(st.rec.budget, &st.key, &st.repo, &seen.all, &reg) {
-            hold_word = Some("budget".to_string());
-        }
-        // RG-254-22: while the item waits for a start (an owed launch, a queued continuation
-        // or a pending push) and the gate answers no room, the hold reads machine with its
-        // reason — derived at read time from the current facts, never stored, after the budget
-        // and before the question; the word flickers with the load between ticks (da A7) and
-        // unknown facts serve no hold.
-        let mut hold_reason: Option<String> = None;
-        if hold_word.is_none() {
-            let waiting = waiting_for_start(&ctx.store, &reg, &seen.all, st).await?;
-            let verdict = self.room_verdict(ctx, &seen.all, true).await?;
-            if let Some((word, reason)) =
-                anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))
-            {
-                hold_word = Some(word.to_string());
-                hold_reason = Some(reason.as_str().to_string());
+        // RG-253-4, RG-254-22: the budget and machine holds are derived, never stored.
+        let (word, reason) = self.hold_of(ctx, st, &seen.all, facts.after).await?;
+        if let Value::Object(o) = &mut out {
+            if let Some(word) = word {
+                o.insert("hold".into(), Value::Str(word.into()));
             }
-        } else if hold_word.as_deref() == Some("machine") {
-            // the machine row of after_run: the reason is the gate's current answer
-            hold_reason = self
-                .room_verdict(ctx, &seen.all, true)
-                .await?
-                .map(|r| r.as_str().to_string());
-        }
-        if let Some(word) = hold_word
-            && let Value::Object(o) = &mut out
-        {
-            o.insert("hold".into(), Value::Str(word));
-        }
-        if let Some(reason) = hold_reason
-            && let Value::Object(o) = &mut out
-        {
-            o.insert("hold_reason".into(), Value::Str(reason));
+            if let Some(reason) = reason {
+                o.insert("hold_reason".into(), Value::Str(reason.as_str().into()));
+            }
         }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
@@ -3118,43 +3118,15 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let mut facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
                     self.review_facts(ctx, st, &mut facts).await?;
                     // RG-252-9: the hold of an ended run, before the view is computed.
-                    // RG-253-4: the budget hold is derived; the display order follows the
-                    // after_run rows: stopped, quota, budget, runs.
-                    let mut hold_word: Option<String> = None;
                     if let Some(ended) = self.ended_of(ctx, st, &seen.all, &seen.items).await? {
                         facts.after = Some(ended.after);
-                        if let After::Hold(word) = ended.after {
-                            hold_word = Some(word.to_string());
-                        }
                     }
-                    if hold_word.is_none()
-                        && budget_spent(c.budget, &st.key, &st.repo, &seen.all, &reg)
-                    {
-                        hold_word = Some("budget".to_string());
+                    let (word, reason) = self.hold_of(ctx, st, &seen.all, facts.after).await?;
+                    if let Some(word) = word {
+                        fields.push(("hold", text(word)));
                     }
-                    // RG-254-22: the machine hold and its reason, derived at read time as in
-                    // `shown` — after the budget and before the question, never stored.
-                    let mut hold_reason: Option<String> = None;
-                    if hold_word.is_none() {
-                        let waiting = waiting_for_start(&ctx.store, &reg, &seen.all, st).await?;
-                        let verdict = self.room_verdict(ctx, &seen.all, true).await?;
-                        if let Some((word, reason)) =
-                            anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))
-                        {
-                            hold_word = Some(word.to_string());
-                            hold_reason = Some(reason.as_str().to_string());
-                        }
-                    } else if hold_word.as_deref() == Some("machine") {
-                        hold_reason = self
-                            .room_verdict(ctx, &seen.all, true)
-                            .await?
-                            .map(|r| r.as_str().to_string());
-                    }
-                    if let Some(word) = hold_word {
-                        fields.push(("hold", text(&word)));
-                    }
-                    if let Some(reason) = hold_reason {
-                        fields.push(("hold_reason", text(&reason)));
+                    if let Some(reason) = reason {
+                        fields.push(("hold_reason", text(reason.as_str())));
                     }
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
@@ -4046,7 +4018,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         if !dirty.is_empty() {
             let why = format!(
-                "{}: uncommitted or untracked files: {}; commit them, or take a scratch file away with `git add <path>` then `git rm -f <path>`",
+                "{}: uncommitted or untracked files: {}; commit them, or take a scratch file away with `git add <path>` then `git rm -r -f <path>`",
                 by.copy,
                 dirty.join(", ")
             );
