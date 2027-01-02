@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anvil_core::{
-    Author, Cause, Change, Damage, DeviceId, LocalChange, Position, Seen, Stamp, Store, StoreError,
-    TargetKind, Watermark, Write, ready,
+    Author, Cause, Change, Damage, DeviceId, Field, LocalChange, Position, Seen, Stamp, Store,
+    StoreError, TargetKind, Watermark, Write, ready,
 };
 use anvil_sqlite::{Options, SqliteStore};
 use child::Child;
@@ -543,5 +543,55 @@ fn open_check_timing() {
         )
         .unwrap();
     }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn value_of(store: &SqliteStore, id: &str) -> Vec<u8> {
+    let all = ready(store.records("m", "c")).unwrap();
+    let (_, state) = all.iter().find(|(r, _)| r.id == id).unwrap();
+    match &state.fields[&Field("f".into())].change {
+        Change::Field { value, .. } => value.0.clone(),
+        Change::Delete => panic!("a field"),
+    }
+}
+
+#[test]
+fn a_category_is_rebuilt_once_while_the_store_does_not_change() {
+    let (dir, path) = build("memo-once");
+    let store = open(&path);
+    let first = ready(store.records("m", "c")).unwrap();
+    assert_eq!(ready(store.records("m", "c")).unwrap(), first);
+    assert_eq!(store.categories_rebuilt(), 1);
+    // another category is another entry, and does not push the first one out
+    assert_eq!(ready(store.records("m", "other")).unwrap(), vec![]);
+    assert_eq!(ready(store.records("m", "c")).unwrap(), first);
+    assert_eq!(store.categories_rebuilt(), 2);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_write_of_this_handle_or_of_another_is_read_at_once() {
+    let (dir, path) = build("memo-fresh");
+    let (store, other) = (open(&path), open(&path));
+    assert_eq!(value_of(&store, "a"), b"3");
+    ready(store.apply_local(1000, &[lc("a", "4")])).unwrap();
+    assert_eq!(value_of(&store, "a"), b"4");
+    ready(other.apply_local(1000, &[lc("a", "5")])).unwrap();
+    assert_eq!(value_of(&store, "a"), b"5");
+    assert_eq!(value_of(&other, "a"), b"5");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn damage_after_a_read_is_still_found_by_the_next_one() {
+    let (dir, path) = build("memo-damage");
+    let store = open(&path);
+    assert_eq!(value_of(&store, "a"), b"3");
+    raw(&path, "UPDATE writes SET field = x'ff' WHERE pos = 1;");
+    expect_corrupted(
+        ready(store.records("m", "c")).expect_err("a superseded row, damaged"),
+        &pos(1),
+        "after a read",
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
