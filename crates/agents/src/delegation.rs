@@ -115,7 +115,9 @@ pub struct Continued {
 /// quota row and before the runs row; RG-253-12 reads the permission and quota rows from the
 /// run's class (a quota end reads `quota` whatever the kept class, but a `permission` class
 /// outranks it) and RG-253-13 adds the question row after the budget row and before the runs
-/// row.
+/// row; RG-254-22 adds the machine row after the budget row and before the question row, the
+/// verdict passed in as a fact the way `budget_spent` is (the `machine` parameter, appended
+/// last so the existing call sites read unchanged but for the new argument).
 pub fn after_run(
     end: RunEnd,
     continued: Continued,
@@ -124,7 +126,9 @@ pub fn after_run(
     budget_spent: bool,
     question_waiting: bool,
     class: Class,
+    machine: Option<crate::room::Reason>,
 ) -> After {
+    let _ = machine;
     if end == RunEnd::Working || push_pending {
         return After::Nothing;
     }

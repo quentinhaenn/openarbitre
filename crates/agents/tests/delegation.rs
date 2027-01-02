@@ -857,6 +857,7 @@ fn row_1_a_working_run_changes_nothing() {
             false,
             false,
             Class::Unknown,
+            None,
         ),
         After::Nothing
     );
@@ -872,6 +873,7 @@ fn row_1_a_working_run_changes_nothing() {
             false,
             false,
             Class::Unknown,
+            None,
         ),
         After::Nothing
     );
@@ -885,6 +887,7 @@ fn row_1_a_working_run_changes_nothing() {
             false,
             false,
             Class::Unknown,
+            None,
         ),
         After::Continue
     );
@@ -902,6 +905,7 @@ fn row_2_a_waiting_question_or_push_changes_nothing() {
             false,
             false,
             Class::Unknown,
+            None,
         ),
         After::Nothing
     );
@@ -915,6 +919,7 @@ fn row_2_a_waiting_question_or_push_changes_nothing() {
             false,
             false,
             Class::Quota,
+            None,
         ),
         After::Nothing
     );
@@ -928,6 +933,7 @@ fn row_2_a_waiting_question_or_push_changes_nothing() {
             false,
             false,
             Class::Quota,
+            None,
         ),
         After::Hold("stopped")
     );
@@ -945,6 +951,7 @@ fn row_3_a_run_stopped_by_the_pilot_holds() {
             false,
             false,
             Class::Unknown,
+            None,
         ),
         After::Hold("stopped")
     );
@@ -958,6 +965,7 @@ fn row_3_a_run_stopped_by_the_pilot_holds() {
             false,
             false,
             Class::Quota,
+            None,
         ),
         After::Hold("stopped")
     );
@@ -975,6 +983,7 @@ fn row_4_a_quota_run_holds() {
             false,
             false,
             Class::Quota,
+            None,
         ),
         After::Hold("quota")
     );
@@ -991,6 +1000,7 @@ fn row_4_a_quota_run_holds() {
             false,
             false,
             Class::Quota,
+            None,
         ),
         After::Hold("quota")
     );
@@ -1008,6 +1018,7 @@ fn row_5_two_continuations_or_a_lost_last_one_hold() {
             false,
             false,
             Class::Unknown,
+            None,
         )
     };
     assert_eq!(
@@ -1041,6 +1052,7 @@ fn row_6_the_ended_runs_continue() {
                 false,
                 false,
                 Class::Unknown,
+                None,
             ),
             After::Continue,
             "{end:?}"
@@ -1398,6 +1410,7 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
             true,
             false,
             Class::Unknown,
+            None,
         )
     };
     // working or waiting still changes nothing, whatever the budget
@@ -1410,6 +1423,7 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
             true,
             false,
             Class::Unknown,
+            None,
         ),
         After::Nothing
     );
@@ -1422,6 +1436,7 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
             true,
             false,
             Class::Unknown,
+            None,
         ),
         After::Nothing
     );
@@ -1441,6 +1456,7 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
             false,
             false,
             Class::Unknown,
+            None,
         ),
         After::Continue
     );
@@ -1456,6 +1472,7 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
             false,
             false,
             Class::Unknown,
+            None,
         ),
         After::Hold("runs")
     );
@@ -1574,6 +1591,7 @@ fn the_class_rows_of_after_run() {
             spent,
             false,
             class,
+            None,
         )
     };
     // a needed denial holds permission, whatever the end word
@@ -1604,6 +1622,7 @@ fn the_class_rows_of_after_run() {
             false,
             false,
             Class::Permission,
+            None,
         ),
         After::Hold("stopped")
     );
@@ -1653,6 +1672,7 @@ fn the_question_row_of_after_run() {
             spent,
             true,
             class,
+            None,
         )
     };
     // a decision request waiting for the pilot's answer holds question
@@ -1682,6 +1702,7 @@ fn the_question_row_of_after_run() {
             false,
             true,
             Class::Reasoning,
+            None,
         ),
         After::Hold("stopped")
     );

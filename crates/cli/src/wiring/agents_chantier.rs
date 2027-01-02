@@ -335,6 +335,11 @@ fn show_out() -> Vec<Property> {
             false,
         ),
         word(
+            "hold_reason",
+            "The reason of the machine hold (memory, disk, processor or pressure, RG-254-21), absent otherwise.",
+            false,
+        ),
+        word(
             "why",
             "The why line of the session holding the current attempt (RG-253-9), absent when none.",
             false,
@@ -2816,10 +2821,43 @@ impl<R: anvil_core::Repo> Agents<R> {
         if hold_word.is_none() && budget_spent(st.rec.budget, &st.key, &st.repo, &seen.all, &reg) {
             hold_word = Some("budget".to_string());
         }
+        // RG-254-22: while the item waits for a start (an owed launch, a queued continuation
+        // or a pending push) and the gate answers no room, the hold reads machine with its
+        // reason — derived at read time from the current facts, never stored, after the budget
+        // and before the question; the word flickers with the load between ticks (da A7) and
+        // unknown facts serve no hold.
+        let mut hold_reason: Option<String> = None;
+        if hold_word.is_none() {
+            let mine = mine_of(&seen.all, &reg, st);
+            let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
+            let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
+            let waiting = anvil_agents::reconcile::owed(&st.rec, &holders).is_some()
+                || super::wake::pushes(&ctx.store).await?.iter().any(|p| {
+                    p.state == "pending" && ids.contains(&p.session.as_str())
+                });
+            let verdict = self.room_verdict(ctx, &seen.all, true).await?;
+            if let Some((word, reason)) =
+                anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))
+            {
+                hold_word = Some(word.to_string());
+                hold_reason = Some(reason.as_str().to_string());
+            }
+        } else if hold_word.as_deref() == Some("machine") {
+            // the machine row of after_run: the reason is the gate's current answer
+            hold_reason = self
+                .room_verdict(ctx, &seen.all, true)
+                .await?
+                .map(|r| r.as_str().to_string());
+        }
         if let Some(word) = hold_word
             && let Value::Object(o) = &mut out
         {
             o.insert("hold".into(), Value::Str(word));
+        }
+        if let Some(reason) = hold_reason
+            && let Value::Object(o) = &mut out
+        {
+            o.insert("hold_reason".into(), Value::Str(reason));
         }
         if let Some(what) = differs {
             facts.patch_changed = Some(Since { since: None });
@@ -3067,8 +3105,35 @@ impl<R: anvil_core::Repo> Agents<R> {
                     {
                         hold_word = Some("budget".to_string());
                     }
+                    // RG-254-22: the machine hold and its reason, derived at read time as in
+                    // `shown` — after the budget and before the question, never stored.
+                    let mut hold_reason: Option<String> = None;
+                    if hold_word.is_none() {
+                        let mine = mine_of(&seen.all, &reg, st);
+                        let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
+                        let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
+                        let waiting = anvil_agents::reconcile::owed(&st.rec, &holders).is_some()
+                            || super::wake::pushes(&ctx.store).await?.iter().any(|p| {
+                                p.state == "pending" && ids.contains(&p.session.as_str())
+                            });
+                        let verdict = self.room_verdict(ctx, &seen.all, true).await?;
+                        if let Some((word, reason)) =
+                            anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))
+                        {
+                            hold_word = Some(word.to_string());
+                            hold_reason = Some(reason.as_str().to_string());
+                        }
+                    } else if hold_word.as_deref() == Some("machine") {
+                        hold_reason = self
+                            .room_verdict(ctx, &seen.all, true)
+                            .await?
+                            .map(|r| r.as_str().to_string());
+                    }
                     if let Some(word) = hold_word {
                         fields.push(("hold", text(&word)));
+                    }
+                    if let Some(reason) = hold_reason {
+                        fields.push(("hold_reason", text(&reason)));
                     }
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));

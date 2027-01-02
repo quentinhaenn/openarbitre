@@ -177,6 +177,29 @@ impl TurnSettings {
     }
 }
 
+impl crate::room::MachineLimits {
+    /// From the stored texts of `memory_share_pct`, `session_memory_gb`, `disk_free_floor_gb`,
+    /// `load_per_core_max` and `pressure_max` of the pilot settings record; an absent or
+    /// invalid value reads as the default (RG-254-20).
+    // Stub: the stored values are ignored, the defaults always read.
+    pub fn from_texts(
+        memory_share_pct: Option<&str>,
+        session_memory_gb: Option<&str>,
+        disk_free_floor_gb: Option<&str>,
+        load_per_core_max: Option<&str>,
+        pressure_max: Option<&str>,
+    ) -> Self {
+        let _ = (
+            memory_share_pct,
+            session_memory_gb,
+            disk_free_floor_gb,
+            load_per_core_max,
+            pressure_max,
+        );
+        Self::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

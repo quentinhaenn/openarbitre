@@ -127,7 +127,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 out(
                     "skipped",
-                    "Owed launches not tried: backoff, terminal, tries_exhausted, blocked_by_session or legacy_unscoped.",
+                    "Owed launches not tried: backoff, terminal, tries_exhausted, blocked_by_session, machine_full or legacy_unscoped.",
                     rows(&["chantier", "why"]),
                 ),
                 out("lost", "Sessions marked lost.", string(None)),
@@ -147,6 +147,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "orphans",
                     "Processes of ended sessions: stopped orphans and report-only processes.",
                     rows(&["session", "pid", "verdict"]),
+                ),
+                prop(
+                    "freed",
+                    "Build folders given back at the tick: the copy and the bytes (RG-254-24).",
+                    true,
+                    list(Schema::Object(vec![
+                        word("copy", "The copy whose target folder was deleted.", true),
+                        prop("bytes", "Bytes freed.", true, int()),
+                    ])),
                 ),
                 prop(
                     "observation",
@@ -175,6 +184,9 @@ struct Gathered {
     unscoped: Vec<String>,
     /// Items whose budget is spent; no launch is planned, reported in skipped (RG-253-5).
     budget_spent: Vec<String>,
+    /// Items the machine has no room for; no launch is planned, reported in skipped with why
+    /// machine_full (RG-254-21).
+    machine_full: Vec<String>,
     /// Last good read of the tool when older than `D_OBSERVE_SECS` (RG-216-17).
     since: Option<u64>,
 }
@@ -344,6 +356,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let row = [("chantier", text(name)), ("why", text("budget_spent"))];
             rep.skipped.push(object(row));
         }
+        for name in &g.machine_full {
+            let row = [("chantier", text(name)), ("why", text("machine_full"))];
+            rep.skipped.push(object(row));
+        }
         for name in &g.unscoped {
             let row = [("chantier", text(name)), ("why", text(LEGACY_UNSCOPED))];
             rep.skipped.push(object(row));
@@ -351,6 +367,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         // ST-254 RG-254-4/5: the orphan sweep of the ended sessions, before the report
         let all = recs(&ctx.store).await?;
         let orphans = sweep_orphans(&data, &all);
+        // ST-254 RG-254-24: the build folders given back, beside the orphan sweep.
+        let freed = sweep_targets(&data, &all);
         let seen = [("available", Value::Bool(g.since.is_none()))];
         let since = g.since.map(|t| ("since", Value::Int(t as i64)));
         Ok(object([
@@ -363,6 +381,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("warnings", Value::List(rep.warnings)),
             ("merged_outside", strs(&rep.merged_outside)),
             ("orphans", Value::List(orphans)),
+            ("freed", Value::List(freed)),
             ("observation", object(seen.into_iter().chain(since))),
         ]))
     }
@@ -405,6 +424,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         let mut unscoped = Vec::new();
         let mut budget_spent_items = Vec::new();
+        let mut machine_full_items = Vec::new();
+        // RG-254-21: the room verdict of the tick, store-wide — no owed launch without room
+        // on the machine; the item is reported in skipped with why machine_full and nothing
+        // is stored against it, so the next tick plans the launch by itself once there is room.
+        let no_room = self.room_verdict(ctx, &all, true).await?.is_some();
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -437,13 +461,19 @@ impl<R: anvil_core::Repo> Agents<R> {
             if budget_spent {
                 budget_spent_items.push(row.name.clone());
             }
-            let owed = if budget_spent { None } else { owed };
+            if no_room {
+                machine_full_items.push(row.name.clone());
+            }
+            let owed = if budget_spent || no_room { None } else { owed };
             let launch = owed.and(owed_launch(&st.rec, &row.name, story.as_deref()));
             let open = !close_item(&stored_items, &st.decision).is_empty();
             items.push(ItemFacts {
                 key: row.key.clone(),
                 name: row.name.clone(),
                 owed,
+                // RG-254-23: when the current attempt's launch became owed (da A1: the `at`
+                // of the entry that started the attempt); absent sorts last in the wait order.
+                owed_since: anvil_agents::room::owed_since(&st.rec),
                 refused: (st.launch_refused.clone())
                     .filter(|r| r.valid_for(st.rec.attempt(), &holders, any_lost)),
                 decision_ok: decision_check(&st.rec, &st.decision, open),
@@ -509,6 +539,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             items: info,
             unscoped,
             budget_spent: budget_spent_items,
+            machine_full: machine_full_items,
             since,
         })
     }
@@ -981,4 +1012,35 @@ pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
         }
     }
     rows
+}
+
+/// The build folders given back of one run (ST-254 RG-254-24): the copies
+/// `anvil_agents::room::freed_candidates` answers from the per-session facts — the session has
+/// handed its phase over, or its run has ended and it is stopped; its run lease is free; no
+/// session of the same item is still running; git ignores `target` at the root of the copy
+/// (T-5: `git check-ignore` for the ignore fact), and the folder exists (da watch) — whose
+/// `<copy>/target` folder is deleted at the tick, the folder only, never the copy, its branch
+/// or any file git knows or would show, and nothing outside the copies Anvil created; the
+/// copies of items still running are never touched. Each row is `{"copy", "bytes"}`; the rows
+/// are the `freed` field of the report. This overrides the "one mechanism" clause of
+/// docs/decisions/build-dirs.md for `<copy>/target` of the copies Anvil created only (da A4).
+/// Stub: the hand-over, lease, item and ignore facts are not gathered yet, so no copy is a
+/// candidate, nothing is deleted and no row is reported.
+pub(super) fn sweep_targets(data: &Path, all: &[Rec]) -> Vec<Value> {
+    let facts: Vec<anvil_agents::room::FreedFacts> = all
+        .iter()
+        .map(|r| anvil_agents::room::FreedFacts {
+            copy: r.copy.clone(),
+            handed_over: false,
+            run_ended_stopped: r.state == Some(anvil_agents::session::State::Stopped),
+            lease_free: false,
+            item_running: true,
+            target_ignored: false,
+            target_exists: Path::new(&r.copy).join("target").is_dir(),
+        })
+        .collect();
+    // Stub: the deletion of <copy>/target is not written yet — the candidates' folders are
+    // left in place and no row is reported.
+    let _ = (data, anvil_agents::room::freed_candidates(&facts));
+    Vec::new()
 }

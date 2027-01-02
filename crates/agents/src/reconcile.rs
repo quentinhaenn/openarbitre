@@ -244,6 +244,9 @@ pub struct ItemFacts {
     pub key: String,
     pub name: String,
     pub owed: Option<u32>,
+    /// When the current attempt's launch became owed (RG-254-23, `room::owed_since`); absent
+    /// sorts last in the wait order.
+    pub owed_since: Option<u64>,
     /// Already valid for the current attempt.
     pub refused: Option<StoredRefusal>,
     pub decision_ok: DecisionCheck,
@@ -286,7 +289,8 @@ pub enum Action {
     MergedOutside { chantier: String },
 }
 
-/// RG-216-7: actions in the order of the rules 1 to 5, items by key, sessions by id.
+/// RG-216-7: actions in the order of the rules 1 to 5, items by key, sessions by id; RG-254-23:
+/// the owed launches are tried longest-waiting first, whatever the item name (`room::by_wait`).
 pub fn plan_reconcile(f: &Facts) -> Vec<Action> {
     let mut sessions: Vec<&SessionRow> = f.sessions.iter().collect();
     sessions.sort_by(|a, b| a.id.cmp(&b.id));
@@ -324,7 +328,13 @@ pub fn plan_reconcile(f: &Facts) -> Vec<Action> {
             });
         }
     }
-    for i in &items {
+    // RG-254-23: the owed launches in wait order (longest-waiting first, ties by key; the
+    // stub of `room::by_wait` is the name order, so nothing changes yet).
+    let mut launch_order: Vec<&ItemFacts> = items.iter().filter(|i| i.owed.is_some()).copied().collect();
+    launch_order.sort_by(|a, b| {
+        crate::room::by_wait((&a.key, a.owed_since), (&b.key, b.owed_since))
+    });
+    for i in launch_order {
         let Some(attempt) = i.owed else { continue };
         let go = f.caller == Caller::Pilot
             || i.refused.as_ref().is_none_or(|r| {

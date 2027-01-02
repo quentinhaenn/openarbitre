@@ -181,6 +181,7 @@ fn watch(claude: &ClaudeCode, tool_ref: &str, home: &str) -> Option<String> {
             o.status.as_deref(),
             o.state.as_deref(),
             o.waiting_for.as_deref(),
+            None,
         );
         println!("{:?}: {}", start.elapsed(), state.as_str());
         let settled = matches!(

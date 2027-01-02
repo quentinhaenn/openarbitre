@@ -86,3 +86,6 @@ name = "turn"
 
 [[test]]
 name = "orphan"
+
+[[test]]
+name = "room"

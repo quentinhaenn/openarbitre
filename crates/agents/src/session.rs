@@ -89,11 +89,18 @@ pub fn state_now(
 }
 
 /// State of one raw tool entry; `true` when the vocabulary is not known (rule "state vocabulary").
+/// `stored` is the session's stored state (RG-254-26, da A5): stopped by Anvil and observed
+/// idle reads stopped — never inactive again —, observed working reads working (a hand resume
+/// that works again reads live), an unknown word reads stopped (never reactivate on an
+/// unreadable word); absent from the listing reads as today.
+// Stub: the stored state is ignored.
 pub fn map_observation(
     status: Option<&str>,
     state: Option<&str>,
     waiting_for: Option<&str>,
+    stored: Option<State>,
 ) -> (State, bool) {
+    let _ = stored;
     let unknown = (State::Unknown, true);
     if matches!(state, Some("stopped" | "failed")) {
         return (State::Stopped, false);
@@ -403,6 +410,7 @@ pub fn plan_poll(sessions: &[Tracked], read: &Result<Vec<Observation>, ReadError
                 o.status.as_deref(),
                 o.state.as_deref(),
                 o.waiting_for.as_deref(),
+                s.state,
             ),
             None if matches!(s.state, Some(State::Stopped | State::NotFound)) => continue,
             None => (State::NotFound, false),

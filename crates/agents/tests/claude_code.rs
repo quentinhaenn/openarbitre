@@ -23,6 +23,7 @@ fn the_listing_fixture_maps_to_the_s7_states() {
                 o.status.as_deref(),
                 o.state.as_deref(),
                 o.waiting_for.as_deref(),
+                None,
             );
             (o.name.clone(), s, w)
         })
@@ -167,7 +168,7 @@ fn an_unknown_vocabulary_is_unknown_and_watched_not_dropped() {
     assert_eq!(all.len(), 1);
     let o = &all[0];
     assert_eq!(
-        map_observation(o.status.as_deref(), o.state.as_deref(), None),
+        map_observation(o.status.as_deref(), o.state.as_deref(), None, None),
         (State::Unknown, true)
     );
 }
