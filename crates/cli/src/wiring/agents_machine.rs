@@ -7,7 +7,9 @@
 
 use anvil_agents::room::{Machine, MachineFacts, MachineLimits, Reason};
 use anvil_agents::session::state_now;
-use anvil_core::{ActionDescriptor, ActionError, Context, ModuleStore, Output, Schema, Store, Value};
+use anvil_core::{
+    ActionDescriptor, ActionError, Context, ModuleStore, Output, Schema, Store, Value,
+};
 
 use super::session::{Rec, read_at, recs, settings};
 use super::*;
@@ -55,8 +57,16 @@ fn limits_rows() -> Vec<Property> {
             true,
             int(),
         ),
-        word("load_per_core_max", "Ceiling of processor load per core.", true),
-        word("pressure_max", "Worst pressure level a start fits under.", true),
+        word(
+            "load_per_core_max",
+            "Ceiling of processor load per core.",
+            true,
+        ),
+        word(
+            "pressure_max",
+            "Worst pressure level a start fits under.",
+            true,
+        ),
     ]
 }
 
@@ -74,7 +84,11 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
                     Schema::Object(vec![
                         word("total_memory_gb", "GB, or unknown.", true),
                         word("disk_free_gb", "GB of the data volume, or unknown.", true),
-                        word("load_per_core", "Processor load per core, or unknown.", true),
+                        word(
+                            "load_per_core",
+                            "Processor load per core, or unknown.",
+                            true,
+                        ),
                         word("pressure", "normal, high, critical or unknown.", true),
                     ]),
                 ),
@@ -134,7 +148,11 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
                             maximum: None,
                         },
                     ),
-                    word("load_per_core_max", "Ceiling of load per core, e.g. 1.5.", true),
+                    word(
+                        "load_per_core_max",
+                        "Ceiling of load per core, e.g. 1.5.",
+                        true,
+                    ),
                     prop(
                         "pressure_max",
                         "Worst pressure a start fits under: normal, high or critical.",
@@ -238,17 +256,19 @@ impl<R: anvil_core::Repo> Agents<R> {
                     ("disk_free_gb", Value::Str(gb(facts.disk_free_gb))),
                     (
                         "load_per_core",
-                        Value::Str(facts.load_per_core.map_or_else(
-                            || "unknown".to_string(),
-                            |l| l.to_string(),
-                        )),
+                        Value::Str(
+                            facts
+                                .load_per_core
+                                .map_or_else(|| "unknown".to_string(), |l| l.to_string()),
+                        ),
                     ),
                     (
                         "pressure",
-                        Value::Str(facts.pressure.map_or_else(
-                            || "unknown".to_string(),
-                            |p| p.as_str().to_string(),
-                        )),
+                        Value::Str(
+                            facts
+                                .pressure
+                                .map_or_else(|| "unknown".to_string(), |p| p.as_str().to_string()),
+                        ),
                     ),
                 ]),
             ),

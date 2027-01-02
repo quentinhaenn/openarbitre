@@ -34,13 +34,9 @@ impl Pressure {
 
     /// The level of a stored word; an absent or unknown word reads as no level.
     pub fn parse(s: &str) -> Option<Pressure> {
-        [
-            Pressure::Normal,
-            Pressure::High,
-            Pressure::Critical,
-        ]
-        .into_iter()
-        .find(|p| p.as_str() == s)
+        [Pressure::Normal, Pressure::High, Pressure::Critical]
+            .into_iter()
+            .find(|p| p.as_str() == s)
     }
 }
 

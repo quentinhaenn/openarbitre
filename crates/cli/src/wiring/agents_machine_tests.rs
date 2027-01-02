@@ -364,7 +364,11 @@ fn an_item_waiting_for_a_start_reads_hold_machine_with_its_reason() {
     *m.facts.borrow_mut() = roomy();
     let show = f.run(SHOW, &[("chantier", C)], &[]).expect("show");
     assert_eq!(txt(&show, "hold"), "");
-    assert_eq!(f.field("chantier", C, "hold"), "", "the hold is never stored");
+    assert_eq!(
+        f.field("chantier", C, "hold"),
+        "",
+        "the hold is never stored"
+    );
 }
 
 // ---- RG-254-25: agents.machine.show ----
@@ -374,7 +378,10 @@ fn an_item_waiting_for_a_start_reads_hold_machine_with_its_reason() {
 fn machine_show_is_a_read_open_to_the_same_callers_as_show() {
     let (f, _m) = machine_world("rg254-show-gate", MachineFacts::default());
     let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
-    let a = all.iter().find(|a| a.name == MACHINE_SHOW).expect("declared");
+    let a = all
+        .iter()
+        .find(|a| a.name == MACHINE_SHOW)
+        .expect("declared");
     // green against the stub: the descriptor is plumbing
     assert!(!a.pilot_only && !a.mutating, "{a:?}");
 }
@@ -446,7 +453,16 @@ fn a_handed_over_copy_gives_its_target_folder_back_at_the_tick() {
     git(&["init", "-q"]);
     std::fs::write(copy.join(".gitignore"), "target/\n").unwrap();
     git(&["add", ".gitignore"]);
-    git(&["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "i"]);
+    git(&[
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-q",
+        "-m",
+        "i",
+    ]);
     std::fs::create_dir_all(copy.join("target")).unwrap();
     std::fs::write(copy.join("target").join("built.o"), "o").unwrap();
     let out = reconcile(&f, By::System);

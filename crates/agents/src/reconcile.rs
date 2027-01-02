@@ -330,10 +330,10 @@ pub fn plan_reconcile(f: &Facts) -> Vec<Action> {
     }
     // RG-254-23: the owed launches in wait order (longest-waiting first, ties by key; the
     // stub of `room::by_wait` is the name order, so nothing changes yet).
-    let mut launch_order: Vec<&ItemFacts> = items.iter().filter(|i| i.owed.is_some()).copied().collect();
-    launch_order.sort_by(|a, b| {
-        crate::room::by_wait((&a.key, a.owed_since), (&b.key, b.owed_since))
-    });
+    let mut launch_order: Vec<&ItemFacts> =
+        items.iter().filter(|i| i.owed.is_some()).copied().collect();
+    launch_order
+        .sort_by(|a, b| crate::room::by_wait((&a.key, a.owed_since), (&b.key, b.owed_since)));
     for i in launch_order {
         let Some(attempt) = i.owed else { continue };
         let go = f.caller == Caller::Pilot

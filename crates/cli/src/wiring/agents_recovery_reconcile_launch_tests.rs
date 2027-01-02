@@ -47,6 +47,9 @@ fn plant_refusal(f: &Fx, id: &str, attempt: u32, tries: u32, at: u64, not_before
 #[test]
 fn owed_launches_are_tried_longest_waiting_first_whatever_the_name() {
     let (f, _faulty) = world("rl-wait-order", &[]);
+    // world() opens "c" owed and older than anything this test opens; hand it over so only
+    // "b" and "a" owe a launch (c waits for the pilot, as in the thirty-days test)
+    f.hand_over(C, "planner");
     // two owed items: "b" started its attempt long before "a", though its name sorts after
     f.open("b", "planner").unwrap();
     f.clock.advance(10_000);

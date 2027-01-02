@@ -118,6 +118,9 @@ pub struct Continued {
 /// row; RG-254-22 adds the machine row after the budget row and before the question row, the
 /// verdict passed in as a fact the way `budget_spent` is (the `machine` parameter, appended
 /// last so the existing call sites read unchanged but for the new argument).
+// The rows are independent facts passed in one by one; the sealed tests call the function
+// positionally, so the arguments stay flat (RG-254-22).
+#[allow(clippy::too_many_arguments)]
 pub fn after_run(
     end: RunEnd,
     continued: Continued,

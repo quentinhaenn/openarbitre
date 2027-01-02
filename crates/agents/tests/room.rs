@@ -2,7 +2,7 @@
 //! Red until the coder writes the rules; each test is tagged `// CTDD: RG-254-<n>` directly
 //! above `#[test]`. The facts are given, never the real machine.
 
-use anvil_agents::chantier::{Chantier, Entry, Spec, State as P};
+use anvil_agents::chantier::{Chantier, Spec};
 use anvil_agents::delegation::{After, Class, Continued, after_run};
 use anvil_agents::provider::RunEnd;
 use anvil_agents::reconcile::{
@@ -81,7 +81,11 @@ fn a_start_fits_while_every_fact_is_within_its_limit() {
     // red against the stub: the memory of the running sessions plus one more crosses the share
     // 16 GB total, 50 % share = 8 GB, sessions of 4 GB: two running plus one more does not fit
     assert_eq!(fits(&roomy(), &defaults(), 2, true), Err(Reason::Memory));
-    assert_eq!(fits(&roomy(), &defaults(), 1, true), Ok(()), "two in total fit");
+    assert_eq!(
+        fits(&roomy(), &defaults(), 1, true),
+        Ok(()),
+        "two in total fit"
+    );
     assert_eq!(fits(&roomy(), &defaults(), 2, false), Ok(()), "no one more");
 }
 
@@ -98,7 +102,11 @@ fn the_first_failing_check_wins_in_the_order_memory_disk_processor_pressure() {
     f.load_per_core = Some(1.6);
     assert_eq!(fits(&f, &defaults(), 0, true), Err(Reason::Processor));
     f.load_per_core = Some(1.5);
-    assert_eq!(fits(&f, &defaults(), 0, true), Ok(()), "at the ceiling fits");
+    assert_eq!(
+        fits(&f, &defaults(), 0, true),
+        Ok(()),
+        "at the ceiling fits"
+    );
     // pressure over the max
     f.pressure = Some(Pressure::Critical);
     assert_eq!(fits(&f, &defaults(), 0, true), Err(Reason::Pressure));
@@ -170,17 +178,17 @@ fn the_machine_row_of_after_run_sits_after_the_budget_and_before_the_question() 
         )
     };
     // red against the stub: the verdict is ignored
-    assert_eq!(row(false, false, Some(Reason::Memory)), After::Hold("machine"));
+    assert_eq!(
+        row(false, false, Some(Reason::Memory)),
+        After::Hold("machine")
+    );
     // the budget precedes the machine
     assert_eq!(
         row(true, false, Some(Reason::Memory)),
         After::Hold("budget")
     );
     // the machine precedes the question
-    assert_eq!(
-        row(false, true, Some(Reason::Disk)),
-        After::Hold("machine")
-    );
+    assert_eq!(row(false, true, Some(Reason::Disk)), After::Hold("machine"));
     // no room fact: as today
     assert_eq!(row(false, true, None), After::Hold("question"));
     assert_eq!(row(false, false, None), After::Continue);
@@ -192,9 +200,10 @@ fn the_machine_row_of_after_run_sits_after_the_budget_and_before_the_question() 
 #[test]
 fn the_wait_order_is_longest_waiting_first_whatever_the_name() {
     use std::cmp::Ordering::*;
-    // red against the stub: the name order, whatever the wait
-    assert_eq!(by_wait(("b", Some(100)), ("a", Some(200))), Greater);
-    assert_eq!(by_wait(("a", Some(200)), ("b", Some(100))), Less);
+    // red against the stub: the name order, whatever the wait — the longer wait (the smaller
+    // owed_since) sorts first, whatever the name
+    assert_eq!(by_wait(("b", Some(100)), ("a", Some(200))), Less);
+    assert_eq!(by_wait(("a", Some(200)), ("b", Some(100))), Greater);
     // ties by key
     assert_eq!(by_wait(("b", Some(100)), ("a", Some(100))), Greater);
     assert_eq!(by_wait(("a", Some(100)), ("b", Some(100))), Less);
@@ -230,7 +239,11 @@ fn facts(items: Vec<ItemFacts>) -> Facts {
 #[test]
 fn the_plan_launches_in_wait_order_not_name_order() {
     // through the production path: plan_reconcile emits the Launch actions
-    let f = facts(vec![item("a", Some(200)), item("b", Some(100)), item("c", None)]);
+    let f = facts(vec![
+        item("a", Some(200)),
+        item("b", Some(100)),
+        item("c", None),
+    ]);
     let plan = plan_reconcile(&f);
     let launches: Vec<&str> = plan
         .iter()
@@ -240,41 +253,53 @@ fn the_plan_launches_in_wait_order_not_name_order() {
         })
         .collect();
     // red against the stub: the name order a, b, c
-    assert_eq!(launches, vec!["b", "a", "c"], "longest-waiting first, absent last");
+    assert_eq!(
+        launches,
+        vec!["b", "a", "c"],
+        "longest-waiting first, absent last"
+    );
 }
 
 // CTDD: RG-254-23
 #[test]
 fn owed_since_reads_the_entry_that_started_the_current_attempt() {
     // da A1: the `at` of the last created/validated/resumed/reopened/amended entry — the same
-    // table Chantier::attempt reads; red against the stub, which reads none.
-    let mut c = Chantier::create(&[Spec::new("sheet", &["planner"], true)], "pilot", 1000);
+    // table Chantier::attempt reads; bound.rs pins the attempt as that entry's position in the
+    // history. Built through the production paths so the expectations cannot drift from
+    // bound.rs; red against the stub, which reads none.
+    let specs = [
+        Spec::new("sheet", &["planner"], true),
+        Spec::new("code", &["codeur"], true),
+    ];
+    let c = Chantier::create(&specs, "pilot", 1000);
     assert_eq!(c.attempt(), 1);
-    assert_eq!(owed_since(&c), Some(1000), "the created entry starts attempt 1");
-    // a submitted entry does not start an attempt
-    c.history.push(Entry {
-        at: 2000,
-        kind: "submitted".into(),
-        phase: "sheet".into(),
-        by: "s-1".into(),
-        attempt: 1,
-        ..Entry::default()
-    });
+    assert_eq!(
+        owed_since(&c),
+        Some(1000),
+        "the created entry starts attempt 1"
+    );
+    // a submitted entry starts no attempt
+    let c = c.submit("planner", "s-1", 2000).unwrap().next;
+    assert_eq!(c.attempt(), 1, "a submit starts no attempt (bound.rs)");
     assert_eq!(owed_since(&c), Some(1000));
-    // a validated entry starts attempt 2
-    c.history.push(Entry {
-        at: 3000,
-        kind: "validated".into(),
-        phase: "sheet".into(),
-        by: "pilot".into(),
-        attempt: 2,
-        ..Entry::default()
-    });
-    assert_eq!(c.attempt(), 2);
-    assert_eq!(owed_since(&c), Some(3000));
+    // a validated entry starts the next attempt: [created, submitted, validated] reads
+    // attempt 3, the position of the validated entry (bound.rs)
+    let c = c.decide("validate", 3000).unwrap().next;
+    assert_eq!(c.attempt(), 3);
+    assert_eq!(
+        owed_since(&c),
+        Some(3000),
+        "the validated entry starts the code attempt"
+    );
     // no current phase: none
-    let mut done = Chantier::create(&[Spec::new("sheet", &["planner"], true)], "pilot", 1000);
-    done.phases[0].state = P::Validated;
+    let done = Chantier::create(&[Spec::new("sheet", &["planner"], true)], "pilot", 1000)
+        .submit("planner", "s-1", 2000)
+        .unwrap()
+        .next
+        .decide("validate", 3000)
+        .unwrap()
+        .next;
+    assert_eq!(done.attempt(), 0, "no phase is current (bound.rs)");
     assert_eq!(owed_since(&done), None);
 }
 
@@ -296,7 +321,10 @@ fn freed(copy: &str) -> FreedFacts {
 #[test]
 fn a_copy_is_a_candidate_only_when_every_fact_allows_it() {
     // red against the stub: no copy is ever a candidate
-    assert_eq!(freed_candidates(&[freed("/c/one")]), vec!["/c/one".to_string()]);
+    assert_eq!(
+        freed_candidates(&[freed("/c/one")]),
+        vec!["/c/one".to_string()]
+    );
     // the run ended and it is stopped: the other branch of the disjunction
     let mut f = freed("/c/two");
     f.handed_over = false;
@@ -308,10 +336,34 @@ fn a_copy_is_a_candidate_only_when_every_fact_allows_it() {
     assert_eq!(freed_candidates(&[f]), Vec::<String>::new());
     // each fact forbids alone
     for (name, bad) in [
-        ("lease", FreedFacts { lease_free: false, ..freed("/c/x") }),
-        ("item running", FreedFacts { item_running: true, ..freed("/c/x") }),
-        ("not ignored", FreedFacts { target_ignored: false, ..freed("/c/x") }),
-        ("no target folder", FreedFacts { target_exists: false, ..freed("/c/x") }),
+        (
+            "lease",
+            FreedFacts {
+                lease_free: false,
+                ..freed("/c/x")
+            },
+        ),
+        (
+            "item running",
+            FreedFacts {
+                item_running: true,
+                ..freed("/c/x")
+            },
+        ),
+        (
+            "not ignored",
+            FreedFacts {
+                target_ignored: false,
+                ..freed("/c/x")
+            },
+        ),
+        (
+            "no target folder",
+            FreedFacts {
+                target_exists: false,
+                ..freed("/c/x")
+            },
+        ),
     ] {
         assert_eq!(freed_candidates(&[bad]), Vec::<String>::new(), "{name}");
     }
@@ -335,8 +387,14 @@ fn the_show_aggregation_serves_the_verdict_and_each_held_item() {
     assert_eq!(
         view.held,
         vec![
-            HeldWait { item: "st-1".into(), reason: Reason::Memory },
-            HeldWait { item: "st-2".into(), reason: Reason::Memory },
+            HeldWait {
+                item: "st-1".into(),
+                reason: Reason::Memory
+            },
+            HeldWait {
+                item: "st-2".into(),
+                reason: Reason::Memory
+            },
         ]
     );
     // the facts and the limits are served as given

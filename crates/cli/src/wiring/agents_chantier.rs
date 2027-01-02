@@ -2832,9 +2832,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
             let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
             let waiting = anvil_agents::reconcile::owed(&st.rec, &holders).is_some()
-                || super::wake::pushes(&ctx.store).await?.iter().any(|p| {
-                    p.state == "pending" && ids.contains(&p.session.as_str())
-                });
+                || super::wake::pushes(&ctx.store)
+                    .await?
+                    .iter()
+                    .any(|p| p.state == "pending" && ids.contains(&p.session.as_str()));
             let verdict = self.room_verdict(ctx, &seen.all, true).await?;
             if let Some((word, reason)) =
                 anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))
@@ -3113,9 +3114,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                         let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
                         let ids: Vec<&str> = mine.iter().map(|r| r.id.as_str()).collect();
                         let waiting = anvil_agents::reconcile::owed(&st.rec, &holders).is_some()
-                            || super::wake::pushes(&ctx.store).await?.iter().any(|p| {
-                                p.state == "pending" && ids.contains(&p.session.as_str())
-                            });
+                            || super::wake::pushes(&ctx.store)
+                                .await?
+                                .iter()
+                                .any(|p| p.state == "pending" && ids.contains(&p.session.as_str()));
                         let verdict = self.room_verdict(ctx, &seen.all, true).await?;
                         if let Some((word, reason)) =
                             anvil_agents::room::machine_hold(waiting, verdict.map_or(Ok(()), Err))

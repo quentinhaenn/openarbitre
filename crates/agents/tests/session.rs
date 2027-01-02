@@ -494,11 +494,14 @@ fn the_poll_writes_no_update_for_a_stopped_session_observed_idle() {
     // red against the stub: the poll writes inactive over stopped, so the reconciliation
     // re-stops the session at every tick
     assert_eq!(
-        plan_poll(&[t.clone()], &Ok(vec![obs("r", ("idle", "done", ""))])),
+        plan_poll(
+            std::slice::from_ref(&t),
+            &Ok(vec![obs("r", ("idle", "done", ""))])
+        ),
         vec![]
     );
     // absent from the listing: as today, an ended session stays ended
-    assert_eq!(plan_poll(&[t.clone()], &Ok(vec![])), vec![]);
+    assert_eq!(plan_poll(std::slice::from_ref(&t), &Ok(vec![])), vec![]);
     // observed working reads live again: the update is written
     let ups = plan_poll(&[t], &Ok(vec![obs("r", ("busy", "blocked", ""))]));
     assert_eq!(ups.len(), 1, "{ups:?}");
