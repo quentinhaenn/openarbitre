@@ -177,6 +177,8 @@ struct Gathered {
     budget_spent: Vec<String>,
     /// Last good read of the tool when older than `D_OBSERVE_SECS` (RG-216-17).
     since: Option<u64>,
+    /// Whether a work item is live (`live().is_ok()`) (RG-254-7).
+    live_item: bool,
 }
 
 #[derive(Default)]
@@ -209,14 +211,14 @@ pub(super) fn warning_message(id: &str) -> &'static str {
 impl<R: anvil_core::Repo> Agents<R> {
     /// ST-254 RG-254-7: whether the tick is quiet — nothing to deliver and nothing to sweep.
     /// Reads only the already-open `ctx.store`; the quiet case opens the store zero times.
-    /// Quiet means: no work item, no running session, no armed resuming session, no pending
-    /// push, no late alert.
+    /// Quiet means: no live work item, no running session, no armed resuming session, no
+    /// pending push, no late alert.
     async fn is_quiet<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         g: &Gathered,
     ) -> Result<bool, ActionError> {
-        if !g.facts.items.is_empty() {
+        if g.live_item {
             return Ok(false);
         }
         let now = ctx.clock.now();
@@ -316,8 +318,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         // report, outside any lock this run holds (the pushes take their own).
         self.continue_ended(ctx).await?;
         // ST-254 RG-254-7: a quiet tick does no work beyond noticing it. Quiet means: no
-        // work item, no running session, no armed resuming session, no pending push, no
-        // late alert. All of these are read from the already-open `ctx.store`, so the quiet
+        // live work item, no running session, no armed resuming session, no pending push,
+        // no late alert. All of these are read from the already-open `ctx.store`, so the quiet
         // case opens the store zero times.
         if !self.is_quiet(ctx, &g).await? {
             self.deliver_questions(ctx, run_reviews.as_ref()).await?;
@@ -405,6 +407,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         let mut unscoped = Vec::new();
         let mut budget_spent_items = Vec::new();
+        let mut live_item = false;
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -455,6 +458,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     _ => None,
                 },
             });
+            live_item |= st.rec.live().is_ok();
             chantiers.push((row.key.clone(), st.repo.clone(), st.rec));
             info.insert(row.key, (row.name, st.repo, launch));
         }
@@ -510,6 +514,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             unscoped,
             budget_spent: budget_spent_items,
             since,
+            live_item,
         })
     }
 

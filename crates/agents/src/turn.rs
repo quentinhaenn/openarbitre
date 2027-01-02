@@ -33,18 +33,6 @@ pub fn lock_paths(data: &Path, lanes: usize) -> Vec<PathBuf> {
     (0..lanes).map(|n| lock_path(data, n)).collect()
 }
 
-/// The lowest free lane (RG-254-1): the first `n` whose lock is not taken, `None` when all
-/// are taken.
-pub fn first_free(free: &[bool]) -> Option<usize> {
-    free.iter().position(|taken| !taken)
-}
-
-/// Whether a cargo under the marker takes no turn (RG-254-1): the marker is present in its
-/// environment.
-pub fn marked(value: Option<&str>) -> bool {
-    value.is_some()
-}
-
 /// The environment the holder sets on the execed cargo (RG-254-1): the marker.
 pub fn holder_env() -> [(&'static str, &'static str); 1] {
     [(MARKER, "1")]
