@@ -130,10 +130,11 @@ fn try_take_lane(path: &Path) -> LaneTake {
 }
 
 /// Takes the lowest free lane of `lanes` under `data`, writing the waiting message on
-/// `stderr` and polling at the tick while every lane is taken (RG-254-1). The returned file
-/// is held open; dropping it gives the turn back.
+/// `stderr` once (the first time every lane is taken) and polling at the tick while every
+/// lane is taken (RG-254-1). The returned file is held open; dropping it gives the turn back.
 fn take_lowest(data: &Path, lanes: usize, stderr: &mut dyn Write) -> Result<Lane, String> {
     let paths = rules::lock_paths(data, lanes);
+    let mut said = false;
     loop {
         for path in &paths {
             match try_take_lane(path) {
@@ -147,8 +148,11 @@ fn take_lowest(data: &Path, lanes: usize, stderr: &mut dyn Write) -> Result<Lane
                 LaneTake::Error(e) => return Err(e),
             }
         }
-        let _ = stderr.write_all(rules::WAITING.as_bytes());
-        let _ = stderr.flush();
+        if !said {
+            let _ = stderr.write_all(rules::WAITING.as_bytes());
+            let _ = stderr.flush();
+            said = true;
+        }
         std::thread::sleep(TICK);
     }
 }
