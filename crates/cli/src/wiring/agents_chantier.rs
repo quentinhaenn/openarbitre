@@ -3571,9 +3571,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok((out, step.next, st.repo))
     }
 
-    /// The push of a note (ST-52 RG-ST52-9): to the orchestrator of `project` when it has a live
-    /// one, else to the live session of this work item that handed the phase over, else nothing
-    /// (the note stays in the history). The launcher must be able to push.
+    /// The push of a note to the live orchestrator of `project` (RG-252-11), else nothing: the
+    /// note stays in the history. The launcher must be able to push.
     async fn note_push<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -3583,8 +3582,6 @@ impl<R: anvil_core::Repo> Agents<R> {
         after: &Chantier,
         now: u64,
     ) -> Result<Sent, ActionError> {
-        let before = &st.rec;
-        let reg = scope::Registry(ctx.projects);
         let none = Sent::default();
         let Some(e) = after
             .history
@@ -3597,17 +3594,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Ok(none);
         }
         let all = recs(&ctx.store).await?;
-        let submitter = before.submitter(&e.phase).and_then(|who| {
-            all.iter().find(|r| {
-                r.id == who && scope::works_for(&reg, r, &st.key, &st.repo) && !r.released
-            })
-        });
-        let (rec, to) = match of_project(&all, project) {
-            Some(o) => (o, "orchestrator"),
-            None => match submitter {
-                Some(s) => (s, "submitter"),
-                None => return Ok(none),
-            },
+        let Some(rec) = of_project(&all, project) else {
+            return Ok(none);
         };
         let key = push_key(&st.key, "changes", &now.to_string());
         let said = format!(
@@ -3619,7 +3607,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(Sent {
             writes,
             push: key,
-            to,
+            to: "orchestrator",
         })
     }
 

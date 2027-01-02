@@ -366,11 +366,11 @@ export function Approval({ note, setNote, ...p }: Props & { note: string; setNot
         {w.changes && (
           <div className="space-y-1 border-t border-line pt-3">
             <textarea
-              aria-label="Note for the session that handed this over"
+              aria-label="Note for the session that starts this phase again"
               rows={3}
               maxLength={NOTE_MAX}
               value={note}
-              placeholder="Note for the session that handed this over (optional)"
+              placeholder="Note for the session that starts this phase again (optional)"
               onChange={(e) => setNote(e.target.value)}
               className="w-full rounded-md border border-line-strong px-2.5 py-2 text-sm"
             />
