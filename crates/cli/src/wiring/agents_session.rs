@@ -2220,6 +2220,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         let data = self.data()?;
         let all = recs(&ctx.store).await?;
         let now = ctx.clock.now();
+        let tool_refs: BTreeMap<String, String> = all
+            .iter()
+            .filter_map(|r| Some((r.id.clone(), r.tool_ref.clone()?)))
+            .collect();
         let sessions = all.into_iter().map(|r| {
             let tracked = Tracked {
                 id: r.id,
@@ -2248,6 +2252,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             async |batch| {
                 let mut writes = Vec::new();
                 for (id, pending) in batch {
+                    // RG-253-2: a session that stops keeps the figures of the run it ended.
+                    if let Some((State::Stopped | State::Inactive, _)) = pending.state
+                        && let Some(tool_ref) = tool_refs.get(&id)
+                    {
+                        writes.extend(keep_write(&id, &self.launcher.report(tool_ref)));
+                    }
                     writes.extend(record(CAT, &id, poll_fields(pending)));
                 }
                 ctx.store.apply(&writes).await.map_err(map_apply)?;
