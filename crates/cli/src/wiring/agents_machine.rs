@@ -236,7 +236,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (cfg, at, now) = (settings(&ctx.store).await?, read_at(&data), ctx.clock.now());
         Ok(all
             .iter()
-            .filter(|r| !r.released && state_now(r.state, at, now, cfg.a_session_ms).live())
+            .filter(|r| !r.released && state_now(r.state, at, now, cfg.a_session_ms).takes_memory())
             .count())
     }
 

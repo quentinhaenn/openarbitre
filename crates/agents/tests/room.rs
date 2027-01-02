@@ -131,7 +131,20 @@ fn the_first_failing_check_wins_in_the_order_memory_disk_processor_pressure() {
     all.disk_free_gb = Some(0);
     all.load_per_core = Some(9.0);
     all.pressure = Some(Pressure::Critical);
-    assert_eq!(fits(&all, &defaults(), 0, true), Err(Reason::Memory));
+    assert_eq!(fits(&all, &defaults(), 1, true), Err(Reason::Memory));
+}
+
+// CTDD: RG-254-21
+#[test]
+fn the_first_session_is_never_refused_for_memory() {
+    // 4 GB of 7 is above the half: a small machine still runs one session, never two
+    let mut small = roomy();
+    small.total_memory_gb = Some(7);
+    assert_eq!(fits(&small, &defaults(), 0, true), Ok(()));
+    assert_eq!(fits(&small, &defaults(), 1, true), Err(Reason::Memory));
+    // the other facts still bind it
+    small.disk_free_gb = Some(19);
+    assert_eq!(fits(&small, &defaults(), 0, true), Err(Reason::Disk));
 }
 
 // CTDD: RG-254-21
@@ -323,10 +336,8 @@ fn freed(copy: &str) -> FreedFacts {
         copy: copy.into(),
         handed_over: true,
         run_ended_stopped: false,
-        lease_free: true,
-        item_running: false,
+        in_use: false,
         target_ignored: true,
-        target_exists: true,
     }
 }
 
@@ -350,16 +361,9 @@ fn a_copy_is_a_candidate_only_when_every_fact_allows_it() {
     // each fact forbids alone
     for (name, bad) in [
         (
-            "lease",
+            "in use",
             FreedFacts {
-                lease_free: false,
-                ..freed("/c/x")
-            },
-        ),
-        (
-            "item running",
-            FreedFacts {
-                item_running: true,
+                in_use: true,
                 ..freed("/c/x")
             },
         ),
@@ -367,13 +371,6 @@ fn a_copy_is_a_candidate_only_when_every_fact_allows_it() {
             "not ignored",
             FreedFacts {
                 target_ignored: false,
-                ..freed("/c/x")
-            },
-        ),
-        (
-            "no target folder",
-            FreedFacts {
-                target_exists: false,
                 ..freed("/c/x")
             },
         ),
@@ -395,7 +392,7 @@ fn the_show_aggregation_serves_the_verdict_and_each_held_item() {
     // no room: the verdict names the reason and each waiting item is held with it
     let mut full = roomy();
     full.total_memory_gb = Some(4);
-    let view = shown(full, defaults(), 0, &waiting);
+    let view = shown(full, defaults(), 1, &waiting);
     assert_eq!(view.verdict, Err(Reason::Memory));
     assert_eq!(
         view.held,

@@ -31,11 +31,11 @@ fn roomy() -> MachineFacts {
     }
 }
 
-/// The facts of a machine with no room for one more session: 4 GB total, 50 % share = 2 GB,
-/// one session estimated at 4 GB. Every other fact unknown, and unknown never blocks.
+/// The facts of a machine with no room for any session: its disk is full. Every other fact
+/// unknown, and unknown never blocks.
 fn full() -> MachineFacts {
     MachineFacts {
-        total_memory_gb: Some(4),
+        disk_free_gb: Some(0),
         ..MachineFacts::default()
     }
 }
@@ -236,7 +236,11 @@ fn a_hand_launch_is_refused_machine_full_naming_the_reason() {
         .expect_err("the hand launch is refused");
     // red against the stub: the launch runs
     assert_eq!(e.id(), anvil_agents::room::MACHINE_FULL);
-    assert!(e.message().contains("memory"), "{}", e.message());
+    assert!(e.message().contains("disk"), "{}", e.message());
+    // the refusal says where the figures and the limits are
+    for name in [MACHINE_SHOW, MACHINE_LIMITS_SET] {
+        assert!(e.message().contains(name), "{}", e.message());
+    }
     // a hand launch stores no refusal
     assert_eq!(f.field("chantier", C, "launch_refused_id"), "");
 }
@@ -252,7 +256,7 @@ fn a_hand_resume_is_refused_the_same_way() {
         .expect_err("the hand resume is refused");
     // red against the stub: the resume runs
     assert_eq!(e.id(), anvil_agents::room::MACHINE_FULL);
-    assert!(e.message().contains("memory"), "{}", e.message());
+    assert!(e.message().contains("disk"), "{}", e.message());
 }
 
 // CTDD: RG-254-21
@@ -300,7 +304,7 @@ fn an_ended_run_queues_no_continuation_while_the_machine_is_full() {
     // the hold reads machine with its reason (RG-254-22)
     let show = f.run(SHOW, &[("chantier", C)], &[]).expect("show");
     assert_eq!(txt(&show, "hold"), "machine");
-    assert_eq!(txt(&show, "hold_reason"), "memory");
+    assert_eq!(txt(&show, "hold_reason"), "disk");
     // once there is room, the next tick queues the continuation by itself
     *m.facts.borrow_mut() = roomy();
     reconcile(&f, By::System);
@@ -308,6 +312,50 @@ fn an_ended_run_queues_no_continuation_while_the_machine_is_full() {
     assert_eq!(ps.len(), 1, "{ps:?}");
     assert_eq!(ps[0].1, "continue");
     assert_eq!(ps[0].2, "pending");
+}
+
+// CTDD: RG-254-21 RG-254-22
+#[test]
+fn finished_sessions_that_idle_hold_nobody() {
+    // 16 GB, half shared, 4 GB each: room for two
+    let (f, _m) = machine_world("rg254-idle", roomy());
+    f.up_to(C, 3);
+    grant_delegation(&f, C);
+    plant_session(&f, "s-1", C, "codeur", "vibe", "inactive");
+    f.sim.set_report("an-s-1", run_report(RunEnd::Finished, 1));
+    // two sessions of other items finished their run and wait for the pilot
+    for id in ["s-2", "s-3"] {
+        plant_session(&f, id, C, "planner", "vibe", "inactive");
+        f.put_field("session", id, "chantier", "other");
+    }
+    let out = reconcile(&f, By::System);
+    let ps = pushes_of(&f, "s-1");
+    assert_eq!(ps.len(), 1, "its own end does not hold it: {out:?}");
+    assert_eq!(ps[0].1, "continue");
+}
+
+// CTDD: RG-254-22 RG-254-25
+#[test]
+fn the_held_items_are_those_that_show_holds() {
+    let (f, _m) = machine_world("rg254-same-hold", full());
+    // c: its run ended and may not continue; d: a push waits for a session that works
+    f.up_to(C, 3);
+    grant_delegation(&f, C);
+    plant_session(&f, "s-1", C, "codeur", "vibe", "stopped");
+    f.sim.set_report("an-s-1", run_report(RunEnd::Finished, 1));
+    f.open("d", "planner").unwrap();
+    plant_session(&f, "s-2", "d", "planner", "vibe", "active");
+    f.run(SEND, &[("id", "s-2"), ("text", "hi")], &[])
+        .expect("the push is queued");
+    let hold = |c: &str| {
+        let show = f.run(SHOW, &[("chantier", c)], &[]).expect("show");
+        txt(&show, "hold")
+    };
+    assert_eq!(hold(C), "machine");
+    assert_eq!(hold("d"), "", "a session that works waits for no room");
+    let out = f.run(MACHINE_SHOW, &[], &[]).expect("the read");
+    let held: Vec<String> = rows(&out, "held").iter().map(|h| txt(h, "item")).collect();
+    assert_eq!(held, [C]);
 }
 
 // CTDD: RG-254-21
@@ -352,14 +400,14 @@ fn an_item_waiting_for_a_start_reads_hold_machine_with_its_reason() {
     let show = f.run(SHOW, &[("chantier", C)], &[]).expect("show");
     // red against the stub: no hold is derived
     assert_eq!(txt(&show, "hold"), "machine");
-    assert_eq!(txt(&show, "hold_reason"), "memory");
+    assert_eq!(txt(&show, "hold_reason"), "disk");
     let list = f.run(LIST, &[], &[]).expect("list");
     let row = rows(&list, "chantiers")
         .iter()
         .find(|r| txt(r, "chantier") == C)
         .expect("the item is listed");
     assert_eq!(txt(row, "hold"), "machine");
-    assert_eq!(txt(row, "hold_reason"), "memory");
+    assert_eq!(txt(row, "hold_reason"), "disk");
     // once there is room, the derived hold clears by itself (never stored, da A7)
     *m.facts.borrow_mut() = roomy();
     let show = f.run(SHOW, &[("chantier", C)], &[]).expect("show");
@@ -394,8 +442,8 @@ fn machine_show_serves_the_facts_the_limits_the_verdict_and_the_held_items() {
     let out = f.run(MACHINE_SHOW, &[], &[]).expect("the read");
     // the facts, each unknown marked
     let facts = get(&out, "facts").expect("facts");
-    assert_eq!(txt(facts, "total_memory_gb"), "4");
-    assert_eq!(txt(facts, "disk_free_gb"), "unknown");
+    assert_eq!(txt(facts, "total_memory_gb"), "unknown");
+    assert_eq!(txt(facts, "disk_free_gb"), "0");
     assert_eq!(txt(facts, "load_per_core"), "unknown");
     assert_eq!(txt(facts, "pressure"), "unknown");
     // the limits
@@ -404,12 +452,12 @@ fn machine_show_serves_the_facts_the_limits_the_verdict_and_the_held_items() {
     assert_eq!(get(limits, "session_memory_gb"), Some(&Value::Int(4)));
     assert_eq!(txt(limits, "pressure_max"), "high");
     // red against the stub: everything fits and no item is held
-    assert_eq!(txt(&out, "verdict"), "memory");
+    assert_eq!(txt(&out, "verdict"), "disk");
     let held = rows(&out, "held");
     assert_eq!(held.len(), 1, "{held:?}");
     assert_eq!(txt(&held[0], "item"), C);
     assert_eq!(txt(&held[0], "hold"), "machine");
-    assert_eq!(txt(&held[0], "reason"), "memory");
+    assert_eq!(txt(&held[0], "reason"), "disk");
     // once there is room, the verdict reads fits and nothing is held
     *m.facts.borrow_mut() = roomy();
     let out = f.run(MACHINE_SHOW, &[], &[]).expect("the read");
@@ -465,6 +513,46 @@ fn a_stopped_session_that_may_be_continued_keeps_its_build_folder() {
         "nothing continues it: {out:?}"
     );
     assert!(held.join("target").exists(), "it may continue: {out:?}");
+}
+
+// CTDD: RG-254-24
+#[test]
+fn a_handed_over_copy_gives_its_folder_back_while_the_next_phase_works() {
+    let (f, _m) = machine_world("rg254-next-phase", roomy());
+    f.up_to(C, 3);
+    plant_session(&f, "s-1", C, "skeleton", "vibe", "stopped");
+    f.put_field("session", "s-1", "attempt", "3");
+    plant_session(&f, "s-2", C, "codeur", "vibe", "active");
+    f.sim.script("an-s-2", 0, "busy", "", "");
+    let (old, held) = (built_copy(&f, "s-1"), built_copy(&f, "s-2"));
+    let out = reconcile(&f, By::System);
+    assert!(!old.join("target").exists(), "its phase is over: {out:?}");
+    assert!(held.join("target").exists(), "it works: {out:?}");
+}
+
+// CTDD: RG-254-24
+#[test]
+fn a_session_resumed_during_the_sweep_keeps_its_build_folder() {
+    let (f, _m) = machine_world("rg254-sweep-race", roomy());
+    let f = std::rc::Rc::new(f);
+    f.up_to(C, 3);
+    plant_session(&f, "s-1", C, "skeleton", "vibe", "stopped");
+    f.put_field("session", "s-1", "attempt", "1");
+    plant_session(&f, "s-2", C, "codeur", "vibe", "stopped");
+    let copy = built_copy(&f, "s-1");
+    // the pilot resumes it between the facts and the deletion
+    let seen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (g, count) = (f.clone(), seen.clone());
+    f.agents.set_seam(move |at| {
+        if at == "freeing" {
+            count.set(count.get() + 1);
+            g.put_field("session", "s-1", "state", "active");
+        }
+    });
+    let out = reconcile(&f, By::System);
+    assert_eq!(seen.get(), 1, "one candidate: {out:?}");
+    assert!(copy.join("target").join("built.o").exists(), "{out:?}");
+    assert!(rows(&out, "freed").is_empty(), "{out:?}");
 }
 
 // CTDD: RG-254-21

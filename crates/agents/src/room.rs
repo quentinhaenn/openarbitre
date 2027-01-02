@@ -197,17 +197,12 @@ pub struct FreedFacts {
     pub copy: String,
     /// The session has handed its phase over.
     pub handed_over: bool,
-    /// Its run has ended and it is stopped.
+    /// Its run has ended, it is stopped and nothing may continue it.
     pub run_ended_stopped: bool,
-    /// Its run lease is free.
-    pub lease_free: bool,
-    /// A session of the same item is still running.
-    pub item_running: bool,
+    /// A run of the session works in the copy, or is about to.
+    pub in_use: bool,
     /// Git ignores `target` at the root of the copy.
     pub target_ignored: bool,
-    /// The `target` folder exists at the root of the copy (da watch: the candidates are bound
-    /// to copies whose target folder exists).
-    pub target_exists: bool,
 }
 
 /// RG-254-24: the copies whose build folder may be deleted — the session has handed its phase
@@ -219,13 +214,7 @@ pub struct FreedFacts {
 pub fn freed_candidates(sessions: &[FreedFacts]) -> Vec<String> {
     sessions
         .iter()
-        .filter(|f| {
-            (f.handed_over || f.run_ended_stopped)
-                && f.lease_free
-                && !f.item_running
-                && f.target_ignored
-                && f.target_exists
-        })
+        .filter(|f| (f.handed_over || f.run_ended_stopped) && !f.in_use && f.target_ignored)
         .map(|f| f.copy.clone())
         .collect()
 }

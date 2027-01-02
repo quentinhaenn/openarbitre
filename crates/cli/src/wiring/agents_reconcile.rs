@@ -940,11 +940,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 copy: r.copy.clone(),
                 handed_over,
                 run_ended_stopped,
-                lease_free,
-                item_running,
+                in_use: !lease_free || item_running,
                 target_ignored: maybe && target_ignored(&r.copy),
-                // the loop's filter keeps only the copies whose build folder exists
-                target_exists: true,
             });
         }
         let mut rows = Vec::new();

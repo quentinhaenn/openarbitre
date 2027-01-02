@@ -950,21 +950,17 @@ fn a_code_submit_refuses_a_dirty_or_untracked_copy_but_not_an_ignored_file() {
     assert_eq!(e.id(), "copy_not_clean", "{}", e.message());
     // an untracked file
     let (f, copy, _s, _h) = code_world("proof-untracked", LIB_OK);
-    copy.write("crates/a/src/extra.rs", "pub fn g() {}\n");
+    copy.write("crates/a/extra/g.rs", "pub fn g() {}\n");
     let e = submit_code(&f).expect_err("an untracked file");
     assert_eq!(e.id(), "copy_not_clean", "{}", e.message());
     // a session that may not delete files reads how to take one away with what it may run
     let message = e.message().to_string();
-    for remedy in [
-        "crates/a/src/extra.rs",
-        "git add <path>",
-        "git rm -f <path>",
-    ] {
+    for remedy in ["crates/a/extra/", "git add <path>", "git rm -r -f <path>"] {
         assert!(message.contains(remedy), "{remedy}: {message}");
     }
     for args in [
-        &["add", "crates/a/src/extra.rs"][..],
-        &["rm", "-q", "-f", "crates/a/src/extra.rs"][..],
+        &["add", "crates/a/extra/"][..],
+        &["rm", "-q", "-r", "-f", "crates/a/extra/"][..],
     ] {
         let out = std::process::Command::new("git")
             .args(args)

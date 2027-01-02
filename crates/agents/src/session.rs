@@ -48,6 +48,12 @@ impl State {
         .find(|x| x.as_str() == s)
     }
 
+    /// Whether the session is estimated to take memory (RG-254-21).
+    // Stub: every live session.
+    pub fn takes_memory(self) -> bool {
+        self.live()
+    }
+
     /// Counts toward the cap: anything not stopped or not found (`unknown` included).
     pub fn live(self) -> bool {
         !matches!(self, State::Stopped | State::NotFound)

@@ -83,8 +83,9 @@ fn every_state_follows_every_state() {
             let got = plan_poll(&[t], &Ok(vec![o]));
             // `unknown` is a vocabulary failure: it sets the watched flag, so it is a change
             // even from `unknown`.
-            // a stopped session reads live again only when the tool shows it working (RG-254-26)
-            let want = if from == State::Stopped && to != State::Active {
+            // a stopped session reads live again only when the tool shows it alive (RG-254-26)
+            let alive = matches!(to, State::Active | State::WaitingPermission);
+            let want = if from == State::Stopped && !alive {
                 State::Stopped
             } else {
                 to
@@ -449,6 +450,17 @@ fn one_alert_per_entry_into_the_question_wait_and_leaving_rearms_it() {
     assert_eq!(Alert::QuestionWait.as_str(), "question waiting");
 }
 
+// CTDD: RG-254-21
+#[test]
+fn a_session_whose_run_has_ended_takes_no_memory() {
+    for state in [State::Active, State::WaitingPermission, State::Unknown] {
+        assert!(state.takes_memory(), "{state:?}");
+    }
+    for state in [State::Inactive, State::Stopped, State::NotFound] {
+        assert!(!state.takes_memory(), "{state:?}");
+    }
+}
+
 // ---- RG-254-26: a stopped session stays stopped ----
 
 // CTDD: RG-254-26
@@ -470,6 +482,16 @@ fn a_session_stopped_by_anvil_reads_stopped_when_the_tool_reports_it_idle() {
     assert_eq!(
         map_observation(Some("busy"), Some("blocked"), None, stopped),
         (State::Active, false)
+    );
+    // a prompt proves it is alive: resumed by hand in the tool, it waits for a permission
+    assert_eq!(
+        map_observation(
+            Some("waiting"),
+            Some("blocked"),
+            Some("permission prompt"),
+            stopped
+        ),
+        (State::WaitingPermission, false)
     );
     // an unknown word reads stopped: never reactivate on an unreadable word
     assert_eq!(
