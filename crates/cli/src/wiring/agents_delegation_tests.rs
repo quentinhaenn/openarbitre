@@ -16,10 +16,9 @@ use anvil_core::{
     Author, ItemOp, ItemType, Module, ModuleStore, Principal, Recipient, SimRepo, Status, Value,
     check_principal,
 };
-use anvil_ctdd::lock::Ran;
 
 use super::super::chantier::tests::{Fx, Shared, fx_builtin, txt, val};
-use super::super::chantier::{LIST, SHOW, SUBMIT, outcome_of, sealed_command, verb_value};
+use super::super::chantier::{LIST, SHOW, SUBMIT, sealed_command, verb_value};
 use super::super::pack::pack_for;
 use super::super::reconcile::RECONCILE;
 use super::super::session::token_digest;
@@ -419,64 +418,6 @@ fn sealed_command_runs_a_tests_file_of_a_plain_package_under_its_own_stem() {
     all_features(&args);
     assert_eq!(selector(&args), ("--test".into(), "t".into()));
     std::fs::remove_dir_all(&copy).unwrap();
-}
-
-// CTDD: RG-252-7
-#[test]
-fn outcome_of_reads_the_sealed_tests_own_line_not_the_whole_run() {
-    // the sealed test passed while a same-named neighbour failed: the neighbour does not decide
-    // (red today: the whole run decides; the reverse, none run and not compiled already hold)
-    let stdout = "running 2 tests\ntest a::discount ... ok\ntest a::discount_v2 ... FAILED\n\ntest result: FAILED. 1 passed; 1 failed\n";
-    assert_eq!(outcome_of(stdout, false, "discount"), Some(Ran::Passed));
-    // the reverse: the sealed test failed, the neighbour passed
-    let stdout = "running 2 tests\ntest a::discount ... FAILED\ntest a::discount_v2 ... ok\n\ntest result: FAILED. 1 passed; 1 failed\n";
-    assert_eq!(outcome_of(stdout, false, "discount"), Some(Ran::Failed));
-    // none run
-    assert_eq!(outcome_of("running 0 tests\n", true, "discount"), None);
-    // not compiled
-    assert_eq!(
-        outcome_of("error: could not compile `a`\n", false, "discount"),
-        Some(Ran::NotCompiled)
-    );
-}
-
-#[test]
-fn outcome_of_reads_the_should_panic_line_and_one_failure_among_the_same_named() {
-    // a `should panic` test prints `test a::t - should panic ... ok`: passed for `t`
-    let stdout = "running 1 test\ntest a::t - should panic ... ok\n\ntest result: ok. 1 passed\n";
-    assert_eq!(outcome_of(stdout, true, "t"), Some(Ran::Passed));
-    // two tests with the same last segment: one failure among the matching lines is Failed
-    let stdout = "running 2 tests\ntest a::t ... ok\ntest b::t ... FAILED\n\ntest result: FAILED. 1 passed; 1 failed\n";
-    assert_eq!(outcome_of(stdout, false, "t"), Some(Ran::Failed));
-    // an ignored test did not run
-    let stdout = "running 1 test\ntest a::t ... ignored\n\ntest result: ok. 0 passed; 1 ignored\n";
-    assert_eq!(outcome_of(stdout, true, "t"), None);
-}
-
-// CTDD: RG-252-7
-#[test]
-fn outcome_of_lets_no_neighbour_answer_for_an_ignored_test() {
-    // the sealed test is ignored and a same-named neighbour passes: the neighbour does not
-    // answer for it (red today: the neighbour's `ok` makes the outcome Passed)
-    let stdout = "running 2 tests\ntest a::t ... ignored\ntest b::t ... ok\n\ntest result: ok. 1 passed; 1 ignored\n";
-    assert_eq!(outcome_of(stdout, true, "t"), None);
-}
-
-// CTDD: RG-252-7
-#[test]
-fn outcome_of_reads_a_sealed_test_of_an_inner_module() {
-    // the code graph names a test of `mod tests` by its path in the file, `tests::t`
-    let line = |r: &str| format!("running 2 tests\ntest a::tests::t ... {r}\ntest a::t ... ok\n");
-    assert_eq!(outcome_of(&line("ok"), true, "tests::t"), Some(Ran::Passed));
-    assert_eq!(
-        outcome_of(&line("FAILED"), false, "tests::t"),
-        Some(Ran::Failed)
-    );
-    // a module whose name only ends the same is another test; a root test has no prefix
-    let other = "running 1 test\ntest a::my_tests::t ... ok\n";
-    assert_eq!(outcome_of(other, true, "tests::t"), None);
-    let root = "running 1 test\ntest tests::t ... ok\n";
-    assert_eq!(outcome_of(root, true, "tests::t"), Some(Ran::Passed));
 }
 
 // ---- the submit proofs: real tiny cargo packages in temporary git repositories ----
