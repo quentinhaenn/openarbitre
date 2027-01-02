@@ -206,9 +206,18 @@ pub async fn check_submit<L: Default>(
             if let Some(head) = item.handed_over("skeleton") {
                 let cited = cited_of(sheet, num);
                 if !cited.is_empty() {
-                    outcome
-                        .findings
-                        .extend(violations(head, &cited, &named).map_err(precheck_failed)?);
+                    let mut found = violations(head, &cited, &named).map_err(precheck_failed)?;
+                    // a file the pilot is asked about is not also refused as outside the sheet
+                    if asks_pilot {
+                        found.retain(|v| {
+                            !(v.rule == "file_outside"
+                                && outcome
+                                    .warnings
+                                    .iter()
+                                    .any(|w| w.rule == "file_not_planned" && w.file == v.file))
+                        });
+                    }
+                    outcome.findings.extend(found);
                 }
             }
         }

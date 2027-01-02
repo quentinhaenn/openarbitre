@@ -255,14 +255,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
     }
 
-    fn review_of(&self, pr: &str) -> Result<OfPr, String> {
-        self.reading(None, |r| r.of(pr))
-    }
-
-    /// `review_of` on the run's shared store (ST-254 RG-254-6): a read of the same run
-    /// opens no second store.
-    fn review_of_run(&self, run: &StoreReviews, pr: &str) -> Result<OfPr, String> {
-        self.reading(Some(run), |r| r.of(pr))
+    /// The review of `pr`, on the run's shared store when the caller has one (ST-254
+    /// RG-254-6): a read of the same run opens no second store.
+    fn review_of(&self, run: Option<&StoreReviews>, pr: &str) -> Result<OfPr, String> {
+        self.reading(run, |r| r.of(pr))
     }
 
     /// Every pull request Review knows, with what it holds; `None` when it cannot be listed.
@@ -277,38 +273,17 @@ impl<R: anvil_core::Repo> Agents<R> {
         &self,
         run: Option<&StoreReviews>,
     ) -> Option<Vec<(String, Result<OfPr, String>)>> {
-        match &self.reviews {
-            Some(r) => {
-                let prs = r.prs().ok()?;
-                Some(
-                    prs.into_iter()
-                        .map(|p| {
-                            let of = r.of(&p);
-                            (p, of)
-                        })
-                        .collect(),
-                )
-            }
-            None => {
-                let owned;
-                let reviews = match run {
-                    Some(r) => r,
-                    None => {
-                        owned = StoreReviews::at(super::store_path().ok()?);
-                        &owned
-                    }
-                };
-                let prs = reviews.prs().ok()?;
-                Some(
-                    prs.into_iter()
-                        .map(|p| {
-                            let of = reviews.of(&p);
-                            (p, of)
-                        })
-                        .collect(),
-                )
-            }
-        }
+        self.reading(run, |r| {
+            let prs = r.prs()?;
+            Ok(prs
+                .into_iter()
+                .map(|p| {
+                    let of = r.of(&p);
+                    (p, of)
+                })
+                .collect())
+        })
+        .ok()
     }
 
     /// The listed pull request of each work item without a review, when there is one alone
@@ -502,7 +477,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Ok(());
         }
         // ponytail: one read per work item with a review; cache per call if `list` gets slow
-        let of = match self.review_of(&as_locator(&st.rec.review)) {
+        let of = match self.review_of(None, &as_locator(&st.rec.review)) {
             Ok(of) => of,
             Err(_) => {
                 facts.rejections = Rejections::Unknown { since: None };
@@ -571,10 +546,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         if matches!(route(&all_claims(ctx).await?, &pr), Route::Unrouted) {
             return Ok(cited(&st, &BTreeMap::new()));
         }
-        let of = match run {
-            Some(r) => self.review_of_run(r, &pr),
-            None => self.review_of(&pr),
-        };
+        let of = self.review_of(run, &pr);
         let summaries = of.as_ref().map(|o| o.summaries.clone()).unwrap_or_default();
         let mut out = cited(&st, &summaries);
         let Ok(of) = of else {
@@ -632,7 +604,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 continue;
             }
             let of = self
-                .review_of(&as_locator(&c.pr))
+                .review_of(None, &as_locator(&c.pr))
                 .map_err(|why| ActionError::refusal("review_unreadable", why))?;
             let at = format!("cites[{i}]");
             match of.revisions.get(decision) {
@@ -704,7 +676,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         let unreadable = |why| ActionError::refusal("review_unreadable", why);
         let knows = |of: &OfPr| of.known.iter().any(|k| k == request);
-        if !knows(&self.review_of(&pr).map_err(unreadable)?) {
+        if !knows(&self.review_of(None, &pr).map_err(unreadable)?) {
             let all = self.all_reviews().unwrap_or_default();
             let other = all.iter().any(|(_, of)| of.as_ref().is_ok_and(knows));
             return Err(if other {

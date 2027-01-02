@@ -4183,14 +4183,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let why = format!("a session of {name} predates the attempt count: end it first");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }
-            // One session per attempt: a session of the current attempt holds it, unless
-            // the work item is delegated and the session has ended — under a delegation an
-            // ended session of the attempt is continued by a `continue` push (RG-252-8),
-            // never by a new launch, and its kept class feeds the failed passes (RG-253-12).
-            if mine().any(|(r, _)| {
-                r.attempt == Some(attempt)
-                    && !(st.rec.delegated() && matches!(r.lifecycle(), Lifecycle::Ended(_)))
-            }) {
+            // One session per attempt: a session of the current attempt holds it, ended or not.
+            if mine().any(|(r, _)| r.attempt == Some(attempt)) {
                 let why = format!("attempt {attempt} of {name}{HAS_SESSION}");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }

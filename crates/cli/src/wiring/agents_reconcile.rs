@@ -146,7 +146,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 out(
                     "orphans",
                     "Processes of ended sessions: stopped orphans and report-only processes.",
-                    rows(&["session", "pid", "verdict"]),
+                    rows(&["session", "pid", "verdict", "outcome"]),
                 ),
                 prop(
                     "observation",
@@ -212,7 +212,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// ST-254 RG-254-7: whether the tick is quiet — nothing to deliver and nothing to sweep.
     /// Reads only the already-open `ctx.store`; the quiet case opens the store zero times.
     /// Quiet means: no live work item, no running session, no armed resuming session, no
-    /// pending push, no late alert.
+    /// pending push.
     async fn is_quiet<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -233,13 +233,6 @@ impl<R: anvil_core::Repo> Agents<R> {
                 && now.saturating_sub(at) < 300_000
             {
                 return Ok(false);
-            }
-            // a late alert keeps the tick working
-            for (kind, at) in &r.alerts {
-                let at: u64 = (*at).max(0) as u64;
-                if kind == "push" && now.saturating_sub(at) > 60_000 {
-                    return Ok(false);
-                }
             }
         }
         // a pending push keeps the tick working
@@ -318,9 +311,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         // report, outside any lock this run holds (the pushes take their own).
         self.continue_ended(ctx).await?;
         // ST-254 RG-254-7: a quiet tick does no work beyond noticing it. Quiet means: no
-        // live work item, no running session, no armed resuming session, no pending push,
-        // no late alert. All of these are read from the already-open `ctx.store`, so the quiet
-        // case opens the store zero times.
+        // live work item, no running session, no armed resuming session, no pending push.
+        // All of these are read from the already-open `ctx.store`, so the quiet case opens
+        // the store zero times.
         if !self.is_quiet(ctx, &g).await? {
             self.deliver_questions(ctx, run_reviews.as_ref()).await?;
         }
@@ -437,7 +430,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             // in skipped with why budget_spent.
             let budget_spent =
                 super::chantier::budget_spent(st.rec.budget, &st.key, &st.repo, &all, &reg);
-            if budget_spent {
+            if budget_spent && owed.is_some() {
                 budget_spent_items.push(row.name.clone());
             }
             let owed = if budget_spent { None } else { owed };
@@ -911,7 +904,8 @@ fn process_cwd(pid: i64) -> Option<PathBuf> {
 /// da A1: never the group, re-verified before each signal), a process meeting one condition
 /// only is reported and never signalled, and a process whose group matches no record is never
 /// touched. Each classification is a row `{"session", "pid", "verdict"}` with verdict
-/// `orphan` or `report_only`; the rows are the `orphans` field of the report.
+/// `orphan` or `report_only`; an orphan row adds `outcome` (`PidStop`). The rows are the
+/// `orphans` field of the report.
 pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
     let mut rows = Vec::new();
     for rec in all {
@@ -963,11 +957,12 @@ pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
                             orphan::classify(&l, &record) == orphan::Verdict::Orphan
                         })
                     };
-                    let _ = orphan::stop_pid(pid, &still);
+                    let outcome = orphan::stop_pid(pid, &still);
                     rows.push(object([
                         ("session", text(&rec.id)),
                         ("pid", Value::Int(pid)),
                         ("verdict", text("orphan")),
+                        ("outcome", text(outcome.as_str())),
                     ]));
                 }
                 orphan::Verdict::ReportOnly => {

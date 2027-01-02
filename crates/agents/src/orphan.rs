@@ -106,6 +106,16 @@ pub enum PidStop {
     Unverified,
 }
 
+impl PidStop {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PidStop::Stopped => "stopped",
+            PidStop::Survives => "survives",
+            PidStop::Unverified => "unverified",
+        }
+    }
+}
+
 /// Arguments of `kill -SIG <pid>`; none for `pid <= 1` (never init, never a broadcast).
 /// No `--` separator: the BSD `kill` of macOS does not need it for a plain pid, and the
 /// per-pid form is the one the sweep signals (da A1).
