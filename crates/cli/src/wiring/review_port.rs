@@ -91,6 +91,7 @@ impl StoreReviews {
 
     /// The store opened once for one reconciliation run (ST-254 RG-254-6): the store is
     /// opened now and every read shares this handle.
+    #[allow(dead_code)] // the run wiring passes one instance; `at` is the lazy path
     pub(crate) fn open(path: PathBuf) -> Result<Self, ActionError> {
         let store = open_existing(&path)?;
         Ok(Self {

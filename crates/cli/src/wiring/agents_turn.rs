@@ -25,6 +25,7 @@ const TICK: Duration = Duration::from_millis(50);
 /// PATH lookup — with `turn`, the store (da A5: the shim embeds `--store`, it is written per
 /// `<data>`) and `cargo`, then the arguments. `turn` is the first word after the anvil path
 /// so `turn_if_asked` sees it before parsing.
+#[allow(dead_code)] // written by the session launch wiring, not yet wired
 pub fn shim_script(anvil: &Path, store: &Path) -> String {
     format!(
         "#!/bin/sh\nexec {} turn --store {} cargo \"$@\"\n",
@@ -58,6 +59,7 @@ pub struct Lane {
     /// The lock file, held open by the holder.
     pub file: File,
     /// The lock file path, for the report and the tests.
+    #[allow(dead_code)] // read by the tests and the report wiring
     pub path: PathBuf,
 }
 
@@ -103,10 +105,10 @@ enum LaneTake {
 
 fn try_take_lane(path: &Path) -> LaneTake {
     let un = |e: std::io::Error| LaneTake::Error(format!("{}: {e}", path.display()));
-    if let Some(dir) = path.parent() {
-        if let Err(e) = std::fs::create_dir_all(dir) {
-            return un(e);
-        }
+    if let Some(dir) = path.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        return un(e);
     }
     let file = match OpenOptions::new()
         .create(true)
@@ -256,7 +258,10 @@ pub fn run(args: &[&str]) -> u8 {
     // exec replaces this process, and the kernel gives the turn back when the cargo ends
     let _lane = prepared.lane;
     let err = cmd.exec();
-    eprintln!("anvil turn: cannot exec {}: {err}", prepared.program.display());
+    eprintln!(
+        "anvil turn: cannot exec {}: {err}",
+        prepared.program.display()
+    );
     1
 }
 
@@ -281,6 +286,7 @@ fn read_turn_lanes(store: &Path) -> Option<usize> {
 /// sealed REF-01 test stays) and sets the held marker of `anvil_agents::turn::holder_env` on
 /// its cargo, so a nested cargo takes no turn. While every lane is taken, the waiting message
 /// goes to `stderr` and the call polls at the lease tick, as `prepare` does.
+#[allow(dead_code)] // wired into run_sealed by the hand-over wiring
 pub fn hold_lane(data: &Path, lanes: usize, stderr: &mut dyn Write) -> Result<Lane, String> {
     take_lowest(data, lanes, stderr)
 }

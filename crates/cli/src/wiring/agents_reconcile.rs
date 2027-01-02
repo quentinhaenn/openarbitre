@@ -210,7 +210,11 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// Reads only the already-open `ctx.store`; the quiet case opens the store zero times.
     /// Quiet means: no work item, no running session, no armed resuming session, no pending
     /// push, no late alert.
-    async fn is_quiet<S: Store>(&self, ctx: &Context<'_, S>, g: &Gathered) -> Result<bool, ActionError> {
+    async fn is_quiet<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gathered,
+    ) -> Result<bool, ActionError> {
         if !g.facts.items.is_empty() {
             return Ok(false);
         }
@@ -222,10 +226,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 return Ok(false);
             }
             // an armed resuming session keeps the tick working
-            if let Some(at) = r.resuming {
-                if now.saturating_sub(at) < 300_000 {
-                    return Ok(false);
-                }
+            if let Some(at) = r.resuming
+                && now.saturating_sub(at) < 300_000
+            {
+                return Ok(false);
             }
             // a late alert keeps the tick working
             for (kind, at) in &r.alerts {
@@ -828,13 +832,6 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 }
 
-/// A live process of a recorded group, as the sweep sees it (da A9).
-struct GroupProc {
-    pid: i64,
-    command: String,
-    cwd: Option<PathBuf>,
-}
-
 /// Lists the processes of the process group `pgid`: `pgrep -g <pgid>` gives the pids, and
 /// `ps -p <pid> -o command=` gives each command line. Each row is `(pid, command)`.
 fn list_group_processes(pgid: i64) -> Vec<(i64, String)> {
@@ -880,9 +877,7 @@ fn process_cwd(pid: i64) -> Option<PathBuf> {
         return None;
     };
     let text = String::from_utf8_lossy(&out.stdout);
-    let path = text
-        .lines()
-        .find_map(|line| line.strip_prefix('n'))?;
+    let path = text.lines().find_map(|line| line.strip_prefix('n'))?;
     if path.is_empty() {
         return None;
     }
