@@ -9,6 +9,7 @@ use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use anvil_agents::turn as rules;
@@ -20,18 +21,59 @@ pub const TURN: &str = "turn";
 /// The poll tick while every lane is taken, as `lease.rs` uses for its own waits.
 const TICK: Duration = Duration::from_millis(50);
 
+/// Single-quotes one path for the shim script, an embedded quote closed and reopened
+/// (`'` → `'\''`), so a folder name holding spaces or a quote survives (the data folder of
+/// macOS sits under `Application Support`).
+fn sh_quote(p: &Path) -> String {
+    format!("'{}'", p.to_string_lossy().replace('\'', "'\\''"))
+}
+
 /// The shim script Anvil writes as `<data>/turn/cargo` (RG-254-1): it execs the absolute
 /// path of the running anvil — `std::env::current_exe` when the shim is written, never a
 /// PATH lookup — with `turn`, the store (da A5: the shim embeds `--store`, it is written per
 /// `<data>`) and `cargo`, then the arguments. `turn` is the first word after the anvil path
 /// so `turn_if_asked` sees it before parsing.
-#[allow(dead_code)] // written by the session launch wiring, not yet wired
 pub fn shim_script(anvil: &Path, store: &Path) -> String {
     format!(
         "#!/bin/sh\nexec {} turn --store {} cargo \"$@\"\n",
-        anvil.display(),
-        store.display()
+        sh_quote(anvil),
+        sh_quote(store)
     )
+}
+
+/// Writes the shim of `<data>/turn/cargo` (RG-254-1): the folder and the file 0700, the
+/// script from `shim_script` naming this anvil (`current_exe`, never a PATH lookup) and
+/// `store`, by a temporary file then a rename, so a session that starts reads a whole
+/// script. Called before a launch and before a resume, so the shim always names the
+/// running anvil.
+pub fn write_shim(data: &Path, store: &Path) -> std::io::Result<()> {
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+    let turn = data.join("turn");
+    std::fs::create_dir_all(&turn)?;
+    std::fs::set_permissions(&turn, std::fs::Permissions::from_mode(0o700))?;
+    let anvil = std::env::current_exe()?;
+    let tmp = turn.join(format!(
+        ".cargo-{}-{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let written = (|| {
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o700)
+            .open(&tmp)?;
+        f.write_all(shim_script(&anvil, store).as_bytes())
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    let shim = turn.join("cargo");
+    std::fs::rename(&tmp, &shim)?;
+    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o700))?;
+    Ok(())
 }
 
 /// The real cargo further in PATH, past the shim folder (RG-254-1): the first `cargo` of the
@@ -58,8 +100,8 @@ pub fn real_cargo(path: &OsStr, shim_dir: &Path) -> Option<PathBuf> {
 pub struct Lane {
     /// The lock file, held open by the holder.
     pub file: File,
-    /// The lock file path, for the report and the tests.
-    #[allow(dead_code)] // read by the tests and the report wiring
+    /// The lock file path, for the tests.
+    #[allow(dead_code)] // read by the tests only
     pub path: PathBuf,
 }
 
@@ -290,7 +332,6 @@ fn read_turn_lanes(store: &Path) -> Option<usize> {
 /// sealed REF-01 test stays) and sets the held marker of `anvil_agents::turn::holder_env` on
 /// its cargo, so a nested cargo takes no turn. While every lane is taken, the waiting message
 /// goes to `stderr` and the call polls at the lease tick, as `prepare` does.
-#[allow(dead_code)] // wired into run_sealed by the hand-over wiring
 pub fn hold_lane(data: &Path, lanes: usize, stderr: &mut dyn Write) -> Result<Lane, String> {
     take_lowest(data, lanes, stderr)
 }

@@ -75,7 +75,7 @@ pub(super) fn launch(f: &Fx, n: u32) -> Result<Value, ActionError> {
     let ctx = f.ctx(None);
     let run = f
         .agents
-        .launch_machine(C, "/r", "planner", "", "go", Some(n), &ctx);
+        .launch_machine(C, "/r", "planner", "", "go", Some(n), &ctx, None);
     block_on(run).expect("ready")
 }
 

@@ -28,6 +28,7 @@ use super::session::{
     CAT as SESSION, Rec, lock, observed_since, read_at, recs, refuse, settings, write_read_at,
 };
 use super::*;
+use crate::modules::review_port::StoreReviews;
 
 pub const RECONCILE: &str = "agents.reconcile";
 pub const DECLARE_ENDED: &str = "agents.session.declare-ended";
@@ -261,6 +262,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Err(Refusal::new(NOT_PILOT_ACTION, "caller", why).to_action_error());
         }
         let data = self.data()?;
+        // ST-254 RG-254-6: one open store is shared by the review reads of the whole run —
+        // the launch message and deliver_questions read through it, so the integrity check
+        // runs once per run, not once per read. Without a selected store (a dev run refuses
+        // the default) there is no sharing and each read opens its own, as before.
+        let run_reviews = super::exec::store_path().ok().map(StoreReviews::at);
         // the leases are held to the end of the run (RG-216-13)
         let mut guards = Vec::new();
         let g = self.gather(input, ctx, &data, &mut guards).await?;
@@ -286,7 +292,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let Some(l) = launch.as_ref().filter(|l| l.attempt == *attempt) else {
                         continue;
                     };
-                    slot = !self.launch_owed(ctx, name, repo, l, &mut rep).await?;
+                    slot = !self
+                        .launch_owed(ctx, name, repo, l, &mut rep, run_reviews.as_ref())
+                        .await?;
                 }
                 Action::Warn { chantier, id } => rep.warnings.push(object([
                     ("chantier", text(&g.items[chantier].0)),
@@ -312,7 +320,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         // late alert. All of these are read from the already-open `ctx.store`, so the quiet
         // case opens the store zero times.
         if !self.is_quiet(ctx, &g).await? {
-            self.deliver_questions(ctx).await?;
+            self.deliver_questions(ctx, run_reviews.as_ref()).await?;
         }
         let planned: BTreeSet<&str> = plan
             .iter()
@@ -775,8 +783,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         repo: &str,
         l: &Launch,
         rep: &mut Report,
+        run: Option<&StoreReviews>,
     ) -> Result<bool, ActionError> {
-        let run = self.launch_machine(
+        let launching = self.launch_machine(
             name,
             repo,
             &l.role,
@@ -784,8 +793,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             &l.message,
             Some(l.attempt),
             ctx,
+            run,
         );
-        let e = match run.await {
+        let e = match launching.await {
             Ok(o) => {
                 rep.launched.push(object([
                     ("chantier", text(name)),

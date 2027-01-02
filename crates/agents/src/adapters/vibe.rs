@@ -52,6 +52,9 @@ struct RunSpec<'a> {
     prompt: &'a str,
     /// The run's limits (ST-253 RG-253-1), argued into `--max-tokens` and `--time-limit`.
     limits: RunLimits,
+    /// The shim folder first in the PATH of the run (ST-254 RG-254-1); `None` leaves the
+    /// ambient PATH untouched.
+    turn_shim_dir: Option<&'a str>,
 }
 
 impl Vibe {
@@ -80,6 +83,7 @@ impl Vibe {
             run_dir,
             prompt,
             limits,
+            turn_shim_dir,
         } = spec;
         let mandate_path = run_dir.join("mandate.md");
         write_file(&mandate_path, &mandate(&state.copy, prompt)).map_err(LaunchError::Refused)?;
@@ -91,7 +95,7 @@ impl Vibe {
             &state.max_price,
             limits,
         ));
-        let env = run_env(rights, mcp, &state.copy);
+        let env = run_env(rights, mcp, &state.copy, turn_shim_dir);
         let env_refs: Vec<(&str, Option<&str>)> = env
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_deref()))
@@ -346,11 +350,14 @@ struct SessionState {
     /// Anvil's `settings.json` and `mcp.json` of the session, re-read at each start (RG-5, RG-6).
     settings_file: Option<String>,
     mcp_config: Option<String>,
+    /// The shim folder first in the PATH of every run (ST-254 RG-254-1), kept in the state
+    /// so a resume prefixes the same folder as the launch.
+    turn_shim_dir: Option<String>,
 }
 
 impl SessionState {
     fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "name": self.name,
             "session_id": self.session_id,
             "group": self.group,
@@ -363,7 +370,13 @@ impl SessionState {
             "stopped": self.stopped,
             "settings_file": self.settings_file,
             "mcp_config": self.mcp_config,
-        })
+        });
+        // ST-254 RG-254-1: the field is absent when None, so a state written before the
+        // shim keeps its old shape and old files still read.
+        if let Some(d) = &self.turn_shim_dir {
+            v["turn_shim_dir"] = json!(d);
+        }
+        v
     }
 
     /// The state of the next run, before its start (RG-10).
@@ -401,6 +414,10 @@ fn read_state(vibe: &Path) -> Option<SessionState> {
             .map(String::from),
         mcp_config: v
             .get("mcp_config")
+            .and_then(Value::as_str)
+            .map(String::from),
+        turn_shim_dir: v
+            .get("turn_shim_dir")
             .and_then(Value::as_str)
             .map(String::from),
     })
@@ -761,8 +778,14 @@ fn tool_args(
 
 /// The run's environment (RG-6): only the kept ambient variables pass, then the `VIBE_*`
 /// settings; every other ambient variable is removed through the lease's `Run::Fixed` env
-/// list, which is applied last.
-fn run_env(rights: &Rights, mcp: &Value, copy: &str) -> Vec<(String, Option<String>)> {
+/// list, which is applied last. `shim` (ST-254 RG-254-1) comes first in the PATH, so every
+/// cargo the session runs goes through the turn.
+fn run_env(
+    rights: &Rights,
+    mcp: &Value,
+    copy: &str,
+    shim: Option<&str>,
+) -> Vec<(String, Option<String>)> {
     // ponytail: non-UTF-8 variable names are removed lossily; they never carry a token.
     let mut env: Vec<(String, Option<String>)> = std::env::vars_os()
         .filter(|(k, _)| !kept_env(&k.to_string_lossy()))
@@ -790,6 +813,15 @@ fn run_env(rights: &Rights, mcp: &Value, copy: &str) -> Vec<(String, Option<Stri
     ] {
         env.push((k.into(), Some("false".into())));
     }
+    // ST-254 RG-254-1: the shim folder first in the PATH, so the session's cargo takes a
+    // turn; the ambient PATH follows it, and the real cargo is found past the shim folder.
+    if let Some(shim) = shim {
+        let ambient = std::env::var_os("PATH").unwrap_or_default();
+        env.push((
+            "PATH".into(),
+            Some(format!("{shim}:{}", ambient.to_string_lossy())),
+        ));
+    }
     env
 }
 
@@ -813,7 +845,8 @@ impl Launcher for Vibe {
     /// and `false` for `VIBE_ENABLE_CONNECTORS`, `VIBE_ENABLE_SUBAGENTS`,
     /// `VIBE_ENABLE_TELEMETRY`, `VIBE_ENABLE_UPDATE_CHECKS`, `VIBE_HEADLESS_KEEP_PROCESSES`,
     /// `VIBE_INCLUDE_COMMIT_SIGNATURE`; no `VIBE_DEFAULT_APPROVAL_POLICY`, everything else
-    /// removed.
+    /// removed. ST-254 RG-254-1: `spec.turn_shim_dir` comes first in the PATH, at the launch
+    /// and at each resume (kept in the state), so the session's cargo takes a turn.
     fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {
         // RG-5: refused before any start.
         if spec.sandbox {
@@ -882,6 +915,7 @@ impl Launcher for Vibe {
             stopped: false,
             settings_file: Some(spec.settings_file.clone()),
             mcp_config: Some(spec.mcp_config.clone()),
+            turn_shim_dir: spec.turn_shim_dir.clone(),
         };
         write_state(&vibe, &state).map_err(LaunchError::Refused)?;
         // The detached start (RG-3, RG-4): the arguments exactly as RG-4 lists them.
@@ -912,6 +946,7 @@ impl Launcher for Vibe {
                 run_dir: &run_dir,
                 prompt: spec.prompt.as_deref().unwrap_or(""),
                 limits,
+                turn_shim_dir: spec.turn_shim_dir.as_deref(),
             },
         )
     }
@@ -1057,6 +1092,7 @@ impl Launcher for Vibe {
                 run_dir: &run_dir,
                 prompt: message.unwrap_or(""),
                 limits,
+                turn_shim_dir: next.turn_shim_dir.as_deref(),
             },
         ) {
             Ok(tool_ref) => Ok(Resumed {
@@ -1326,6 +1362,7 @@ mod tests {
             stopped: true,
             settings_file: Some("/w/settings.json".into()),
             mcp_config: Some("/w/mcp.json".into()),
+            turn_shim_dir: None,
         };
         let next = state.next_run();
         assert_eq!(next.run, 4);

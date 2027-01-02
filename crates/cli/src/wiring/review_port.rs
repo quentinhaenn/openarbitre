@@ -1,5 +1,5 @@
 //! ST-244: what the agents module reads and writes in Review, without a dependency between the two
-//! crates (RA-B1). Stub: nothing is read or written.
+//! crates (RA-B1).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -89,17 +89,6 @@ impl StoreReviews {
         }
     }
 
-    /// The store opened once for one reconciliation run (ST-254 RG-254-6): the store is
-    /// opened now and every read shares this handle.
-    #[allow(dead_code)] // the run wiring passes one instance; `at` is the lazy path
-    pub(crate) fn open(path: PathBuf) -> Result<Self, ActionError> {
-        let store = open_existing(&path)?;
-        Ok(Self {
-            path,
-            store: std::cell::RefCell::new(store),
-        })
-    }
-
     /// `f` over the `diff` records; `None` without a store.
     fn with<T>(
         &self,
@@ -116,6 +105,24 @@ impl StoreReviews {
         };
         let view = ModuleStore::new(store, "diff", Author::System, &SystemClock);
         f(&view).map(Some)
+    }
+
+    /// The opened store lent to a read that is not a `diff` record (ST-254 RG-254-6: the
+    /// run opens the store once, and this read shares the handle `with` opened); opened on
+    /// first use like `with`. `None` without a store.
+    pub(crate) fn lend<T>(
+        &self,
+        f: impl FnOnce(&SqliteStore) -> T,
+    ) -> Result<Option<T>, ActionError> {
+        if self.store.borrow().is_none() {
+            let opened = open_existing(&self.path)?;
+            *self.store.borrow_mut() = opened;
+        }
+        let borrow = self.store.borrow();
+        let Some(store) = borrow.as_ref() else {
+            return Ok(None);
+        };
+        Ok(Some(f(store)))
     }
 }
 

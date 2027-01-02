@@ -3697,7 +3697,7 @@ impl Fx {
         let (root, ctx) = (self.root(), self.ctx(None));
         let run = self
             .agents
-            .launch_machine("st-9", &root, "codeur", base, MSG, None, &ctx);
+            .launch_machine("st-9", &root, "codeur", base, MSG, None, &ctx, None);
         block_on(run).expect("ready")
     }
 
@@ -3821,7 +3821,7 @@ fn a_reviewer_launch_has_no_pack() {
     let msg = "Work item st-9, phase review, round 1, role reviewer.\n";
     let run = f
         .agents
-        .launch_machine("st-9", &root, "reviewer", &base, msg, None, &ctx);
+        .launch_machine("st-9", &root, "reviewer", &base, msg, None, &ctx, None);
     block_on(run).expect("ready").unwrap();
     // no pack, but the reviewer card writes memory (RG-192-12): lead, message, memory line
     assert_eq!(

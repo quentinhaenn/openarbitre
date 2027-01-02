@@ -76,10 +76,16 @@ impl W {
 
     fn drive(&self, name: &str) -> Result<Value, ActionError> {
         let ctx = self.f.ctx(None);
-        let run =
-            self.f
-                .agents
-                .launch_machine(name, &self.repo, "planner", "", "go", Some(1), &ctx);
+        let run = self.f.agents.launch_machine(
+            name,
+            &self.repo,
+            "planner",
+            "",
+            "go",
+            Some(1),
+            &ctx,
+            None,
+        );
         block_on(run).expect("ready")
     }
 
