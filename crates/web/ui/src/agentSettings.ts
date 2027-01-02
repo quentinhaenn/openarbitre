@@ -1,5 +1,5 @@
 // Settings > Agents: per-role model and effort (ST-81). No I/O here.
-import { list, num, str, type Obj, type Result } from './api.ts'
+import { list, num, obj, str, type Obj, type Result } from './api.ts'
 
 /** The roles the cycle launches; a role declared on the server but not listed here is added after them. */
 export const ROLES = ['orchestrator', 'story-writer', 'planner', 'specificateur', 'architecte', 'devil-advocate', 'skeleton', 'codeur', 'reviewer', 'setup', 'inbox-triager'] as const
@@ -58,3 +58,39 @@ export const pinsOf = (r: Result | null): Pin[] | null => {
 }
 /** The `agents.role.unset` input. */
 export const unsetInput = (role: string): Obj => ({ role })
+
+/** The limits of the machine as the fields show them (`agents.machine.show`, ST-254 RG-254-20). */
+export type Limits = { memoryShare: string; sessionGb: string; diskGb: string; load: string; pressure: string }
+export const PRESSURES = ['normal', 'high', 'critical'] as const
+/** A trimmed string of digits worth at least `min`, as a number; else null. */
+const whole = (text: string, min: number): number | null => {
+  const t = text.trim()
+  const n = Number(t)
+  return /^\d+$/.test(t) && Number.isSafeInteger(n) && n >= min ? n : null
+}
+/** The stored limits; a failed read gives `null`. */
+export const limitsOf = (r: Result | null): Limits | null => {
+  if (!r || !r.ok) return null
+  const l = obj(r.data.limits)
+  const [memory, session, disk] = [num(l, 'memory_share_pct'), num(l, 'session_memory_gb'), num(l, 'disk_free_floor_gb')]
+  const [load, pressure] = [str(l, 'load_per_core_max'), str(l, 'pressure_max')]
+  if (memory === undefined || session === undefined || disk === undefined || load === undefined || pressure === undefined) return null
+  return { memoryShare: String(memory), sessionGb: String(session), diskGb: String(disk), load, pressure }
+}
+/** The `agents.settings.machine-limits` input; null when a field would read as its default. */
+export const limitsInput = (l: Limits): Obj | null => {
+  const [memory, session, disk, load] = [whole(l.memoryShare, 1), whole(l.sessionGb, 1), whole(l.diskGb, 0), Number(l.load.trim())]
+  if (memory === null || memory > 100 || session === null || disk === null || !Number.isFinite(load) || load <= 0 || !(PRESSURES as readonly string[]).includes(l.pressure)) return null
+  return { memory_share_pct: memory, session_memory_gb: session, disk_free_floor_gb: disk, load_per_core_max: String(load), pressure_max: l.pressure }
+}
+/** The `agents.chantier.budget` input, from the identity its served verbs carry; null without a whole number of at least 1 or without that identity. */
+export const budgetInput = (verbs: { input: Obj }[], project: string, tokens: string): Obj | null => {
+  const n = whole(tokens, 1)
+  const item = verbs.find((v) => str(v.input, 'chantier') && Number.isInteger(v.input.rev))?.input
+  return n === null || !item ? null : { chantier: item.chantier, rev: item.rev, tokens: n, ...(project ? { project } : {}) }
+}
+/** The `agents.settings.run-limits` input; null unless both are whole numbers of at least 1. */
+export const runLimitsInput = (tokens: string, minutes: string): Obj | null => {
+  const [t, m] = [whole(tokens, 1), whole(minutes, 1)]
+  return t === null || m === null ? null : { max_tokens: t, time_limit_secs: m * 60 }
+}

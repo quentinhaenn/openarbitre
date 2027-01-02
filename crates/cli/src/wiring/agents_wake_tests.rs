@@ -1160,29 +1160,14 @@ fn orchestrator(w: &W, id: &str, project: &str) -> String {
 }
 
 #[test]
-fn a_note_is_stored_queued_for_the_submitter_and_delivered_cases_33_34_42() {
+fn a_note_is_stored_and_wakes_no_earlier_session_cases_33_34_42() {
     let w = w("note");
-    let r = plan_waiting(&w, true, STOPPED);
+    plan_waiting(&w, true, STOPPED);
     let out = changes(&w, "tighten T-2").unwrap();
-    let key = txt(&out, "push");
-    assert!(key.starts_with("push-") && key.len() == 21, "{key}");
-    assert_eq!(txt(&out, "sent_to"), "submitter");
-    assert_eq!(
-        (txt(&out, "chantier"), txt(&out, "current")),
-        ("c".into(), "plan".into())
-    );
+    // the session launched for this attempt reads the note in its message (RG-252-11)
+    let sent = ["push", "sent_to", "chantier", "current"].map(|k| txt(&out, k));
+    assert_eq!(sent, ["", "", "c", "plan"].map(String::from));
     assert_eq!(plan_state(&w), "in_progress");
-    let text = format!(
-        "Anvil: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
-    );
-    let rows = w.pushes();
-    assert_eq!(rows.len(), 1);
-    let who = ["id", "session", "origin"].map(|k| txt(&rows[0], k));
-    assert_eq!(who, [key.clone(), "s-a".into(), "pilot".into()]);
-    assert_eq!(
-        (txt(&rows[0], "state"), txt(&rows[0], "text")),
-        ("pending".into(), text.clone())
-    );
     // the history carries the note on the resumed row only
     let shown = w
         .call("agents.chantier.show", &[("chantier", "c")])
@@ -1196,18 +1181,18 @@ fn a_note_is_stored_queued_for_the_submitter_and_delivered_cases_33_34_42() {
         notes,
         vec![("resumed".to_string(), "tighten T-2".to_string())]
     );
-    // the existing delivery wakes the stopped session with that text
     w.refresh();
-    assert_eq!(txt(&w.pushes()[0], "state"), "delivered");
-    assert_eq!(w.sim.resumed(), vec![(r, Some(text))]);
+    assert_eq!(w.pushes().len(), 0);
+    assert_eq!(w.sim.resumed(), vec![]);
 }
 
 #[test]
 fn a_note_of_500_characters_reaches_the_tool_whole_case_36() {
     let w = w("note-500");
-    let r = plan_waiting(&w, true, STOPPED);
+    plan_waiting(&w, true, STOPPED);
+    let r = orchestrator(&w, "s-o", "p1");
     let note = "é".repeat(500);
-    assert!(!txt(&changes(&w, &note).unwrap(), "push").is_empty());
+    assert!(!txt(&changes_in(&w, &note, "p1").unwrap(), "push").is_empty());
     w.refresh();
     let sent = w.sim.resumed();
     assert_eq!(sent[0].0, r);
@@ -1259,18 +1244,19 @@ fn no_note_queues_no_push_and_a_second_answer_is_refused_cases_35_43() {
         w2.set("s-b", k, v);
     }
     assert_eq!(refused(changes(&w2, "twice")), "phase_transition_refused");
-    assert_eq!(w2.pushes().len(), 1);
+    assert_eq!(w2.pushes().len(), 0);
 }
 
 #[test]
-fn without_a_session_to_reach_the_note_stays_in_the_history_cases_39_40() {
-    // the submitter has no record
-    let w1 = w("note-norec");
-    plan_waiting(&w1, false, STOPPED);
-    assert_eq!(txt(&changes(&w1, "n").unwrap(), "push"), "");
-    assert_eq!(plan_state(&w1), "in_progress");
-    assert_eq!(w1.pushes().len(), 0);
-    let shown = w1
+fn a_launcher_that_cannot_push_keeps_the_note_in_the_history_case_40() {
+    let sim = SimLauncher::new().without(Capability::SendReply);
+    let w = w_with("note-nopush", sim);
+    plan_waiting(&w, true, STOPPED);
+    orchestrator(&w, "s-o", "p1");
+    assert_eq!(txt(&changes_in(&w, "n", "p1").unwrap(), "push"), "");
+    assert_eq!(plan_state(&w), "in_progress");
+    assert_eq!(w.pushes().len(), 0);
+    let shown = w
         .call("agents.chantier.show", &[("chantier", "c")])
         .unwrap();
     assert!(
@@ -1278,24 +1264,6 @@ fn without_a_session_to_reach_the_note_stays_in_the_history_cases_39_40() {
             .iter()
             .any(|e| txt(e, "note") == "n")
     );
-    // the submitter is released
-    let w2 = w("note-released");
-    plan_waiting(&w2, true, STOPPED);
-    w2.set("s-a", "released", "1");
-    assert_eq!(txt(&changes(&w2, "n").unwrap(), "push"), "");
-    assert_eq!(w2.pushes().len(), 0);
-    // a session of another work item with the submitter's id does not count
-    let w3 = w("note-other");
-    plan_waiting(&w3, true, STOPPED);
-    w3.set("s-a", "chantier", "other");
-    assert_eq!(txt(&changes(&w3, "n").unwrap(), "push"), "");
-    // the launcher cannot push
-    let sim = SimLauncher::new().without(Capability::SendReply);
-    let w4 = w_with("note-nopush", sim);
-    plan_waiting(&w4, true, STOPPED);
-    assert_eq!(txt(&changes(&w4, "n").unwrap(), "push"), "");
-    assert_eq!(plan_state(&w4), "in_progress");
-    assert_eq!(w4.pushes().len(), 0);
 }
 
 #[test]
@@ -1317,7 +1285,7 @@ fn the_note_goes_to_the_orchestrator_of_the_project_and_not_to_the_submitter() {
 }
 
 #[test]
-fn without_an_orchestrator_the_note_falls_back_to_the_submitter() {
+fn without_an_orchestrator_the_note_wakes_nobody() {
     // no orchestrator at all, an empty project, an orchestrator of another project, a released one
     for (tag, project, others) in [
         ("none", "p1", vec![]),
@@ -1334,13 +1302,8 @@ fn without_an_orchestrator_the_note_falls_back_to_the_submitter() {
             }
         }
         let out = changes_in(&w, "n", project).unwrap();
-        assert_eq!(txt(&out, "sent_to"), "submitter", "{tag}");
-        let rows = w.pushes();
-        assert_eq!(
-            (rows.len(), txt(&rows[0], "session")),
-            (1, "s-a".into()),
-            "{tag}"
-        );
+        assert_eq!(txt(&out, "sent_to"), "", "{tag}");
+        assert_eq!(w.pushes().len(), 0, "{tag}");
     }
 }
 
@@ -1361,20 +1324,6 @@ fn an_orchestrator_is_reached_even_when_the_submitter_is_gone_and_nobody_means_n
         (txt(&out, "sent_to"), txt(&out, "push")),
         (String::new(), String::new())
     );
-}
-
-#[test]
-fn a_note_reaches_the_submitter_by_its_own_work_item_not_by_its_repository() {
-    // (project the copy was cut for, repository, push recipient)
-    for (project, repo, to) in [("p1", "/moved", "submitter"), ("p2", "/w", "")] {
-        let w = w(&format!("note-moved-{project}"));
-        plan_waiting(&w, true, STOPPED);
-        let copy = anvil_agents::session::scoped_copy_path("/d", project, "c", "s-a");
-        w.set("s-a", "copy", &copy);
-        w.set("s-a", "repo", repo);
-        let out = changes(&w, "tighten T-2").unwrap();
-        assert_eq!(txt(&out, "sent_to"), to, "{project}");
-    }
 }
 
 #[path = "agents_shown_tests.rs"]

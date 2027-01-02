@@ -1312,6 +1312,46 @@ fn a_system_note_reads_as_the_note_of_the_session_that_gave_it() {
     assert!(!m.contains("Pilot's note"), "{m}");
 }
 
+// CTDD: RG-252-11
+#[test]
+fn a_note_stays_in_the_launch_message_until_the_phase_is_handed_over() {
+    let noted = |c: &mut Chantier, kind: &str, by: &str, note: &str| {
+        push(c, kind, "code", by, "");
+        c.history.last_mut().unwrap().note = note.into();
+    };
+    let message = |c: &Chantier| {
+        owed_launch(c, "st-252", Some("ST-252"))
+            .expect("a launch is owed")
+            .message
+    };
+    let before = ["planner", "devil-advocate", "skeleton"];
+    // sent back with a note; its session never worked; taken up again without a note, or amended
+    for again in ["resumed", "amended"] {
+        let mut c = advance(Chantier::create(&builtin_full(), "system", 1), &before);
+        noted(&mut c, "resumed", "pilot", "fix the edge");
+        noted(&mut c, again, "pilot", "");
+        let m = message(&c);
+        assert!(m.contains("Pilot's note: fix the edge"), "{again}: {m}");
+    }
+    // the latest note is the one that counts
+    let mut c = advance(Chantier::create(&builtin_full(), "system", 1), &before);
+    noted(&mut c, "resumed", "pilot", "fix the edge");
+    noted(&mut c, "resumed", "pilot", "no, the corner");
+    let m = message(&c);
+    assert!(
+        m.contains("no, the corner") && !m.contains("fix the edge"),
+        "{m}"
+    );
+    // a hand-over answers the note: the next phase does not read it
+    let mut c = advance(
+        Chantier::create(&builtin_full(), "system", 1),
+        &["planner", "devil-advocate"],
+    );
+    noted(&mut c, "resumed", "pilot", "fix the edge");
+    let c = advance(c, &["skeleton"]);
+    assert!(!message(&c).contains("fix the edge"));
+}
+
 /// Green against the skeleton: the record fields are implemented plumbing (RG-252-2, 10).
 #[test]
 fn an_item_with_verdict_intent_and_delegated_entries_roundtrips() {

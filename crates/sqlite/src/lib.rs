@@ -12,7 +12,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anvil_core::{
     ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Field, FieldValue, Hit,
@@ -56,7 +56,13 @@ pub struct Settings {
     pub checkpoint_fullfsync: bool,
 }
 
-/// One handle = one connection. Nothing but `D` cached between transactions (Q-2).
+/// `(data_version, total_changes)` and the `records` answers by `(module, category)` read under it.
+type Memo = (
+    (i64, u64),
+    BTreeMap<(String, String), Vec<(RecordId, RecordState)>>,
+);
+
+/// One handle = one connection. Between transactions it caches `D` and the `records` answers (Q-2).
 pub struct SqliteStore {
     conn: RefCell<Connection>,
     path: std::path::PathBuf,
@@ -65,6 +71,10 @@ pub struct SqliteStore {
     poisoned: RefCell<Option<Damage>>,
     /// Adjacency rows inserted plus deleted by the last write (test hook).
     edge_work: std::cell::Cell<usize>,
+    /// `records` answers, served while the database has not changed.
+    memo: RefCell<Memo>,
+    /// Categories `records` rebuilt from the log since the handle opened (test hook).
+    rebuilt: std::cell::Cell<usize>,
 }
 
 /// `PRAGMA application_id` of a store ("ANVL").
@@ -183,6 +193,8 @@ impl SqliteStore {
             device,
             poisoned: RefCell::new(None),
             edge_work: std::cell::Cell::new(0),
+            memo: RefCell::default(),
+            rebuilt: std::cell::Cell::new(0),
         };
         // the first enrolment was cut short between the key and `owned` (R-3)
         if read_home(path, device).is_some_and(|h| h.here && !h.owned) && store.owned()? {
@@ -895,18 +907,42 @@ impl Store for SqliteStore {
         module: &str,
         category: &str,
     ) -> Result<Vec<(RecordId, RecordState)>, StoreError> {
-        self.read(|tx| {
+        let slot = (module.to_owned(), category.to_owned());
+        // `None`: the stored answer still holds
+        let (key, fresh) = self.read(|tx| {
+            // first statement: opens the snapshot the rows are read from
+            let version: i64 = tx
+                .query_row("PRAGMA data_version", [], |r| r.get(0))
+                .map_err(map)?;
+            let key = (version, tx.total_changes());
+            let memo = self.memo.borrow();
+            if memo.0 == key && memo.1.contains_key(&slot) {
+                return Ok((key, None));
+            }
             let rows = load(
                 tx,
                 "WHERE module = ?1 AND category = ?2",
                 (module.as_bytes(), category.as_bytes()),
             )?;
             let writes: Vec<Write> = rows.into_iter().map(|(_, w)| w).collect();
-            Ok(rebuild(self.device, clock(tx)?, &writes)
+            self.rebuilt.set(self.rebuilt.get() + 1);
+            let answer: Vec<_> = rebuild(self.device, clock(tx)?, &writes)
                 .map_err(StoreError::Corrupted)?
                 .projection()
                 .into_iter()
-                .collect())
+                .collect();
+            Ok((key, Some(answer)))
+        })?;
+        let mut memo = self.memo.borrow_mut();
+        if memo.0 != key {
+            *memo = (key, BTreeMap::new());
+        }
+        Ok(match fresh {
+            Some(answer) => {
+                memo.1.insert(slot, answer.clone());
+                answer
+            }
+            None => memo.1[&slot].clone(),
         })
     }
 
@@ -977,6 +1013,11 @@ impl SqliteStore {
     /// Test hook: rows of the adjacency index as text, `(node, scope, rel, dir, class, other)` sorted.
     pub fn edge_rows(&self) -> Result<Vec<EdgeRow>, StoreError> {
         self.read(edge::rows)
+    }
+
+    /// Test hook: how many times `records` rebuilt a category from the log.
+    pub fn categories_rebuilt(&self) -> usize {
+        self.rebuilt.get()
     }
 
     /// Test hook: `adj` rows inserted plus rows deleted by the last write's upkeep.

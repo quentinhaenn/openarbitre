@@ -12,6 +12,10 @@
     "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
   },
   {
+    "action": "agents.machine.show",
+    "why": "read without input in screens/Settings.tsx"
+  },
+  {
     "action": "agents.role.list",
     "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
   },

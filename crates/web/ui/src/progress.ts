@@ -230,17 +230,16 @@ export const staleLine = (data: Obj): string => {
 /** Where the note will go, said before the pilot sends it; `project` is empty for a repository in no project. */
 export const noteTarget = (project: string, hasOrchestrator: boolean): string =>
   !project
-    ? 'No project holds this repository: your note goes to the session that handed this over.'
+    ? 'No project holds this repository: your note goes to the session that starts this phase again.'
     : hasOrchestrator
       ? `Your note goes to the orchestrator of ${project}.`
-      : `${project} has no orchestrator: your note goes to the session that handed this over.`
+      : `${project} has no orchestrator: your note goes to the session that starts this phase again.`
 
 /** Where the server says a note went. */
 export const noteWent = (data: Obj): string => {
   const to = str(data, 'sent_to')
   if (to === 'orchestrator') return "Your note went to the project's orchestrator."
-  if (to === 'submitter') return 'Your note went to the session that handed this phase over, because the project has no orchestrator.'
-  return 'The note is kept in the history; no session could receive it.'
+  return 'The note is kept in the history for the session that starts this phase again.'
 }
 
 export const CHANTIER_LIST = 'agents.chantier.list'

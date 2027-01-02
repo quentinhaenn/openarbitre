@@ -241,7 +241,7 @@ impl Store for SqliteStore { … }
 ```
 
 - **One connection per handle**, in a `RefCell`. Every `async fn` body has no `.await`: the whole operation, waiting on a busy store included, runs in the first poll (RG-ST02-6.3). Two futures in flight on one handle are fine since each borrows the connection only while being polled.
-- **Nothing cached between transactions** except `D` (immutable). `K` and writes are read inside each transaction (Q-2).
+- **Nothing cached between transactions** except `D` (immutable). `K` and writes are read inside each transaction (Q-2). Since ST-254 a handle also keeps its `records` answers, dropped as soon as `PRAGMA data_version` or `total_changes` moves.
 - **Per connection at open**: `busy_timeout(options.wait)`, `synchronous = FULL`, `fullfsync = ON`, `checkpoint_fullfsync = ON`. `journal_mode = WAL` is persistent and set at creation only.
 - **Open sequence** (writes nothing unless creating):
   1. Read `application_id`, `user_version`, table list in a read transaction. `SQLITE_NOTADB` → `NotAStore`.

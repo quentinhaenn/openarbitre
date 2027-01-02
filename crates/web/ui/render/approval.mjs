@@ -28,7 +28,7 @@ const engine = (S) => {
     const input = init?.body ? JSON.parse(init.body) : JSON.parse(u.searchParams.get('input') ?? '{}')
     // like the server, an action sent by the other route is refused
     if (action.startsWith('pilot/') !== RESERVED.includes(action.replace('pilot/', ''))) return no('this action goes by the other route', 'not_pilot_action')
-    if (action.startsWith('pilot/')) { window.__sent.push([action.slice(6), input.input]); if (action === 'pilot/anvil.module.switch' && !S.refuse) { S.off = !input.input.enabled; generation++; wake?.() } return S.refuse ? reply({ ok: false, error: S.refuse }) : reply({ ok: true, data: { sent_to: 'submitter' } }) }
+    if (action.startsWith('pilot/')) { window.__sent.push([action.slice(6), input.input]); if (action === 'pilot/anvil.module.switch' && !S.refuse) { S.off = !input.input.enabled; generation++; wake?.() } return S.refuse ? reply({ ok: false, error: S.refuse }) : reply({ ok: true, data: { sent_to: 'orchestrator' } }) }
     const projects = Object.keys(S.items)
     const of = (p) => (p ? S.items[p] && p : projects.length === 1 ? projects[0] : undefined)
     const data = {

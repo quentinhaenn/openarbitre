@@ -41,7 +41,7 @@ use anvil_agents::view::{Facts as ViewFacts, PrState, Since, View, view};
 use anvil_agents::wake::{PushKind, push_text};
 use anvil_agents::work::{DocKind, TaskStatus};
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
-use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
+use anvil_ctdd::lock::{DomainFiles, Kind, RunResult, Sealed, Violation};
 use anvil_diff::blocks::canon_diff_no_renames;
 use anvil_diff::bounds::{
     Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
@@ -491,7 +491,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 named("option", "validate, resume or back-<phase>."),
                 word(
                     "note",
-                    "With resume or back-<phase>: up to 500 characters, pushed to the project's orchestrator, else to the session that handed the phase over.",
+                    "With resume or back-<phase>: up to 500 characters, read by the session that starts the phase again, and pushed to the project's orchestrator.",
                     false,
                 ),
                 word(
@@ -537,7 +537,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 word(
                     "sent_to",
-                    "orchestrator, submitter (the project has no orchestrator) or empty.",
+                    "orchestrator (the live one of the project) or empty.",
                     true,
                 ),
                 word(
@@ -790,7 +790,7 @@ pub(super) fn unknown_chantier() -> ActionError {
     ))
 }
 
-/// The push a note queued: its records, id and recipient (`orchestrator`, `submitter`, or none).
+/// The push a note queued: its records, id and recipient (`orchestrator` or none).
 #[derive(Default)]
 struct Sent {
     writes: Vec<(String, String, Change)>,
@@ -2438,45 +2438,21 @@ fn package_manifest(copy: &Path, symbol: &str) -> Option<PathBuf> {
 }
 
 /// The command that runs the sealed test `symbol` in `copy`: the manifest of its package, then
-/// the arguments after `cargo` (RG-252-7). `None` when the symbol names no test or no package.
+/// the arguments after `cargo` (RG-252-7, RG-255-4). `None` when the symbol names no test or no
+/// package. The arguments are built by the domain (`anvil_ctdd::run::sealed_args`).
 pub(super) fn sealed_command(copy: &Path, symbol: &str) -> Option<(PathBuf, Vec<String>)> {
     let (file, name) = symbol.split_once('#')?;
     let manifest = package_manifest(copy, symbol)?;
-    // Without `-q` the sealed test's own line is in the output (RG-252-7).
-    let mut args: Vec<String> = [
-        "test",
-        "--all-features",
-        "--target-dir",
-        "target",
-        "--manifest-path",
-    ]
-    .into_iter()
-    .map(String::from)
-    .collect();
-    args.push(manifest.to_string_lossy().into_owned());
-    match program_of(copy, &manifest, file) {
-        Program::Lib => args.push("--lib".into()),
-        Program::Bins => args.push("--bins".into()),
-        Program::Test(t) => {
-            args.push("--test".into());
-            args.push(t);
-        }
-    }
-    args.push("--".into());
-    args.push(name.into());
+    let program = program_of(copy, &manifest, file);
+    let args = anvil_ctdd::run::sealed_args(&manifest.to_string_lossy(), &program, name);
     Some((manifest, args))
 }
 
-/// The program that runs `file` of the package of `manifest` (RG-252-7), read once from
-/// `cargo metadata`: the target whose `src_path` is the file, `--lib` when the package has a
-/// lib target, `all` when no test target holds the file.
-enum Program {
-    Lib,
-    Bins,
-    Test(String),
-}
-
-fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
+/// The program that runs `file` of the package of `manifest` (RG-252-7, RG-255-3), read once
+/// from `cargo metadata`. The wiring runs cargo, decodes the JSON into plain `Target` values,
+/// keeps the package of the manifest and resolves paths; the choice is the domain's
+/// (`anvil_ctdd::run::program_of`).
+fn program_of(copy: &Path, manifest: &Path, file: &str) -> anvil_ctdd::run::Program {
     let want = std::fs::canonicalize(copy.join(file)).unwrap_or_else(|_| copy.join(file));
     let want_manifest = std::fs::canonicalize(manifest).unwrap_or_else(|_| manifest.to_path_buf());
     let out = std::process::Command::new("cargo")
@@ -2489,7 +2465,7 @@ fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
         ])
         .arg(manifest)
         .output();
-    let targets = out
+    let targets: Vec<anvil_ctdd::run::Target> = out
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok())
@@ -2510,85 +2486,35 @@ fn program_of(copy: &Path, manifest: &Path, file: &str) -> Program {
                 .as_array()
                 .cloned()
         })
-        .unwrap_or_default();
-    let kinds = |t: &serde_json::Value| {
-        t.get("kind")
-            .and_then(|k| k.as_array())
-            .cloned()
-            .unwrap_or_default()
-    };
-    let has = |t: &serde_json::Value, k: &str| kinds(t).iter().any(|x| x.as_str() == Some(k));
-    let holds = |t: &serde_json::Value| {
-        let p = t
-            .get("src_path")
-            .and_then(|s| s.as_str())
-            .unwrap_or_default();
-        std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p)) == want
-    };
-    if let Some(t) = targets.iter().find(|t| holds(t)) {
-        let name = t
-            .get("name")
-            .and_then(|n| n.as_str())
-            .unwrap_or_default()
-            .to_string();
-        if has(t, "test") {
-            return Program::Test(name);
-        }
-        return if has(t, "lib") {
-            Program::Lib
-        } else {
-            Program::Bins
-        };
-    }
-    // the file is a module of another target, or the metadata cannot be read
-    if file.starts_with("tests/") || file.contains("/tests/") {
-        return Program::Test("all".into());
-    }
-    if targets.iter().any(|t| has(t, "lib")) {
-        Program::Lib
-    } else {
-        Program::Bins
-    }
-}
-
-/// The outcome of a sealed run, read from the lines of the tests whose path ends with the
-/// sealed symbol (RG-252-7): `None` when no test ran. A same-named neighbour does not decide;
-/// one failure among the matching lines is `Failed`, `ignored` is not run.
-pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
-    let mut ran = false;
-    let mut ignored = false;
-    for line in stdout.lines() {
-        let Some(rest) = line.strip_prefix("test ") else {
-            continue;
-        };
-        let Some((path, result)) = rest.split_once(" ... ") else {
-            continue;
-        };
-        // a `should panic` test prints `test a::t - should panic ... ok`
-        let path = path.split(" - ").next().unwrap_or(path);
-        // the line names the sealed test: its path is `name` or ends with `::name`
-        if path != name && !path.ends_with(&format!("::{name}")) {
-            continue;
-        }
-        match result.trim() {
-            "ok" => ran = true,
-            "ignored" => ignored = true,
-            _ => return Some(Ran::Failed),
-        }
-    }
-    // RG-252-7: an ignored sealed test did not run; no same-named neighbour answers for it
-    if ignored {
-        return None;
-    }
-    if ran {
-        return Some(Ran::Passed);
-    }
-    // a compile error prevents any test line; a run that started without the sealed test's
-    // line leaves it unrun
-    if !ok && !stdout.contains("running ") {
-        return Some(Ran::NotCompiled);
-    }
-    None
+        .unwrap_or_default()
+        .iter()
+        .map(|t| anvil_ctdd::run::Target {
+            name: t
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            kinds: t
+                .get("kind")
+                .and_then(|k| k.as_array())
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|k| k.as_str().map(String::from))
+                .collect(),
+            src_path: {
+                let p = t
+                    .get("src_path")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or_default();
+                std::fs::canonicalize(p)
+                    .unwrap_or_else(|_| PathBuf::from(p))
+                    .to_string_lossy()
+                    .into_owned()
+            },
+        })
+        .collect();
+    anvil_ctdd::run::program_of(&targets, file, &want.to_string_lossy())
 }
 
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
@@ -2628,7 +2554,7 @@ fn run_sealed_detail(copy: &Path, tests: &[Sealed]) -> Vec<(RunResult, Option<St
             .symbol
             .rsplit_once('#')
             .map_or(s.symbol.as_str(), |(_, n)| n);
-        let Some(outcome) = outcome_of(&text, res.status.success(), name) else {
+        let Some(outcome) = anvil_ctdd::run::outcome_of(&text, res.status.success(), name) else {
             continue;
         };
         let line = anvil_agents::precheck::first_error_line(&text, &err);
@@ -3645,9 +3571,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok((out, step.next, st.repo))
     }
 
-    /// The push of a note (ST-52 RG-ST52-9): to the orchestrator of `project` when it has a live
-    /// one, else to the live session of this work item that handed the phase over, else nothing
-    /// (the note stays in the history). The launcher must be able to push.
+    /// The push of a note to the live orchestrator of `project` (RG-252-11), else nothing: the
+    /// note stays in the history. The launcher must be able to push.
     async fn note_push<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -3657,8 +3582,6 @@ impl<R: anvil_core::Repo> Agents<R> {
         after: &Chantier,
         now: u64,
     ) -> Result<Sent, ActionError> {
-        let before = &st.rec;
-        let reg = scope::Registry(ctx.projects);
         let none = Sent::default();
         let Some(e) = after
             .history
@@ -3671,17 +3594,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Ok(none);
         }
         let all = recs(&ctx.store).await?;
-        let submitter = before.submitter(&e.phase).and_then(|who| {
-            all.iter().find(|r| {
-                r.id == who && scope::works_for(&reg, r, &st.key, &st.repo) && !r.released
-            })
-        });
-        let (rec, to) = match of_project(&all, project) {
-            Some(o) => (o, "orchestrator"),
-            None => match submitter {
-                Some(s) => (s, "submitter"),
-                None => return Ok(none),
-            },
+        let Some(rec) = of_project(&all, project) else {
+            return Ok(none);
         };
         let key = push_key(&st.key, "changes", &now.to_string());
         let said = format!(
@@ -3693,7 +3607,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(Sent {
             writes,
             push: key,
-            to,
+            to: "orchestrator",
         })
     }
 

@@ -15,7 +15,7 @@ import { calendarRefreshInput, listInput, refreshInput } from './snapshot.ts'
 import { summarizeInput } from './summarize.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
 import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersedeInput, traceInput } from './kg.ts'
-import { tierInput, unsetInput } from './agentSettings.ts'
+import { budgetInput, limitsInput, runLimitsInput, tierInput, unsetInput } from './agentSettings.ts'
 import { acceptInput } from './cards.ts'
 import type { Obj } from './api.ts'
 import { RESOLVE, resolveInput } from './orchestrator.ts'
@@ -73,6 +73,9 @@ export const CASES: Pair[] = [
   { action: 'anvil.kg.withdraw', input: traceInput('D1') },
   { action: 'anvil.kg.question.answer', input: answerInput('Q1', 'keep both')! },
   { action: 'agents.settings.tier', input: tierInput({ tier: 2, model: 'opus', effort: 'high' })! },
+  { action: 'agents.settings.machine-limits', input: limitsInput({ memoryShare: '50', sessionGb: '4', diskGb: '20', load: '1.5', pressure: 'high' })! },
+  { action: 'agents.settings.run-limits', input: runLimitsInput('60000000', '90')! },
+  { action: 'agents.chantier.budget', input: budgetInput([{ input: { chantier: 'c1', rev: 3 } }], 'p1', '12000000')! },
   { action: 'agents.role.unset', input: unsetInput('codeur') },
   { action: 'law.status', input: statusInput('/r') },
   { action: 'law.compile', input: compileInput('/r') },

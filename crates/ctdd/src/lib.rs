@@ -17,6 +17,7 @@ pub mod resolve;
 pub mod revision;
 #[cfg(feature = "rt")]
 pub mod rt;
+pub mod run;
 pub mod sort;
 pub mod spec;
 pub mod symbols;
