@@ -1,0 +1,13 @@
+# ST-255 zones: format in CONTRIBUTING.md and docs/ci.md. A file not listed gets Full.
+# Always Full by scripts/full-paths.toml: crates/cli/src/wiring/agents_chantier.rs.
+# Full here: the new domain module of the sealed-run rules (the gate every hand-over
+# trusts, like lock.rs), the crate root and the manifest that declare it (Full by
+# omission today, not lowered; the manifest gains no dependency, a [[test]] program
+# declaration only), the new domain test file (ctdd keeps its tests Full, ST-209),
+# the wiring file the rules move out of.
+# Std: the wiring test file the four pure outcome tests move out of (already Std by
+# ST-2531 and ST-2532, not lowered).
+# Gen: this file.
+Full = ["crates/ctdd/src/run.rs", "crates/ctdd/src/lib.rs", "crates/ctdd/Cargo.toml", "crates/ctdd/tests/run.rs", "crates/cli/src/wiring/agents_chantier.rs"]
+Std = ["crates/cli/src/wiring/agents_delegation_tests.rs"]
+Gen = [".ctdd/stories/ST-255/zones.toml"]
