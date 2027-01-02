@@ -117,6 +117,8 @@ pub struct Check<'a> {
     pub num: &'a str,
     pub sheet: &'a str,
     pub lightened: bool,
+    /// The session's verdict is `pilot`: a file out of the plan goes to the pilot as a warning.
+    pub asks_pilot: bool,
     pub has_zone: &'a dyn Fn(&str) -> bool,
     pub is_full: &'a dyn Fn(&str) -> bool,
     pub sheet_zone: &'a dyn Fn(&[String]) -> &'static str,
@@ -138,6 +140,7 @@ pub async fn check_submit<L: Default>(
         num,
         sheet,
         lightened,
+        asks_pilot,
         has_zone,
         is_full,
         sheet_zone,
@@ -192,6 +195,13 @@ pub async fn check_submit<L: Default>(
                 lightened,
             };
             outcome = precheck_code(&input, is_full);
+            if asks_pilot {
+                let (asked, refused): (Vec<_>, Vec<_>) = std::mem::take(&mut outcome.findings)
+                    .into_iter()
+                    .partition(|f| f.rule == "file_not_planned");
+                outcome.findings = refused;
+                outcome.warnings.extend(asked);
+            }
             // Recompute the seal at the skeleton head. Even an empty lock of a cited rule bounds code.
             if let Some(head) = item.handed_over("skeleton") {
                 let cited = cited_of(sheet, num);

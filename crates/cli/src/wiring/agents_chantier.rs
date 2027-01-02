@@ -3691,7 +3691,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         ) = if contest {
             (String::new(), Checked::default())
         } else {
-            self.check_submit(by, name, &before, &phase, &docs, ctx)
+            self.check_submit(by, name, &before, &phase, &docs, verdict, ctx)
                 .await?
         };
         let digest = digest_text(&head, &docs_digest(&docs));
@@ -3806,6 +3806,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         submitted_change(copy, head, Some((pr, &branch)))
     }
 
+    #[allow(clippy::too_many_arguments)] // ponytail: group the submit inputs into a struct at the next change to check_submit
     async fn check_submit<S: Store>(
         &self,
         by: &Rec,
@@ -3813,6 +3814,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         st: &Stored,
         phase: &str,
         docs: &[Revision],
+        verdict: &str,
         ctx: &Context<'_, S>,
     ) -> Result<(String, Checked<anvil_ctdd::lock::Lock>), ActionError> {
         let story = story_of(name);
@@ -3862,6 +3864,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 num: &num,
                 sheet,
                 lightened: !st.lightened.is_empty(),
+                asks_pilot: verdict == "pilot",
                 has_zone: &|path| {
                     on_base
                         .iter()
