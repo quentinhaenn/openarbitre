@@ -1482,6 +1482,8 @@ fn classify_reads_its_rows_in_order() {
     assert_eq!(classify(RunEnd::Failed, &denial, None), Permission);
     assert_eq!(classify(RunEnd::Quota, &denial, None), Permission);
     assert_eq!(classify(RunEnd::Finished, &denial, None), Permission);
+    // cut by its own limit, it was working past the denial: it continues, bounded
+    assert_eq!(classify(RunEnd::Budget, &denial, None), Budget);
     // a denied shell call changes nothing
     let shell = vec![
         "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)"
