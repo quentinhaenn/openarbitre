@@ -175,7 +175,15 @@ pub fn rights(copy: &str, read_only: bool, settings: &Value) -> Rights {
         "make",
     ];
     if !read_only {
-        prefixes.extend(["git add", "git commit", "git mv", "git rm", "mkdir"]);
+        // RG-253-15: `git cherry-pick` lets a write session take back a previous hand-over.
+        prefixes.extend([
+            "git add",
+            "git commit",
+            "git mv",
+            "git rm",
+            "git cherry-pick",
+            "mkdir",
+        ]);
     }
     let mut allowlist: Vec<Value> = Vec::new();
     for p in prefixes {

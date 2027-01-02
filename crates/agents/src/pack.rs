@@ -66,8 +66,38 @@ pub fn previous_code_range(
     phase: &str,
     fallback_head: Option<&str>,
 ) -> Option<(String, String)> {
-    let _ = (history, phase, fallback_head);
-    None
+    if phase != "code" {
+        return None;
+    }
+    let submitted = |e: &Entry, p: &str| e.kind == "submitted" && e.phase == p;
+    // C: the last `submitted` entry of phase `code`.
+    let c = history.iter().rposition(|e| submitted(e, "code"))?;
+    // the code phase did not reopen after a new skeleton round
+    if !history[c + 1..].iter().any(|e| submitted(e, "skeleton")) {
+        return None;
+    }
+    // S: the last `submitted` entry of phase `skeleton` before C; on one, `base` equals
+    // `head`, the commit handed over (RG-76-3).
+    let s = history[..c]
+        .iter()
+        .rposition(|e| submitted(e, "skeleton"))?;
+    let e = &history[s];
+    let base = if e.head.is_empty() { &e.base } else { &e.head };
+    if base.is_empty() {
+        return None;
+    }
+    let e = &history[c];
+    let head = if !e.head.is_empty() {
+        e.head.clone()
+    } else if !e.base.is_empty() {
+        e.base.clone()
+    } else {
+        fallback_head.unwrap_or_default().to_string()
+    };
+    if head.is_empty() || base == &head {
+        return None;
+    }
+    Some((base.clone(), head))
 }
 
 #[cfg(test)]

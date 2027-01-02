@@ -157,8 +157,7 @@ impl Alert {
 /// the once-only pattern of `alert_transition`). `(was, now)` gives the flag to store on the
 /// session record and the alert to raise, if any.
 pub fn question_wait(was: bool, now: bool) -> (bool, Option<Alert>) {
-    let _ = was;
-    (now, None)
+    (now, (!was && now).then_some(Alert::QuestionWait))
 }
 
 /// One alert per entry into a state; leaving it re-arms (`prev` = last observed state).

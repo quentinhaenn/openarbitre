@@ -27,8 +27,27 @@ impl AllowedProviders {
     /// From the stored canonical-JSON list of provider words; an absent or invalid value
     /// reads as both allowed (RG-253-8).
     pub fn from_text(text: Option<&str>) -> Self {
-        let _ = text;
-        Self::default()
+        let Some(t) = text else {
+            return Self::default();
+        };
+        let Some(Value::List(items)) = decode(t) else {
+            return Self::default();
+        };
+        let mut out = Self {
+            claude: false,
+            vibe: false,
+        };
+        for v in items {
+            let Value::Str(word) = v else {
+                return Self::default();
+            };
+            match word.as_str() {
+                "claude" if !out.claude => out.claude = true,
+                "vibe" if !out.vibe => out.vibe = true,
+                _ => return Self::default(),
+            }
+        }
+        out
     }
 
     /// Whether the project's code may go to `p` (RG-253-8).

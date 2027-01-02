@@ -11,8 +11,18 @@ pub const ERROR_LINE_MAX: usize = 200;
 /// with `error`, else the first line of `stdout` that starts with `error`, cut at
 /// `ERROR_LINE_MAX` characters with the cut marked; `None` when cargo printed no error line.
 pub fn first_error_line(stdout: &str, stderr: &str) -> Option<String> {
-    let _ = (stdout, stderr);
-    None
+    let find = |text: &str| {
+        text.lines().find(|l| l.starts_with("error")).map(|l| {
+            if l.chars().count() > ERROR_LINE_MAX {
+                let kept: String = l.chars().take(ERROR_LINE_MAX).collect();
+                format!("{kept} [cut]")
+            } else {
+                l.to_string()
+            }
+        })
+    };
+    // da A3: cargo prints status lines and warnings to stderr, so only an `error` line counts.
+    find(stderr).or_else(|| find(stdout))
 }
 
 /// One reason a submit is refused (`precheck_failed`) or warned about.

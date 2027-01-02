@@ -61,10 +61,15 @@ impl Class {
 
 /// Whether a denied-call warning names a call the mandate needed (RG-253-11): an Anvil action
 /// (`mcp__anvil__`, `mcp_anvil.`) or a file write (`write_file`, `edit`). A denied shell or
-/// grep call changes nothing: a good run carries several.
+/// grep call changes nothing: a good run carries several. The tool name is read as a word, so
+/// `credited` never reads as `edit`.
 pub fn needed_denial(text: &str) -> bool {
-    let _ = text;
-    false
+    let rest = text.strip_prefix("Tool call denied: ").unwrap_or(text);
+    let name = rest.split(" (").next().unwrap_or(rest).trim();
+    let leaf = name.rsplit('.').next().unwrap_or(name);
+    name.starts_with("mcp__anvil__")
+        || name.starts_with("mcp_anvil.")
+        || matches!(leaf, "write_file" | "edit")
 }
 
 /// The class of an ended run that handed nothing over (RG-253-11), first row that holds:
@@ -72,8 +77,22 @@ pub fn needed_denial(text: &str) -> bool {
 /// sealed test (`not_compiling`, `not_run`, `test_not_green`) reads `Red` before the end
 /// words; then the end words; `Interrupted`, `Undetermined` and `Working` read `Unknown`.
 pub fn classify(end: RunEnd, denied: &[String], hand_over_refused: Option<&str>) -> Class {
-    let _ = (end, denied, hand_over_refused);
-    Class::Unknown
+    if denied.iter().any(|d| needed_denial(d)) {
+        return Class::Permission;
+    }
+    if matches!(
+        hand_over_refused,
+        Some("not_compiling" | "not_run" | "test_not_green")
+    ) {
+        return Class::Red;
+    }
+    match end {
+        RunEnd::Failed => Class::Transport,
+        RunEnd::Quota => Class::Quota,
+        RunEnd::Budget => Class::Budget,
+        RunEnd::Finished => Class::Reasoning,
+        _ => Class::Unknown,
+    }
 }
 
 /// What the machine does after a run ended without handing the phase over (RG-252-8).
@@ -93,9 +112,10 @@ pub struct Continued {
 }
 
 /// The row of RG-252-8 that holds, first that holds; RG-253-5 adds the budget row after the
-/// quota row and before the runs row; RG-253-12 reads the quota and permission rows from the
-/// run's class and RG-253-13 adds the question row after the budget row and before the runs
-/// row. The stub keeps today's rows and ignores `question_waiting` and `class` until the coder.
+/// quota row and before the runs row; RG-253-12 reads the permission and quota rows from the
+/// run's class (a quota end reads `quota` whatever the kept class, but a `permission` class
+/// outranks it) and RG-253-13 adds the question row after the budget row and before the runs
+/// row.
 pub fn after_run(
     end: RunEnd,
     continued: Continued,
@@ -105,18 +125,23 @@ pub fn after_run(
     question_waiting: bool,
     class: Class,
 ) -> After {
-    let _ = (question_waiting, class);
     if end == RunEnd::Working || push_pending {
         return After::Nothing;
     }
     if stopped_by_pilot {
         return After::Hold("stopped");
     }
-    if end == RunEnd::Quota {
+    if class == Class::Permission {
+        return After::Hold("permission");
+    }
+    if end == RunEnd::Quota || class == Class::Quota {
         return After::Hold("quota");
     }
     if budget_spent {
         return After::Hold("budget");
+    }
+    if question_waiting {
+        return After::Hold("question");
     }
     if continued.sent >= MAX_CONTINUED || (continued.sent > 0 && continued.last_lost) {
         return After::Hold("runs");
