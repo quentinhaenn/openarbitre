@@ -161,6 +161,11 @@ impl<R: Repo> Agents<R> {
         };
         optional.push(("head", head));
         optional.push(("clean", clean));
+        // RG-253-9: the why line of the choice, kept on the record at the reserve.
+        optional.push((
+            "why",
+            (!rec.why.is_empty()).then_some(Value::Str(rec.why.clone())),
+        ));
         row.extend(optional.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))));
         Ok(object(row))
     }

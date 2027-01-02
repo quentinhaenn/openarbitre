@@ -849,6 +849,8 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     documented.push("launch_refused");
     // ST-252: declared by the descriptor, served only on a hold or with an intention
     documented.extend(["hold", "intention"]);
+    // RG-253-3, 9, 13: declared by the descriptor, served only when the fact exists
+    documented.extend(["budget", "hold_request", "why"]);
     documented.sort_unstable();
     assert_eq!(doc, documented);
 }
@@ -2818,6 +2820,9 @@ fn pass(id: &str, phase: &str, ended: bool) -> Pass {
         ended,
         limit_hit: false,
         pilot_stop: false,
+        // RG-253-12: only a kept class `reasoning` or `red` counts as a failed pass;
+        // the sessions of these ST-138 rows read as `reasoning`.
+        class: anvil_agents::delegation::Class::Reasoning,
     }
 }
 
@@ -3040,6 +3045,9 @@ impl Fx {
         self.put("st-9", &rec);
         for r in 1..=plain {
             self.keyed(&format!("f-{r}"), "st-9", "codeur", "code", r);
+            // RG-253-12: only a kept class `reasoning` or `red` counts as a failed pass;
+            // these sessions ended without handing over, so they read `reasoning`.
+            self.put_field("session", &format!("f-{r}"), "class", "reasoning");
         }
     }
 
