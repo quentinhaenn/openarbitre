@@ -843,9 +843,8 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 }
 
-/// Lists the processes of the process group `pgid`: `pgrep -g <pgid>` gives the pids, and
-/// `ps -p <pid> -o command=` gives each command line. Each row is `(pid, command)`.
-fn list_group_processes(pgid: i64) -> Vec<(i64, String)> {
+/// The pids of the process group `pgid`, from `pgrep -g <pgid>`.
+fn list_group_processes(pgid: i64) -> Vec<i64> {
     let out = Command::new("pgrep")
         .args(["-g", &pgid.to_string()])
         .stdout(Stdio::piped())
@@ -854,25 +853,28 @@ fn list_group_processes(pgid: i64) -> Vec<(i64, String)> {
     let Ok(out) = out else {
         return Vec::new();
     };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| line.trim().parse::<i64>().ok())
+        .collect()
+}
+
+/// The live process `pid`, read now: its group and command line from one `ps -ww` call and
+/// its working folder; `None` when `ps` prints nothing (the process is gone).
+fn live_of(pid: i64) -> Option<orphan::Live> {
+    let out = Command::new("ps")
+        .args(["-ww", "-p", &pid.to_string(), "-o", "pgid=,command="])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
-    let mut rows = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        let Ok(pid) = line.parse::<i64>() else {
-            continue;
-        };
-        let cmd = Command::new("ps")
-            .args(["-p", &pid.to_string(), "-o", "command="])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .output();
-        let command = cmd
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default();
-        rows.push((pid, command));
-    }
-    rows
+    let (pgid, command) = text.trim().split_once(char::is_whitespace)?;
+    Some(orphan::Live {
+        pgid: pgid.parse().ok()?,
+        command: command.trim().to_string(),
+        cwd: process_cwd(pid),
+    })
 }
 
 /// The working folder of `pid`, read through `lsof -Fn -p <pid> -a -d cwd`: the `-F` option
@@ -942,25 +944,19 @@ pub(super) fn sweep_orphans(data: &Path, all: &[Rec]) -> Vec<Value> {
             ended: true,
             lease_free: true,
         };
-        for (pid, command) in list_group_processes(pgid) {
-            let cwd = process_cwd(pid);
-            let live = orphan::Live {
-                pgid,
-                command: command.clone(),
-                cwd,
+        for pid in list_group_processes(pgid) {
+            // a process gone since the listing has no row
+            let Some(live) = live_of(pid) else {
+                continue;
             };
             let verdict = orphan::classify(&live, &record);
             match verdict {
                 orphan::Verdict::Orphan => {
                     // da A1: re-verify before each signal; a recycled pid is never signalled
                     let still = || {
-                        let cwd = process_cwd(pid);
-                        let live = orphan::Live {
-                            pgid,
-                            command: command.clone(),
-                            cwd,
-                        };
-                        orphan::classify(&live, &record) == orphan::Verdict::Orphan
+                        live_of(pid).is_some_and(|l| {
+                            orphan::classify(&l, &record) == orphan::Verdict::Orphan
+                        })
                     };
                     let _ = orphan::stop_pid(pid, &still);
                     rows.push(object([

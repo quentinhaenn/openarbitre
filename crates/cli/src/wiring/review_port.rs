@@ -94,7 +94,7 @@ impl StoreReviews {
         &self,
         f: impl FnOnce(&ModuleStore<'_, SqliteStore>) -> Result<T, ActionError>,
     ) -> Result<Option<T>, ActionError> {
-        // open the store once and cache it; a missing store is cached as `None` too
+        // open the store once and cache it; a missing store is looked for again at each read
         if self.store.borrow().is_none() {
             let opened = open_existing(&self.path)?;
             *self.store.borrow_mut() = opened;
