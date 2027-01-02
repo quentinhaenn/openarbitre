@@ -10,7 +10,7 @@ use anvil_agents::delegation::{
 use anvil_agents::key;
 use anvil_agents::launcher::Read;
 use anvil_agents::pilot::Facts as GestureFacts;
-use anvil_agents::provider::{Provider, RunEnd, RunReport, provider_of};
+use anvil_agents::provider::{RunEnd, RunReport};
 use anvil_agents::refusal::{INPUT_INVALID, LAUNCH_EXISTS, NOT_PILOT_ACTION, Refusal};
 use anvil_agents::reply::{State as Answer, reading};
 use anvil_agents::wake::{PushKind, push_text};
@@ -325,10 +325,11 @@ impl<R: Repo> Agents<R> {
                 // read, through the reconciliation's ended-run pass.
                 let holder = all.iter().find(|r| r.id == ended.session);
                 let mut keep: Vec<(&str, String)> = Vec::new();
-                if holder.is_some_and(|r| r.class != ended.class) && ended.class != Class::Unknown {
+                let done = ended.run.end != RunEnd::Working;
+                if done && holder.is_some_and(|r| r.class != ended.class) {
                     keep.push(("class", ended.class.as_str().to_string()));
                 }
-                let waiting = ended.question.is_some();
+                let waiting = done && ended.question.is_some();
                 let stored_wait = holder.is_some_and(|r| r.question_wait);
                 let (flag, alert) = anvil_agents::session::question_wait(stored_wait, waiting);
                 if flag != stored_wait {
@@ -389,15 +390,11 @@ impl<R: Repo> Agents<R> {
                 // continuation fires once the provider is allowed again (da A6). A push
                 // already pending stays pending and delivers through `reserve_resume`.
                 let holder = all.iter().find(|r| r.id == ended.session);
-                let project = holder.and_then(|r| scope::session_project(&reg, r));
-                let allowed =
-                    super::session::allowed_providers(&ctx.store, project.as_deref()).await?;
-                let provider = match holder {
-                    Some(r) if !r.model.is_empty() => provider_of(&r.model),
-                    Some(r) if r.tool == Provider::Vibe.as_str() => Provider::Vibe,
-                    _ => Provider::ClaudeCode,
-                };
-                if !allowed.allows(provider) {
+                if let Some(r) = holder
+                    && super::session::refused_provider(&ctx.store, &reg, r)
+                        .await?
+                        .is_some()
+                {
                     return Ok(());
                 }
                 let now = ctx.clock.now();

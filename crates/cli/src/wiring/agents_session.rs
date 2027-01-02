@@ -807,6 +807,27 @@ pub(super) async fn allowed_providers<S: Store>(
     ))
 }
 
+/// The provider of a session record when the project does not allow it (RG-253-8), `None`
+/// when allowed; one answer for the resume, the continuation and the late push alert.
+pub(super) async fn refused_provider<S: Store>(
+    view: &ModuleStore<'_, S>,
+    projects: &impl super::scope::ProjectOf,
+    rec: &Rec,
+) -> Result<Option<Provider>, ActionError> {
+    let project = super::scope::session_project(projects, rec);
+    let allowed = allowed_providers(view, project.as_deref()).await?;
+    let provider = if rec.model.is_empty() {
+        if rec.tool == Provider::Vibe.as_str() {
+            Provider::Vibe
+        } else {
+            Provider::ClaudeCode
+        }
+    } else {
+        provider_of(&rec.model)
+    };
+    Ok((!allowed.allows(provider)).then_some(provider))
+}
+
 /// The write that keeps a seen report's figures in the session record (ST-253 RG-253-2):
 /// the report's figures when its end is not `working`, no write otherwise, through one
 /// helper at every site that reads a report and already writes.

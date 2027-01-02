@@ -9,7 +9,6 @@ use std::time::Duration;
 use anvil_agents::delegation::continue_run;
 use anvil_agents::launcher::{Capability, LaunchError, Read, Resumed};
 use anvil_agents::pilot::{Extension, Facts};
-use anvil_agents::provider::{Provider, provider_of};
 use anvil_agents::reply::{CopyCheck, State as Answer, reading};
 use anvil_agents::resource::same_path;
 use anvil_agents::session::{Alert, State, T_READ_SECS, check_cap, map_observation, state_now};
@@ -21,8 +20,8 @@ use anvil_core::{ActionDescriptor, Status, decode, playable};
 use sha2::{Digest, Sha256};
 
 use super::session::{
-    KEEP_ALERTS, Rec, alerts_text, allowed_providers, caller, hex, lock, random_hex, read_at, recs,
-    refuse, settings,
+    KEEP_ALERTS, Rec, alerts_text, caller, hex, lock, random_hex, read_at, recs, refuse,
+    refused_provider, settings,
 };
 use super::*;
 
@@ -367,18 +366,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         // RG-253-8: a resume towards a provider the project does not allow is refused before
         // the state write; nothing starts. A pending push delivery goes through here too and
         // stays pending until the provider is allowed again.
-        let project = super::scope::session_project(&reg, rec);
-        let allowed = allowed_providers(&ctx.store, project.as_deref()).await?;
-        let provider = if rec.model.is_empty() {
-            if rec.tool == Provider::Vibe.as_str() {
-                Provider::Vibe
-            } else {
-                Provider::ClaudeCode
-            }
-        } else {
-            provider_of(&rec.model)
-        };
-        if !allowed.allows(provider) {
+        if let Some(provider) = refused_provider(&ctx.store, &reg, rec).await? {
             return Err(refuse(
                 anvil_agents::refusal::PROVIDER_NOT_ALLOWED,
                 format!(
@@ -1059,6 +1047,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let Some(rec) = sessions.iter().find(|r| r.id == p.session) else {
                 continue;
             };
+            // RG-253-8: no late alert towards a provider the project does not allow; the push stays pending.
+            if refused_provider(&ctx.store, &reg, rec).await?.is_some() {
+                continue;
+            }
             // RG-253-5: no late alert while the item's budget is spent; the push stays
             // pending and is delivered once the pilot raises the budget.
             if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await?
