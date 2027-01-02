@@ -1068,13 +1068,20 @@ impl<R: anvil_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<bool, ActionError> {
+        // ST-254 RG-254-6: one open store is shared by the review reads of the whole round —
+        // the pull request search and deliver_questions read through it, so the integrity
+        // check runs once per round, not once per read. Without a selected store (a dev run
+        // refuses the default) there is no sharing and each read opens its own, as before.
+        let run_reviews = super::exec::store_path()
+            .ok()
+            .map(crate::modules::review_port::StoreReviews::at);
         // first: a question is routed to the work item that just found its pull request
         // a failed search stops nothing, the next round retries
-        if let Err(e) = self.find_reviews(ctx).await {
+        if let Err(e) = self.find_reviews(ctx, run_reviews.as_ref()).await {
             eprintln!("anvil: pull request search: {}", e.message());
         }
         // queued whatever the tool can do: the push waits
-        self.deliver_questions(ctx, None).await?;
+        self.deliver_questions(ctx, run_reviews.as_ref()).await?;
         if !self.can_push() {
             return Ok(false);
         }

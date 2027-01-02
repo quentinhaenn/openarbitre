@@ -312,8 +312,14 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// The listed pull request of each work item without a review, when there is one alone
-    /// (ST-245 rules 1, 2).
-    async fn candidates<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Vec<Found>, ActionError> {
+    /// (ST-245 rules 1, 2). `run` is the run's shared review store (ST-254 RG-254-6): the
+    /// projects and the listed pull requests are read on the store the run already opened,
+    /// not on a second one; without one, this read opens its own, as before.
+    async fn candidates<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        run: Option<&StoreReviews>,
+    ) -> Result<Vec<Found>, ActionError> {
         let mut items = Vec::new();
         for (key, _) in ctx.store.records("chantier").await.map_err(map_store)? {
             // an item that cannot be read could hold the pull request
@@ -334,57 +340,69 @@ impl<R: anvil_core::Repo> Agents<R> {
         if wanted.is_empty() {
             return Ok(vec![]);
         }
-        let Some(store) = open_existing(&super::store_path()?)? else {
-            return Ok(vec![]);
-        };
-        let Ok(projects) = anvil_memory::ops::projects(&store).await else {
-            return Ok(vec![]);
-        };
-        let held = |locator: &str| {
-            let holds = |st: &Stored| as_locator(&st.rec.review).eq_ignore_ascii_case(locator);
-            items.iter().any(|st| st.rec.live().is_ok() && holds(st))
-        };
-        let mut out = Vec::new();
-        for (b, st, origin) in wanted {
-            let env = envforge::environment_of(&st.repo, &projects);
-            let Some(rows) = env.and_then(|env| listed(&store, env)) else {
-                continue;
+        // the reads on one store, sync so the run's handle can be lent (a borrow of it
+        // cannot cross an await)
+        let read = |store: &SqliteStore| -> Option<Vec<Found>> {
+            let projects = wait(anvil_memory::ops::projects(store)).ok()?;
+            let held = |locator: &str| {
+                let holds = |st: &Stored| as_locator(&st.rec.review).eq_ignore_ascii_case(locator);
+                items.iter().any(|st| st.rec.live().is_ok() && holds(st))
             };
-            let mine = |r: &Value| {
-                let locator = text(r, "locator")?;
-                let head = text(r, "head_ref")?;
-                let repo = locator.rsplit_once('#')?.0;
-                let own = matches!(r, Value::Object(o) if o.get("cross_repo") == Some(&Value::Bool(false)));
-                let taken = own
-                    && text(r, "state") == Some("open")
-                    && repo.eq_ignore_ascii_case(origin)
-                    && b.branches.contains(head);
-                taken.then(|| (locator.to_string(), head.to_string()))
-            };
-            let found: Vec<_> = rows.iter().filter_map(mine).collect();
-            let [(locator, head)] = found.as_slice() else {
-                continue;
-            };
-            if delivery::owner(&all, origin, head) == Owner::Item(b.key.clone()) && !held(locator) {
-                out.push(Found {
-                    key: b.key.clone(),
-                    repo: st.repo.clone(),
-                    locator: locator.clone(),
-                });
+            let mut out = Vec::new();
+            for (b, st, origin) in &wanted {
+                let env = envforge::environment_of(&st.repo, &projects);
+                let Some(rows) = env.and_then(|env| listed(store, env)) else {
+                    continue;
+                };
+                let mine = |r: &Value| {
+                    let locator = text(r, "locator")?;
+                    let head = text(r, "head_ref")?;
+                    let repo = locator.rsplit_once('#')?.0;
+                    let own = matches!(r, Value::Object(o) if o.get("cross_repo") == Some(&Value::Bool(false)));
+                    let taken = own
+                        && text(r, "state") == Some("open")
+                        && repo.eq_ignore_ascii_case(origin)
+                        && b.branches.contains(head);
+                    taken.then(|| (locator.to_string(), head.to_string()))
+                };
+                let found: Vec<_> = rows.iter().filter_map(mine).collect();
+                let [(locator, head)] = found.as_slice() else {
+                    continue;
+                };
+                if delivery::owner(&all, origin, head) == Owner::Item(b.key.clone())
+                    && !held(locator)
+                {
+                    out.push(Found {
+                        key: b.key.clone(),
+                        repo: st.repo.clone(),
+                        locator: locator.clone(),
+                    });
+                }
+            }
+            Some(out)
+        };
+        match run {
+            Some(r) => Ok(r.lend(read)?.flatten().unwrap_or_default()),
+            None => {
+                let Some(store) = open_existing(&super::store_path()?)? else {
+                    return Ok(vec![]);
+                };
+                Ok(read(&store).unwrap_or_default())
             }
         }
-        Ok(out)
     }
 
     /// Writes `review` on the work items whose pull request is certain and still open; no `rev`,
-    /// no history (ST-245 rules 1 to 4).
+    /// no history (ST-245 rules 1 to 4). `run` is the run's shared review store (ST-254
+    /// RG-254-6), `None` outside a run that has one.
     pub(super) async fn find_reviews<S: Store>(
         &self,
         ctx: &Context<'_, S>,
+        run: Option<&StoreReviews>,
     ) -> Result<(), ActionError> {
         // the forge is read outside the lock, then the match is made again under it
         let mut open = Vec::new();
-        for f in self.candidates(ctx).await? {
+        for f in self.candidates(ctx, run).await? {
             let read = self
                 .forge
                 .read(&f.repo, ForgeKind::Review, &f.locator)
@@ -397,7 +415,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Ok(());
         }
         let _lock = lock(&self.data()?)?;
-        let still = self.candidates(ctx).await?;
+        let still = self.candidates(ctx, run).await?;
         let writes: Vec<_> = open
             .into_iter()
             .filter(|f| still.contains(f))

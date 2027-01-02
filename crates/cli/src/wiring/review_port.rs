@@ -117,6 +117,24 @@ impl StoreReviews {
         let view = ModuleStore::new(store, "diff", Author::System, &SystemClock);
         f(&view).map(Some)
     }
+
+    /// The opened store lent to a read that is not a `diff` record (ST-254 RG-254-6: the
+    /// run opens the store once, and this read shares the handle `with` opened); opened on
+    /// first use like `with`. `None` without a store.
+    pub(crate) fn lend<T>(
+        &self,
+        f: impl FnOnce(&SqliteStore) -> T,
+    ) -> Result<Option<T>, ActionError> {
+        if self.store.borrow().is_none() {
+            let opened = open_existing(&self.path)?;
+            *self.store.borrow_mut() = opened;
+        }
+        let borrow = self.store.borrow();
+        let Some(store) = borrow.as_ref() else {
+            return Ok(None);
+        };
+        Ok(Some(f(store)))
+    }
 }
 
 fn why(e: ActionError) -> String {
