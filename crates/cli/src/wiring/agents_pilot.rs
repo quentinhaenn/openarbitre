@@ -26,6 +26,7 @@ pub const DEFER: &str = "agents.gesture.defer";
 pub const SETTINGS_SET: &str = "agents.settings.set";
 pub const SETTINGS_GET: &str = "agents.settings.get";
 pub const EXEC_LIMIT_SET: &str = "agents.settings.exec-limit";
+pub const TURN_LANES_SET: &str = "agents.settings.turn-lanes";
 pub const RESOLVE: &str = "agents.gesture.resolve";
 
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
@@ -189,6 +190,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![d_exec()],
             vec![d_exec()],
         )),
+        pilot(action(
+            TURN_LANES_SET,
+            "Sets how many heavy commands may hold a turn at once (`turn_lanes`).",
+            vec![turn_lanes()],
+            vec![turn_lanes()],
+        )),
         mutating({
             let mut input = session_read();
             input.push(prop(
@@ -320,6 +327,7 @@ impl<R: Repo> Agents<R> {
             DEFER => defer_gesture(input, ctx).await,
             SETTINGS_SET => settings_set(&strings(input, "critical_targets"), ctx).await,
             EXEC_LIMIT_SET => exec_limit_set(input, ctx).await,
+            TURN_LANES_SET => turn_lanes_set(input, ctx).await,
             _ => self.resolve_gesture(input, ctx).await,
         }
     }
@@ -672,6 +680,15 @@ fn d_exec() -> Property {
     prop("d_exec_secs", "Seconds, 1 to 86400.", true, schema)
 }
 
+/// The turn lanes setting (ST-254 RG-254-1): bounded like `d_exec_secs`, at least 1.
+fn turn_lanes() -> Property {
+    let schema = Schema::Integer {
+        minimum: Some(1),
+        maximum: Some(64),
+    };
+    prop("turn_lanes", "Lanes, 1 to 64.", true, schema)
+}
+
 /// Stores `d_exec_secs` (read at each take, ST-37); the schema bounds the value.
 async fn exec_limit_set<S: Store>(
     input: &Value,
@@ -686,6 +703,22 @@ async fn exec_limit_set<S: Store>(
     let w = record("settings", "pilot", vec![("d_exec_secs", n.to_string())]);
     ctx.store.apply(&w).await.map_err(map_apply)?;
     Ok(object([("d_exec_secs", Value::Int(n))]))
+}
+
+/// Stores `turn_lanes` (ST-254 RG-254-1), read at each turn; the schema bounds the value.
+async fn turn_lanes_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    let Some(&Value::Int(n)) = o.get("turn_lanes") else {
+        unreachable!("turn_lanes is required")
+    };
+    let w = record("settings", "pilot", vec![("turn_lanes", n.to_string())]);
+    ctx.store.apply(&w).await.map_err(map_apply)?;
+    Ok(object([("turn_lanes", Value::Int(n))]))
 }
 
 #[cfg(test)]

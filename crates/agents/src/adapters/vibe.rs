@@ -287,9 +287,10 @@ pub fn mandate(copy: &str, prompt: &str) -> String {
 
 /// Whether the ambient variable `name` passes to the run (RG-6): a fixed list (home, path,
 /// locale, shell, cargo homes, proxies, certificates). No token of the caller, no ambient
-/// `VIBE_*` setting; the adapter sets its own.
+/// `VIBE_*` setting; the adapter sets its own. `CARGO_BUILD_JOBS` is kept (ST-254 da A6): a
+/// pilot-set value passes through and is not overwritten at exec time.
 pub fn kept_env(name: &str) -> bool {
-    const KEPT: [&str; 26] = [
+    const KEPT: [&str; 27] = [
         "HOME",
         "PATH",
         "LANG",
@@ -303,6 +304,7 @@ pub fn kept_env(name: &str) -> bool {
         "LOGNAME",
         "CARGO_HOME",
         "RUSTUP_HOME",
+        "CARGO_BUILD_JOBS",
         "HTTP_PROXY",
         "HTTPS_PROXY",
         "ALL_PROXY",
@@ -1340,6 +1342,7 @@ mod tests {
             "LOGNAME",
             "CARGO_HOME",
             "RUSTUP_HOME",
+            "CARGO_BUILD_JOBS",
             "HTTP_PROXY",
             "HTTPS_PROXY",
             "ALL_PROXY",

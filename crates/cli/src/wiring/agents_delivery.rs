@@ -252,16 +252,35 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// Every pull request Review knows, with what it holds; `None` when it cannot be listed.
+    /// ST-254 RG-254-6: one `StoreReviews` is shared by the whole run, so the store is
+    /// opened once, not once per pull request.
     fn all_reviews(&self) -> Option<Vec<(String, Result<OfPr, String>)>> {
-        let prs = self.reading(|r| r.prs()).ok()?;
-        Some(
-            prs.into_iter()
-                .map(|p| {
-                    let of = self.review_of(&p);
-                    (p, of)
-                })
-                .collect(),
-        )
+        match &self.reviews {
+            Some(r) => {
+                let prs = r.prs().ok()?;
+                Some(
+                    prs.into_iter()
+                        .map(|p| {
+                            let of = r.of(&p);
+                            (p, of)
+                        })
+                        .collect(),
+                )
+            }
+            None => {
+                let path = super::store_path().ok()?;
+                let reviews = StoreReviews::at(path);
+                let prs = reviews.prs().ok()?;
+                Some(
+                    prs.into_iter()
+                        .map(|p| {
+                            let of = reviews.of(&p);
+                            (p, of)
+                        })
+                        .collect(),
+                )
+            }
+        }
     }
 
     /// The listed pull request of each work item without a review, when there is one alone

@@ -92,6 +92,35 @@ impl RunLimits {
     }
 }
 
+/// The turn lanes of the pilot settings record (ST-254 RG-254-1): how many heavy commands
+/// may hold a turn at once across the sessions of one store (da A4). Written by the
+/// pilot-only action `agents.settings.turn-lanes` only; absent or invalid reads as the
+/// default 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TurnSettings {
+    pub turn_lanes: usize,
+}
+
+impl Default for TurnSettings {
+    fn default() -> Self {
+        Self { turn_lanes: 1 }
+    }
+}
+
+impl TurnSettings {
+    /// From the stored text of `turn_lanes` (whole, at least 1); an absent or invalid value
+    /// reads as the default (RG-254-1).
+    pub fn from_texts(turn_lanes: Option<&str>) -> Self {
+        let d = Self::default();
+        let whole = turn_lanes
+            .and_then(|t| t.parse::<usize>().ok())
+            .filter(|n| *n >= 1);
+        Self {
+            turn_lanes: whole.unwrap_or(d.turn_lanes),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

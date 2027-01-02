@@ -56,6 +56,9 @@ pub struct LaunchSpec {
     pub max_tokens: Option<u64>,
     /// The run's time limit in seconds (ST-253 RG-253-1); `None` reads as today's constant.
     pub time_limit_secs: Option<u64>,
+    /// The shim folder to prepend to the session PATH (ST-254 RG-254-1); `None` leaves the
+    /// ambient PATH untouched.
+    pub turn_shim_dir: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

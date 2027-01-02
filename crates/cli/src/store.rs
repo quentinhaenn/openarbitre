@@ -125,6 +125,8 @@ pub fn open(path: &Path) -> Result<SqliteStore, ActionError> {
 /// absent or empty file ⇒ `None`; header not SQLite with application id `ANVL` ⇒
 /// `storage_corrupted`; otherwise `SqliteStore::open`.
 pub fn open_existing(path: &Path) -> Result<Option<SqliteStore>, ActionError> {
+    #[cfg(test)]
+    openings::bump();
     let io = |e: std::io::Error| map_store(StoreError::Unavailable(Cause::Io(e.to_string())));
     let mut head = Vec::new();
     match File::open(path) {
@@ -199,6 +201,27 @@ pub fn block_on<F: Future>(fut: F) -> Result<F::Output, ActionError> {
 /// `block_on` then `map_store`.
 pub fn wait<T>(fut: impl Future<Output = Result<T, StoreError>>) -> Result<T, ActionError> {
     block_on(fut)?.map_err(map_store)
+}
+
+/// Test seam (ST-254 RG-254-6/7): counts the `open_existing` calls of a run, so a test counts
+/// the openings of the store, not the time. nextest runs each test in its own process.
+#[cfg(test)]
+pub(crate) mod openings {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+
+    pub fn bump() {
+        COUNT.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn read() -> usize {
+        COUNT.load(Ordering::SeqCst)
+    }
+
+    pub fn reset() {
+        COUNT.store(0, Ordering::SeqCst);
+    }
 }
 
 #[cfg(test)]

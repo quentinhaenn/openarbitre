@@ -71,14 +71,33 @@ pub(crate) trait Reviews {
     fn answer(&self, a: &Answering<'_>) -> Result<Answered, ActionError>;
 }
 
-/// The records of module `diff` in the store at `path`.
+/// The records of module `diff` in the store at `path`. The store is opened once and cached
+/// (ST-254 RG-254-6): every read of the run shares this handle, so the integrity check runs
+/// once per run, not once per pull request (`all_reviews`, `review_of`, `with`).
 pub(crate) struct StoreReviews {
     path: PathBuf,
+    /// The opened store, `None` until the first read. `RefCell` because `SqliteStore` is not
+    /// `Sync`; `StoreReviews` is used from one thread per reconciliation run.
+    store: std::cell::RefCell<Option<SqliteStore>>,
 }
 
 impl StoreReviews {
     pub(crate) fn at(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            store: std::cell::RefCell::new(None),
+        }
+    }
+
+    /// The store opened once for one reconciliation run (ST-254 RG-254-6): the store is
+    /// opened now and every read shares this handle.
+    #[allow(dead_code)] // the run wiring passes one instance; `at` is the lazy path
+    pub(crate) fn open(path: PathBuf) -> Result<Self, ActionError> {
+        let store = open_existing(&path)?;
+        Ok(Self {
+            path,
+            store: std::cell::RefCell::new(store),
+        })
     }
 
     /// `f` over the `diff` records; `None` without a store.
@@ -86,10 +105,16 @@ impl StoreReviews {
         &self,
         f: impl FnOnce(&ModuleStore<'_, SqliteStore>) -> Result<T, ActionError>,
     ) -> Result<Option<T>, ActionError> {
-        let Some(store) = open_existing(&self.path)? else {
+        // open the store once and cache it; a missing store is cached as `None` too
+        if self.store.borrow().is_none() {
+            let opened = open_existing(&self.path)?;
+            *self.store.borrow_mut() = opened;
+        }
+        let borrow = self.store.borrow();
+        let Some(store) = borrow.as_ref() else {
             return Ok(None);
         };
-        let view = ModuleStore::new(&store, "diff", Author::System, &SystemClock);
+        let view = ModuleStore::new(store, "diff", Author::System, &SystemClock);
         f(&view).map(Some)
     }
 }
