@@ -175,7 +175,15 @@ pub fn rights(copy: &str, read_only: bool, settings: &Value) -> Rights {
         "make",
     ];
     if !read_only {
-        prefixes.extend(["git add", "git commit", "git mv", "git rm", "mkdir"]);
+        // RG-253-15: `git cherry-pick` lets a write session take back a previous hand-over.
+        prefixes.extend([
+            "git add",
+            "git commit",
+            "git mv",
+            "git rm",
+            "git cherry-pick",
+            "mkdir",
+        ]);
     }
     let mut allowlist: Vec<Value> = Vec::new();
     for p in prefixes {
@@ -1172,7 +1180,16 @@ mod tests {
             "make",
         ];
         if !read_only {
-            prefixes.extend(["git add", "git commit", "git mv", "git rm", "mkdir"]);
+            // RG-253-15: the coder adds `git cherry-pick` to the write prefixes of rights();
+            // this expectation is red until then, so the coder never touches a test.
+            prefixes.extend([
+                "git add",
+                "git commit",
+                "git mv",
+                "git rm",
+                "git cherry-pick",
+                "mkdir",
+            ]);
         }
         let mut out = Vec::new();
         for p in prefixes {
@@ -1375,4 +1392,46 @@ mod tests {
             assert!(!kept_env(name), "{name}");
         }
     }
+}
+
+// At the top level of the file, not inside `mod tests`: the seal attributes a run by the
+// test's last name segment, and an inline module would prefix the symbol (`tests::`).
+#[cfg(test)]
+// CTDD: RG-253-15
+#[test]
+fn a_write_session_may_cherry_pick_and_a_read_only_one_may_not() {
+    let s = json!({"permissions": {"allow": [], "deny": ["Bash(docker:*)"]}});
+    let has = |r: &Rights, prefix: &str| {
+        r.tool_settings["bash"]["allowlist"]
+            .as_array()
+            .expect("an allowlist")
+            .contains(&json!(prefix))
+    };
+    let r = rights("/w/copy", false, &s);
+    assert!(
+        has(&r, "git cherry-pick"),
+        "the write allowlist carries git cherry-pick: {}",
+        r.tool_settings["bash"]["allowlist"]
+    );
+    assert!(
+        has(&r, "git -C /w/copy cherry-pick"),
+        "with its git -C form: {}",
+        r.tool_settings["bash"]["allowlist"]
+    );
+    let ro = rights("/w/copy", true, &s);
+    assert!(
+        !has(&ro, "git cherry-pick"),
+        "a read-only session keeps today's list: {}",
+        ro.tool_settings["bash"]["allowlist"]
+    );
+    assert!(!has(&ro, "git -C /w/copy cherry-pick"));
+    // git push stays always denied
+    let denied = |r: &Rights| {
+        r.tool_settings["bash"]["denylist"]
+            .as_array()
+            .expect("a denylist")
+            .contains(&json!("git push"))
+    };
+    assert!(denied(&r));
+    assert!(denied(&ro));
 }

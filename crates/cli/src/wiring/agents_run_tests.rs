@@ -10,7 +10,7 @@ use anvil_agents::provider::{RunEnd, RunReport, Tokens};
 use anvil_core::{Author, LocalBoxFuture, Module, Principal, SimClock, SimForge, SimRepo};
 
 use super::super::chantier::tests::{accept_cards, one_world, txt, val};
-use super::super::chantier::{load, writes};
+use super::super::chantier::{SHOW, load, writes};
 use super::super::end::release_session;
 use super::*;
 use crate::store::block_on;
@@ -734,4 +734,25 @@ fn a_quota_end_shows_its_own_alert_and_a_finished_one_the_ended_word() {
     f.sim.set_report("an-s-b", bare(RunEnd::Finished));
     f.refresh();
     assert_eq!(txt(&f.row("s-b"), "alert"), "ended without returning");
+}
+
+// ---- ST-253 RG-253-9: the why line of every launch ----
+
+// CTDD: RG-253-9
+#[test]
+fn a_launch_keeps_its_why_line_and_the_reads_serve_it() {
+    let f = fixture("rg253-why");
+    let out = f
+        .launch(&[("chantier", "c"), ("repo", "/r"), ("role", "planner")])
+        .expect("started");
+    let id = txt(&out, "session");
+    // red against the stub: no why line is written at the reserve
+    let why = "role planner, zone none, tests not sealed, callers unknown, failed passes 0, quota normal, tier 2 router";
+    assert_eq!(f.field("session", &id, "why"), why);
+    // agents.session.result serves it
+    let out = f.result(&id).expect("a result");
+    assert_eq!(txt(&out, "why"), why);
+    // agents.chantier.show serves the why of the session holding the current attempt
+    let out = f.call(SHOW, &[("chantier", "c")]).expect("show");
+    assert_eq!(txt(&out, "why"), why);
 }

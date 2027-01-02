@@ -414,3 +414,30 @@ fn a_copy_names_its_project_only_in_the_exact_shape_of_a_scoped_copy() {
         assert_eq!(copy_prefix(copy), None, "{copy}");
     }
 }
+
+// CTDD: RG-253-13
+#[test]
+fn one_alert_per_entry_into_the_question_wait_and_leaving_rearms_it() {
+    assert_eq!(question_wait(false, false), (false, None));
+    assert_eq!(
+        question_wait(false, true),
+        (true, Some(Alert::QuestionWait)),
+        "entering the wait raises the alert once"
+    );
+    assert_eq!(
+        question_wait(true, true),
+        (true, None),
+        "already waiting: no second alert"
+    );
+    assert_eq!(
+        question_wait(true, false),
+        (false, None),
+        "leaving the wait re-arms it"
+    );
+    assert_eq!(
+        question_wait(false, true),
+        (true, Some(Alert::QuestionWait)),
+        "a new wait raises it again"
+    );
+    assert_eq!(Alert::QuestionWait.as_str(), "question waiting");
+}

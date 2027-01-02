@@ -1,2 +1,3 @@
 agents.settings.run-limits
+agents.settings.providers
 agents.chantier.budget

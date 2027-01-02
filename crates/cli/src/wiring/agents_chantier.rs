@@ -31,8 +31,8 @@ use anvil_agents::reconcile::{
 use anvil_agents::refusal::{
     BUDGET_SPENT, CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID,
     LAUNCH_EXISTS, PATCH_UNREADABLE, PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID,
-    PHASE_TRANSITION_REFUSED, PHASE_WAITING, PR_PATCH_CHANGED, REV_STALE, REVIEW_SET, Refusal,
-    SESSION_FENCED, SESSION_LOST,
+    PHASE_TRANSITION_REFUSED, PHASE_WAITING, PR_PATCH_CHANGED, PROVIDER_NOT_ALLOWED, REV_STALE,
+    REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
@@ -328,6 +328,16 @@ fn show_out() -> Vec<Property> {
             "The pilot's token budget of the work item (RG-253-3), absent when none is set.",
             false,
             int(),
+        ),
+        word(
+            "hold_request",
+            "The decision item the ended session waits for (RG-253-13), absent otherwise.",
+            false,
+        ),
+        word(
+            "why",
+            "The why line of the session holding the current attempt (RG-253-9), absent when none.",
+            false,
         ),
     ];
     out.extend(view_props());
@@ -1790,6 +1800,8 @@ pub(super) struct Pass {
     pub(super) limit_hit: bool,
     /// Stopped by the pilot by hand: a pilot decision, not a failed pass.
     pub(super) pilot_stop: bool,
+    /// The class kept of the ended run (RG-253-12); an absent word reads `Unknown`.
+    pub(super) class: anvil_agents::delegation::Class,
 }
 
 /// Distinct crates among `callers`: nearest enclosing dir of `cargo_dirs` (`crates/a/`), else its own crate `""`.
@@ -1806,7 +1818,9 @@ fn fan_in_of(callers: &[String], cargo_dirs: &[String]) -> u32 {
     crates.len() as u32
 }
 
-/// `reopened` entries of `code`, plus ended code sessions with no `submitted` by their id, no `LimitHit`, no pilot stop.
+/// `reopened` entries of `code`, plus ended code sessions with no `submitted` by their id, no
+/// `LimitHit`, no pilot stop, and a kept class `reasoning` or `red` only (RG-253-12): a
+/// transport, quota, permission, budget or unknown end no longer escalates the next launch.
 fn failed_passes_of(history: &[anvil_agents::chantier::Entry], sessions: &[Pass]) -> u32 {
     let back = history
         .iter()
@@ -1817,6 +1831,12 @@ fn failed_passes_of(history: &[anvil_agents::chantier::Entry], sessions: &[Pass]
         .iter()
         .filter(|p| p.phase == "code" && p.ended && !p.limit_hit && !p.pilot_stop)
         .filter(|p| !submitted(&p.id))
+        .filter(|p| {
+            matches!(
+                p.class,
+                anvil_agents::delegation::Class::Reasoning | anvil_agents::delegation::Class::Red
+            )
+        })
         .count();
     (back + plain) as u32
 }
@@ -1835,6 +1855,7 @@ fn passes_of<'a>(
                 .iter()
                 .any(|(a, _)| a.starts_with(anvil_agents::session::Alert::LimitHit.as_str())),
             pilot_stop: matches!(r.stopped_by.as_str(), "pilot" | "system"),
+            class: r.class,
         })
         .collect()
 }
@@ -2507,6 +2528,15 @@ pub(super) fn outcome_of(stdout: &str, ok: bool, name: &str) -> Option<Ran> {
 
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
 fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
+    run_sealed_detail(copy, tests)
+        .into_iter()
+        .map(|(r, _)| r)
+        .collect()
+}
+
+/// `run_sealed` with cargo's first error line of each run riding along (RG-253-14, da A3),
+/// for the refusal message of a refused hand-over.
+fn run_sealed_detail(copy: &Path, tests: &[Sealed]) -> Vec<(RunResult, Option<String>)> {
     let mut out = Vec::new();
     for s in tests {
         let Some((_, args)) = sealed_command(copy, &s.symbol) else {
@@ -2521,6 +2551,7 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
             continue;
         };
         let text = String::from_utf8_lossy(&res.stdout);
+        let err = String::from_utf8_lossy(&res.stderr);
         let name = s
             .symbol
             .rsplit_once('#')
@@ -2528,10 +2559,14 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
         let Some(outcome) = outcome_of(&text, res.status.success(), name) else {
             continue;
         };
-        out.push(RunResult {
-            test: s.symbol.clone(),
-            outcome,
-        });
+        let line = anvil_agents::precheck::first_error_line(&text, &err);
+        out.push((
+            RunResult {
+                test: s.symbol.clone(),
+                outcome,
+            },
+            line,
+        ));
     }
     out
 }
@@ -2735,7 +2770,24 @@ impl<R: anvil_core::Repo> Agents<R> {
             facts.after = Some(ended.after);
             if let After::Hold(word) = ended.after {
                 hold_word = Some(word.to_string());
+                // RG-253-13: the question hold names the decision item it waits for.
+                if word == "question"
+                    && let Some(q) = &ended.question
+                    && let Value::Object(o) = &mut out
+                {
+                    o.insert("hold_request".into(), Value::Str(q.clone()));
+                }
             }
+        }
+        // RG-253-9: the why line of the session holding the current attempt, absent when none.
+        let holder = mine_of(&seen.all, &reg, st)
+            .into_iter()
+            .find(|r| r.attempt == Some(st.rec.attempt()) && !r.released);
+        if let Some(h) = holder
+            && !h.why.is_empty()
+            && let Value::Object(o) = &mut out
+        {
+            o.insert("why".into(), Value::Str(h.why.clone()));
         }
         // RG-253-4: the budget hold is derived, never stored; it is served even when
         // `ended_of` returns nothing (the item is not delegated, or no session holds the
@@ -3287,7 +3339,10 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// RG-216-6: stores `e` as the `launch_refused_*` fields of `name` for `attempt`, under the
     /// lock with the record re-read (M-3); `tries` counts on from the stored refusal. No history
-    /// entry, `rev` unchanged. A hand launch never calls it.
+    /// entry, `rev` unchanged. A hand launch never calls it. RG-253-5: `budget_spent` is never
+    /// stored, so nothing accumulates against the item while the budget is spent. RG-253-8
+    /// (da A2): `provider_not_allowed` is never stored either, so the owed launch goes once the
+    /// provider is allowed again; the id reads `Terminal` in the reconciliation's table.
     pub(super) async fn store_refusal<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -3298,7 +3353,12 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         if matches!(
             e.id(),
-            LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED | BUDGET_SPENT
+            BUDGET_SPENT
+                | LAUNCH_EXISTS
+                | PHASE_CHANGED
+                | PHASE_WAITING
+                | CHANTIER_ENDED
+                | PROVIDER_NOT_ALLOWED
         ) {
             return Ok(());
         }
@@ -3681,6 +3741,17 @@ impl<R: anvil_core::Repo> Agents<R> {
         // RG-252-5: a contest (`code` with `back-skeleton`) skips the code prechecks and the
         // clean copy check; the domain stores no commit on the entry.
         let contest = phase == "code" && verdict == "back-skeleton";
+        // RG-253-15: a contest stores no commit on the entry; the head of the session's copy
+        // is read best-effort and kept on the session record, the fallback of the next range.
+        let contest_head = if contest {
+            self.repo
+                .head(&by.copy)
+                .await
+                .ok()
+                .filter(|h| !h.is_empty())
+        } else {
+            None
+        };
         let (
             head,
             Checked {
@@ -3776,6 +3847,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             },
         )
         .await?;
+        // RG-253-15: the contested hand-over's head is kept on the session record.
+        if let Some(h) = contest_head {
+            let w = record(super::session::CAT, &by.id, vec![("head", h)]);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+        }
         // RG-252-13: the seam right after the submit's write, before the output is returned.
         self.seam("submitted");
         let next = step.next;
@@ -3915,11 +3991,37 @@ impl<R: anvil_core::Repo> Agents<R> {
             {
                 let lock = seal_at(copy, skel, &cited).map_err(precheck_failed)?;
                 // a sealed test that cannot run here is `not_run`: it refuses the hand-over
-                let bad = anvil_ctdd::lock::check_green(&lock, &run_sealed(copy, &lock.tests));
+                let runs = run_sealed_detail(copy, &lock.tests);
+                let results: Vec<RunResult> = runs.iter().map(|(r, _)| r.clone()).collect();
+                let bad = anvil_ctdd::lock::check_green(&lock, &results);
                 if !bad.is_empty() {
                     let what: Vec<_> = bad.iter().map(|v| v.subject.as_str()).collect();
                     let why = format!("sealed tests not green: {}", what.join(", "));
-                    return Err(ActionError::refusal(bad[0].kind.name(), why));
+                    let kind = bad[0].kind;
+                    // RG-253-14: `not_compiling` and `not_run` carry cargo's first error line
+                    // of the first failing test, bounded; `test_not_green` keeps today's
+                    // message, the failing test names say why.
+                    let line = runs
+                        .iter()
+                        .find(|(r, _)| r.test == bad[0].subject)
+                        .and_then(|(_, l)| l.clone());
+                    let why = match (kind, line) {
+                        (Kind::NotCompiling | Kind::NotRun, Some(line)) => {
+                            format!("{why} ({line})")
+                        }
+                        _ => why,
+                    };
+                    // RG-253-11: the refusal id is kept on the session record, so the class
+                    // `red` stays readable after the run ends.
+                    if matches!(kind, Kind::NotCompiling | Kind::NotRun | Kind::NotGreen) {
+                        let w = record(
+                            super::session::CAT,
+                            &by.id,
+                            vec![("hand_over_refused", kind.name().to_string())],
+                        );
+                        ctx.store.apply(&w).await.map_err(map_apply)?;
+                    }
+                    return Err(ActionError::refusal(kind.name(), why));
                 }
             }
         }
@@ -4036,7 +4138,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let why = format!("a session of {name} predates the attempt count: end it first");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }
-            if mine().any(|(r, _)| r.attempt == Some(attempt)) {
+            // One session per attempt: a session of the current attempt holds it, unless
+            // the work item is delegated and the session has ended — under a delegation an
+            // ended session of the attempt is continued by a `continue` push (RG-252-8),
+            // never by a new launch, and its kept class feeds the failed passes (RG-253-12).
+            if mine().any(|(r, _)| {
+                r.attempt == Some(attempt)
+                    && !(st.rec.delegated() && matches!(r.lifecycle(), Lifecycle::Ended(_)))
+            }) {
                 let why = format!("attempt {attempt} of {name}{HAS_SESSION}");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }

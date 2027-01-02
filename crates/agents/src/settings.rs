@@ -3,6 +3,62 @@
 
 use anvil_core::{Value, decode};
 
+use crate::provider::Provider;
+
+/// The providers a project's code may be sent to (ST-253 RG-253-8): the pilot's setting,
+/// record `settings` keyed `key::scoped(project, "providers")`, field `allowed`. Not set:
+/// as today, both allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AllowedProviders {
+    pub claude: bool,
+    pub vibe: bool,
+}
+
+impl Default for AllowedProviders {
+    fn default() -> Self {
+        Self {
+            claude: true,
+            vibe: true,
+        }
+    }
+}
+
+impl AllowedProviders {
+    /// From the stored canonical-JSON list of provider words; an absent or invalid value
+    /// reads as both allowed (RG-253-8).
+    pub fn from_text(text: Option<&str>) -> Self {
+        let Some(t) = text else {
+            return Self::default();
+        };
+        let Some(Value::List(items)) = decode(t) else {
+            return Self::default();
+        };
+        let mut out = Self {
+            claude: false,
+            vibe: false,
+        };
+        for v in items {
+            let Value::Str(word) = v else {
+                return Self::default();
+            };
+            match word.as_str() {
+                "claude" if !out.claude => out.claude = true,
+                "vibe" if !out.vibe => out.vibe = true,
+                _ => return Self::default(),
+            }
+        }
+        out
+    }
+
+    /// Whether the project's code may go to `p` (RG-253-8).
+    pub fn allows(&self, p: Provider) -> bool {
+        match p {
+            Provider::ClaudeCode => self.claude,
+            Provider::Vibe => self.vibe,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
     pub critical_targets: Vec<String>,
@@ -142,5 +198,42 @@ mod tests {
                 (4, 30_000, false)
             );
         }
+    }
+}
+
+// At the top level of the file, not inside `mod tests`: the seal attributes a run by the
+// test's last name segment, and an inline module would prefix the symbol (`tests::`).
+#[cfg(test)]
+// CTDD: RG-253-8
+#[test]
+fn allowed_providers_read_the_stored_list_and_fail_open_on_anything_else() {
+    // not set: as today, both allowed
+    let d = AllowedProviders::from_text(None);
+    assert!(d.allows(Provider::ClaudeCode) && d.allows(Provider::Vibe));
+    // a stored list bounds the project to its words
+    let only_claude = AllowedProviders::from_text(Some("[\"claude\"]"));
+    assert!(only_claude.allows(Provider::ClaudeCode));
+    assert!(!only_claude.allows(Provider::Vibe), "vibe is not allowed");
+    let only_vibe = AllowedProviders::from_text(Some("[\"vibe\"]"));
+    assert!(!only_vibe.allows(Provider::ClaudeCode));
+    assert!(only_vibe.allows(Provider::Vibe));
+    let both = AllowedProviders::from_text(Some("[\"claude\",\"vibe\"]"));
+    assert!(both.allows(Provider::ClaudeCode) && both.allows(Provider::Vibe));
+    // empty allowed: no provider is allowed
+    let none = AllowedProviders::from_text(Some("[]"));
+    assert!(!none.allows(Provider::ClaudeCode) && !none.allows(Provider::Vibe));
+    // an absent or invalid value reads as both allowed
+    for bad in [
+        "not json",
+        "{\"claude\":true}",
+        "[\"claude\",\"x\"]",
+        "[\"claude\",\"claude\"]",
+        "42",
+    ] {
+        let a = AllowedProviders::from_text(Some(bad));
+        assert!(
+            a.allows(Provider::ClaudeCode) && a.allows(Provider::Vibe),
+            "{bad:?} reads as both allowed"
+        );
     }
 }

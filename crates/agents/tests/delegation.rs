@@ -8,7 +8,9 @@ use anvil_agents::chantier::{
     Actor, Alert, Applied, Call, Chantier, End, Entry, PilotEvent, Said, Spec, State, Step,
     Submission, Submitter, builtin_full, builtin_light,
 };
-use anvil_agents::delegation::{After, Continued, after_run, continue_key, continue_run};
+use anvil_agents::delegation::{
+    After, Class, Continued, after_run, classify, continue_key, continue_run, needed_denial,
+};
 use anvil_agents::machine::owed_launch;
 use anvil_agents::provider::RunEnd;
 use anvil_agents::refusal::*;
@@ -847,7 +849,15 @@ fn the_skeleton_starts_on_the_latest_handover_by_sheet_da_or_skeleton() {
 #[test]
 fn row_1_a_working_run_changes_nothing() {
     assert_eq!(
-        after_run(RunEnd::Working, Continued::default(), false, false, false),
+        after_run(
+            RunEnd::Working,
+            Continued::default(),
+            false,
+            false,
+            false,
+            false,
+            Class::Unknown,
+        ),
         After::Nothing
     );
     assert_eq!(
@@ -859,13 +869,23 @@ fn row_1_a_working_run_changes_nothing() {
             },
             true,
             false,
-            false
+            false,
+            false,
+            Class::Unknown,
         ),
         After::Nothing
     );
     // contrast, red against the neutral stub: an ended run continues
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), false, false, false),
+        after_run(
+            RunEnd::Finished,
+            Continued::default(),
+            false,
+            false,
+            false,
+            false,
+            Class::Unknown,
+        ),
         After::Continue
     );
 }
@@ -874,17 +894,41 @@ fn row_1_a_working_run_changes_nothing() {
 #[test]
 fn row_2_a_waiting_question_or_push_changes_nothing() {
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), false, true, false),
+        after_run(
+            RunEnd::Finished,
+            Continued::default(),
+            false,
+            true,
+            false,
+            false,
+            Class::Unknown,
+        ),
         After::Nothing
     );
     // waiting precedes the pilot's stop and the quota
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), true, true, false),
+        after_run(
+            RunEnd::Quota,
+            Continued::default(),
+            true,
+            true,
+            false,
+            false,
+            Class::Quota,
+        ),
         After::Nothing
     );
     // contrast, red: the same run with nothing waiting holds
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), true, false, false),
+        after_run(
+            RunEnd::Quota,
+            Continued::default(),
+            true,
+            false,
+            false,
+            false,
+            Class::Quota,
+        ),
         After::Hold("stopped")
     );
 }
@@ -893,12 +937,28 @@ fn row_2_a_waiting_question_or_push_changes_nothing() {
 #[test]
 fn row_3_a_run_stopped_by_the_pilot_holds() {
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), true, false, false),
+        after_run(
+            RunEnd::Finished,
+            Continued::default(),
+            true,
+            false,
+            false,
+            false,
+            Class::Unknown,
+        ),
         After::Hold("stopped")
     );
     // the stop precedes the quota row
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), true, false, false),
+        after_run(
+            RunEnd::Quota,
+            Continued::default(),
+            true,
+            false,
+            false,
+            false,
+            Class::Quota,
+        ),
         After::Hold("stopped")
     );
 }
@@ -907,7 +967,15 @@ fn row_3_a_run_stopped_by_the_pilot_holds() {
 #[test]
 fn row_4_a_quota_run_holds() {
     assert_eq!(
-        after_run(RunEnd::Quota, Continued::default(), false, false, false),
+        after_run(
+            RunEnd::Quota,
+            Continued::default(),
+            false,
+            false,
+            false,
+            false,
+            Class::Quota,
+        ),
         After::Hold("quota")
     );
     // the quota precedes the runs row
@@ -920,7 +988,9 @@ fn row_4_a_quota_run_holds() {
             },
             false,
             false,
-            false
+            false,
+            false,
+            Class::Quota,
         ),
         After::Hold("quota")
     );
@@ -936,6 +1006,8 @@ fn row_5_two_continuations_or_a_lost_last_one_hold() {
             false,
             false,
             false,
+            false,
+            Class::Unknown,
         )
     };
     assert_eq!(
@@ -961,7 +1033,15 @@ fn row_6_the_ended_runs_continue() {
         RunEnd::Undetermined,
     ] {
         assert_eq!(
-            after_run(end, Continued::default(), false, false, false),
+            after_run(
+                end,
+                Continued::default(),
+                false,
+                false,
+                false,
+                false,
+                Class::Unknown,
+            ),
             After::Continue,
             "{end:?}"
         );
@@ -1316,15 +1396,33 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
             stopped,
             false,
             true,
+            false,
+            Class::Unknown,
         )
     };
     // working or waiting still changes nothing, whatever the budget
     assert_eq!(
-        after_run(RunEnd::Working, Continued::default(), false, false, true),
+        after_run(
+            RunEnd::Working,
+            Continued::default(),
+            false,
+            false,
+            true,
+            false,
+            Class::Unknown,
+        ),
         After::Nothing
     );
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), false, true, true),
+        after_run(
+            RunEnd::Finished,
+            Continued::default(),
+            false,
+            true,
+            true,
+            false,
+            Class::Unknown,
+        ),
         After::Nothing
     );
     // the pilot's stop and the quota precede the budget
@@ -1335,7 +1433,15 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
     assert_eq!(spent(RunEnd::Finished, false, 2), After::Hold("budget"));
     // not spent: the old rows hold unchanged
     assert_eq!(
-        after_run(RunEnd::Finished, Continued::default(), false, false, false),
+        after_run(
+            RunEnd::Finished,
+            Continued::default(),
+            false,
+            false,
+            false,
+            false,
+            Class::Unknown,
+        ),
         After::Continue
     );
     assert_eq!(
@@ -1347,8 +1453,240 @@ fn row_7_a_spent_budget_holds_after_the_quota_row() {
             },
             false,
             false,
-            false
+            false,
+            false,
+            Class::Unknown,
         ),
         After::Hold("runs")
+    );
+}
+
+// ---- RG-253-11: the class of an ended run ----
+
+// CTDD: RG-253-11
+#[test]
+fn classify_reads_its_rows_in_order() {
+    use Class::*;
+    // the end words alone
+    assert_eq!(classify(RunEnd::Failed, &[], None), Transport);
+    assert_eq!(classify(RunEnd::Quota, &[], None), Quota);
+    assert_eq!(classify(RunEnd::Budget, &[], None), Budget);
+    assert_eq!(classify(RunEnd::Finished, &[], None), Reasoning);
+    // what the report cannot tell never escalates
+    for end in [RunEnd::Interrupted, RunEnd::Undetermined, RunEnd::Working] {
+        assert_eq!(classify(end, &[], None), Unknown, "{end:?}");
+    }
+    // a needed denial outranks every end word (da A5: an end Failed with a denial)
+    let denial =
+        vec!["Tool call denied: mcp__anvil__agents_chantier_submit (needs approval)".to_string()];
+    assert_eq!(classify(RunEnd::Failed, &denial, None), Permission);
+    assert_eq!(classify(RunEnd::Quota, &denial, None), Permission);
+    assert_eq!(classify(RunEnd::Finished, &denial, None), Permission);
+    // a denied shell call changes nothing
+    let shell = vec![
+        "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)"
+            .to_string(),
+    ];
+    assert_eq!(classify(RunEnd::Failed, &shell, None), Transport);
+    assert_eq!(classify(RunEnd::Finished, &shell, None), Reasoning);
+    // a hand-over refused for a sealed test reads Red before the end words
+    // (da A5: an end Quota with a refused hand-over)
+    for id in ["not_compiling", "not_run", "test_not_green"] {
+        assert_eq!(classify(RunEnd::Finished, &[], Some(id)), Red, "{id}");
+        assert_eq!(classify(RunEnd::Quota, &[], Some(id)), Red, "{id}");
+        assert_eq!(classify(RunEnd::Failed, &[], Some(id)), Red, "{id}");
+    }
+    // another refusal id is not a sealed-test refusal
+    assert_eq!(
+        classify(RunEnd::Finished, &[], Some("copy_not_clean")),
+        Reasoning
+    );
+    // the pinned order: a needed denial outranks the refused hand-over
+    assert_eq!(
+        classify(RunEnd::Finished, &denial, Some("not_compiling")),
+        Permission
+    );
+}
+
+// CTDD: RG-253-11
+#[test]
+fn needed_denial_reads_only_an_anvil_action_or_a_file_write() {
+    for (text, want) in [
+        (
+            "Tool call denied: mcp__anvil__agents_chantier_submit (needs approval)",
+            true,
+        ),
+        (
+            "Tool call denied: mcp_anvil.agents_gesture_decide (needs approval)",
+            true,
+        ),
+        ("Tool call denied: write_file (needs approval)", true),
+        ("Tool call denied: edit (needs approval)", true),
+        (
+            "Tool call denied: file_system.write_file (needs approval)",
+            true,
+        ),
+        (
+            "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)",
+            false,
+        ),
+        ("Tool call denied: bash (grep)", false),
+        ("Tool call denied: grep (needs approval)", false),
+        ("Tool call denied: credited (needs approval)", false),
+        ("Tool call denied: four", false),
+    ] {
+        assert_eq!(needed_denial(text), want, "{text}");
+    }
+}
+
+/// Green against the stub: the class words are plumbing (RG-253-11, RG-253-12).
+#[test]
+fn the_class_words_roundtrip_and_an_absent_word_reads_unknown() {
+    for c in [
+        Class::Transport,
+        Class::Quota,
+        Class::Permission,
+        Class::Budget,
+        Class::Red,
+        Class::Reasoning,
+        Class::Unknown,
+    ] {
+        assert_eq!(Class::parse(c.as_str()), c);
+    }
+    assert_eq!(Class::parse(""), Class::Unknown);
+    assert_eq!(Class::parse("mystery"), Class::Unknown);
+}
+
+// ---- RG-253-12: what follows each class ----
+
+// CTDD: RG-253-12
+#[test]
+fn the_class_rows_of_after_run() {
+    let run = |end: RunEnd, spent: bool, sent: u32, class: Class| {
+        after_run(
+            end,
+            Continued {
+                sent,
+                last_lost: false,
+            },
+            false,
+            false,
+            spent,
+            false,
+            class,
+        )
+    };
+    // a needed denial holds permission, whatever the end word
+    assert_eq!(
+        run(RunEnd::Finished, false, 0, Class::Permission),
+        After::Hold("permission")
+    );
+    assert_eq!(
+        run(RunEnd::Failed, false, 0, Class::Permission),
+        After::Hold("permission")
+    );
+    // permission outranks the quota end and the spent budget
+    assert_eq!(
+        run(RunEnd::Quota, false, 0, Class::Permission),
+        After::Hold("permission")
+    );
+    assert_eq!(
+        run(RunEnd::Finished, true, 0, Class::Permission),
+        After::Hold("permission")
+    );
+    // the pilot's stop still precedes everything
+    assert_eq!(
+        after_run(
+            RunEnd::Finished,
+            Continued::default(),
+            true,
+            false,
+            false,
+            false,
+            Class::Permission,
+        ),
+        After::Hold("stopped")
+    );
+    // class Budget continues bounded: no row of its own; only a spent item budget holds budget
+    assert_eq!(
+        run(RunEnd::Budget, false, 0, Class::Budget),
+        After::Continue
+    );
+    assert_eq!(
+        run(RunEnd::Budget, false, 2, Class::Budget),
+        After::Hold("runs")
+    );
+    assert_eq!(
+        run(RunEnd::Budget, true, 0, Class::Budget),
+        After::Hold("budget")
+    );
+    // transport and reasoning continue here; they count towards the next tier elsewhere
+    assert_eq!(
+        run(RunEnd::Failed, false, 0, Class::Transport),
+        After::Continue
+    );
+    assert_eq!(
+        run(RunEnd::Finished, false, 0, Class::Reasoning),
+        After::Continue
+    );
+    // unknown never holds by itself
+    assert_eq!(
+        run(RunEnd::Interrupted, false, 0, Class::Unknown),
+        After::Continue
+    );
+}
+
+// ---- RG-253-13: the ended session waiting for an answer ----
+
+// CTDD: RG-253-13
+#[test]
+fn the_question_row_of_after_run() {
+    let wait = |spent: bool, sent: u32, pending: bool, class: Class| {
+        after_run(
+            RunEnd::Finished,
+            Continued {
+                sent,
+                last_lost: false,
+            },
+            false,
+            pending,
+            spent,
+            true,
+            class,
+        )
+    };
+    // a decision request waiting for the pilot's answer holds question
+    assert_eq!(
+        wait(false, 0, false, Class::Reasoning),
+        After::Hold("question")
+    );
+    // the question precedes the runs row
+    assert_eq!(
+        wait(false, 2, false, Class::Reasoning),
+        After::Hold("question")
+    );
+    // the spent budget precedes the question
+    assert_eq!(
+        wait(true, 0, false, Class::Reasoning),
+        After::Hold("budget")
+    );
+    // a push already pending still changes nothing, whatever the question
+    assert_eq!(wait(false, 0, true, Class::Reasoning), After::Nothing);
+    // the stop and the class rows precede the question
+    assert_eq!(
+        after_run(
+            RunEnd::Finished,
+            Continued::default(),
+            true,
+            false,
+            false,
+            true,
+            Class::Reasoning,
+        ),
+        After::Hold("stopped")
+    );
+    assert_eq!(
+        wait(false, 0, false, Class::Permission),
+        After::Hold("permission")
     );
 }

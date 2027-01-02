@@ -58,6 +58,12 @@ name = "lease"
 name = "pilot"
 
 [[test]]
+name = "router"
+
+[[test]]
+name = "session"
+
+[[test]]
 name = "session_lifecycle"
 
 [[test]]

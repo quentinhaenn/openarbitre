@@ -34,8 +34,8 @@ N=$((N+1))
 echo "$N" > "$SCRATCH/count"
 echo "$$" > "$SCRATCH/pids/$N.pid"
 cp "$SCRATCH/sessions/s-1/vibe/state.json" "$SCRATCH/state-$N.json" 2>/dev/null || true
-printf '%s\n' "$@" > "$SCRATCH/args-$N.txt"
-env > "$SCRATCH/env-$N.txt"
+printf '%s\n' "$@" > "$SCRATCH/args.tmp" && mv "$SCRATCH/args.tmp" "$SCRATCH/args-$N.txt"
+env > "$SCRATCH/env.tmp" && mv "$SCRATCH/env.tmp" "$SCRATCH/env-$N.txt"
 UUID=''; OUTDIR=''; MODEL=''; PROMPT_FILE=''; RESUME=0
 while [ $# -gt 0 ]; do
   case "$1" in
