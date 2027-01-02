@@ -372,14 +372,14 @@ pub fn default_machine() -> Box<dyn Machine> {
     Box::new(SysMachine)
 }
 
-/// The one adapter that reads the facts of the machine (RG-254-20, da A2). macOS reads `hw.memsize` (sysctl) for the total memory,
-/// `getloadavg` with `hw.ncpu` for the load per core, `statvfs` on the data volume for the
-/// free disk and `kern.memorystatus_vm_pressure_level` for the memory pressure; Linux reads
-/// `/proc/meminfo`, `getloadavg` with the processor count, `statvfs` and
-/// `/proc/pressure/memory`, normalized to normal/high/critical with the named thresholds
-/// below (Linux offers no ready-made level). A source that cannot be read yields an unknown
-/// fact, which never blocks a start. No daemon, no new dependency: the existing
-/// reconciliation tick is the only poll.
+/// The one adapter that reads the facts of the machine (RG-254-20, da A2). macOS reads `hw.memsize`
+/// (sysctl) for the total memory, `getloadavg` with `hw.ncpu` for the load per core, `statvfs` on
+/// the data volume for the free disk and `kern.memorystatus_vm_pressure_level` for the memory
+/// pressure; Linux reads `/proc/meminfo`, `getloadavg` with the processor count, `statvfs` and
+/// `/proc/pressure/memory`, normalized to normal/high/critical with the named thresholds below
+/// (Linux offers no ready-made level). A source that cannot be read yields an unknown fact, which
+/// never blocks a start. No daemon, no new dependency: the existing reconciliation tick is the only
+/// poll.
 pub struct SysMachine;
 
 impl Machine for SysMachine {

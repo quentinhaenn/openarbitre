@@ -180,6 +180,12 @@ fn mandate(phase: &str, intent: &str, story: &str) -> String {
         "review" => "Read only, commit nothing. Check the diff against the sheet and the challenge, that the tests really fail when the code is wrong; write findings with file and line.\n",
         _ => "",
     });
+    // RG-252-11: the phases that write say where scratch files go and that none may be deleted
+    if matches!(phase, "sheet" | "skeleton" | "code") {
+        m.push_str(
+            "Put scratch files under target/, which git ignores: you may not delete a file.\n",
+        );
+    }
     // RG-252-11: sheet, skeleton and code commit before the hand-over; da and review read only
     let hand_over = match phase {
         "sheet" | "skeleton" | "code" => "commit, then hand over with agents.chantier.submit",

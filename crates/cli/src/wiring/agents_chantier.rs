@@ -2625,15 +2625,20 @@ async fn sealed_lane_lanes<S: Store>(ctx: &Context<'_, S>) -> Result<usize, Acti
     .turn_lanes)
 }
 
-/// Whether `copy` has uncommitted or untracked files, ignored files excepted (RG-252-6).
-/// A git failure is a refusal, never "clean".
-pub(super) fn copy_dirty(copy: &Path) -> Result<bool, ActionError> {
+/// The first 5 uncommitted or untracked paths of `copy`, as `git status --porcelain` gives them,
+/// ignored files excepted (RG-252-6); empty when clean. A git failure is a refusal, never "clean".
+pub(super) fn dirty_paths(copy: &Path) -> Result<Vec<String>, ActionError> {
     let out = std::process::Command::new("git")
         .current_dir(copy)
         .args(["status", "--porcelain"])
         .output();
     match out {
-        Ok(o) if o.status.success() => Ok(!o.stdout.is_empty()),
+        Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .filter_map(|l| l.get(3..))
+            .take(5)
+            .map(str::to_string)
+            .collect()),
         _ => Err(precheck_failed(
             "the copy's state cannot be read: git status failed".into(),
         )),
@@ -4034,8 +4039,17 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         // RG-252-6: a skeleton or code submit refuses a copy with uncommitted or untracked
         // files, ignored files excepted.
-        if phase != "sheet" && copy_dirty(copy)? {
-            let why = format!("{}: uncommitted or untracked files", by.copy);
+        let dirty = if phase == "sheet" {
+            Vec::new()
+        } else {
+            dirty_paths(copy)?
+        };
+        if !dirty.is_empty() {
+            let why = format!(
+                "{}: uncommitted or untracked files: {}; commit them, or take a scratch file away with `git add <path>` then `git rm -f <path>`",
+                by.copy,
+                dirty.join(", ")
+            );
             return Err(ActionError::refusal(COPY_NOT_CLEAN, why));
         }
         // ST-254 RG-254-3 (T-5 option a): the sealed run of a hand-over takes a turn — the
