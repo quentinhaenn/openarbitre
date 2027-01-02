@@ -579,6 +579,10 @@ fn a_write_of_this_handle_or_of_another_is_read_at_once() {
     ready(other.apply_local(1000, &[lc("a", "5")])).unwrap();
     assert_eq!(value_of(&store, "a"), b"5");
     assert_eq!(value_of(&other, "a"), b"5");
+    // reading another category first must not keep the old answer of this one
+    ready(store.apply_local(1000, &[lc("a", "6")])).unwrap();
+    assert_eq!(ready(store.records("m", "other")).unwrap(), vec![]);
+    assert_eq!(value_of(&store, "a"), b"6");
     let _ = std::fs::remove_dir_all(dir);
 }
 

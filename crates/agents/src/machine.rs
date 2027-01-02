@@ -67,25 +67,30 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
         return None;
     }
     let start_at = (c.attempt() as usize).checked_sub(1)?;
-    let start = c.history.get(start_at)?;
+    let entries = c.history.get(..=start_at)?;
     let role = phase.roles.first()?.clone();
-    // RG-252-11: a note not written by the pilot is the one of the session that submitted
-    // last before the entry that opened this attempt
-    let note = matches!(start.kind.as_str(), "resumed" | "reopened")
-        .then_some((start.note.as_str(), start.by.as_str()))
-        .filter(|(n, _)| !n.is_empty())
-        .map(|(n, by)| {
-            let of = if by == "pilot" {
-                None
-            } else {
-                c.history[..start_at]
-                    .iter()
-                    .rev()
-                    .find(|e| e.kind == "submitted")
-                    .map(|e| e.by.as_str())
-            };
-            (n, by, of)
-        });
+    // RG-252-11: the latest note of this attempt; a note not written by the pilot is the one of
+    // the session that submitted last before that entry
+    let noted = entries
+        .iter()
+        .enumerate()
+        .rev()
+        .take_while(|(_, e)| e.kind != "submitted")
+        .find(|(_, e)| matches!(e.kind.as_str(), "resumed" | "reopened") && !e.note.is_empty())
+        .map(|(at, _)| at);
+    let note = noted.map(|at| {
+        let (n, by) = (c.history[at].note.as_str(), c.history[at].by.as_str());
+        let of = if by == "pilot" {
+            None
+        } else {
+            c.history[..at]
+                .iter()
+                .rev()
+                .find(|e| e.kind == "submitted")
+                .map(|e| e.by.as_str())
+        };
+        (n, by, of)
+    });
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
     // the documents handed over so far (ST-197 RG-197-25)
     let done = |k: &str| c.submitter(k).is_some() && c.phases.iter().any(|p| p.name == k);

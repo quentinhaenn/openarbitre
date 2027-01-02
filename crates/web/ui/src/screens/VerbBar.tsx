@@ -1,8 +1,9 @@
 // The served gestures of one row, sent through `sendVerb` only (docs/contract/ST-217.md, `VerbRow`).
 import { useEffect, useRef, useState } from 'react'
 import { pausedLine, confirmWords, groupVerbs, reasonWords, sendVerb, stillServed, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
+import { budgetInput } from '../agentSettings.ts'
 import { clearIf } from '../card.ts'
-import { NOTE_MAX, NOTHING_SENT } from '../progress.ts'
+import { NOTE_MAX, NOTHING_SENT, refusalLine } from '../progress.ts'
 import { href } from '../route.ts'
 import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
@@ -18,6 +19,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
   const noted = useRef('') // the gesture the note was typed for
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<Sent | null>(null)
+  const [tokens, setTokens] = useState('')
   const opener = useRef<HTMLButtonElement | null>(null)
   const { main, more, off } = groupVerbs(verbs)
   const paused = pausedLine(st.conn, fixture)
@@ -34,11 +36,24 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
     const out = fixture
       ? { ok: false, text: 'Fixture: nothing was sent.' }
       : await sendVerb((name, input) => st.runInWindow(name, input, `Open the Touch ID window to ${v.label.toLowerCase()}: ${what}.`), [v], v.action, { project, note, confirmed: v.confirm })
-    setBusy(false)
     if (out.ok && v.action === noted.current) setNote(clearIf(note))
+    report(out)
+  }
+  const report = (out: Sent) => {
+    setBusy(false)
     setSaid(out)
     if (out.text !== NOTHING_SENT) st.setSay(out) // the row may leave the list; the store already says why nothing left
     st.reload()
+  }
+  const budgeted = budgetInput(verbs, project, '1') !== null
+  const budget = budgetInput(verbs, project, tokens)
+  const setBudget = async () => {
+    if (!budget) return
+    setSaid(null)
+    setBusy(true)
+    const r = await st.runInWindow('agents.chantier.budget', budget, `Open the Touch ID window to set the budget: ${what}.`)
+    if (r?.ok) setTokens('')
+    report(r === null ? { ok: false, text: NOTHING_SENT } : r.ok ? { ok: true, text: 'Done: Set the budget.' } : { ok: false, text: refusalLine(r, `Refused: ${r.id}`) })
   }
   const cancel = () => {
     setOpen(null)
@@ -63,10 +78,18 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
   return (
     <div className="space-y-1 py-1">
       <div className="flex flex-wrap items-center gap-2">{main.map(button)}</div>
-      {more.length > 0 && (
+      {(more.length > 0 || budgeted) && (
         <details>
-          <summary className={SUMMARY}>More actions ({more.length})</summary>
-          <div className="flex flex-wrap items-center gap-2 pb-1">{more.map(button)}</div>
+          <summary className={SUMMARY}>More actions{more.length > 0 && ` (${more.length})`}</summary>
+          <div className="flex flex-wrap items-center gap-2 pb-1">
+            {more.map(button)}
+            {budgeted && (
+              <>
+                <input aria-label="Token budget" type="number" min={1} placeholder="Token budget" value={tokens} onChange={(e) => setTokens(e.target.value)} className={`${TARGET} w-36 rounded-md border border-line-strong px-2 text-right text-sm tabular-nums`} />
+                <Button className={WRAP} disabled={busy || !!paused || !!fixture || !budget} onClick={() => void setBudget()}>Set the budget</Button>
+              </>
+            )}
+          </div>
         </details>
       )}
       {off.length > 0 && (
@@ -90,7 +113,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
           </div>
         </div>
       )}
-      {paused && (main.length > 0 || more.length > 0 || open) && <p className="text-sm text-attention">{paused}</p>}
+      {paused && (main.length > 0 || more.length > 0 || budgeted || open) && <p className="text-sm text-attention">{paused}</p>}
       {said && <p ref={status} tabIndex={-1} role="status" className="text-sm break-words">{said.text}</p>}
     </div>
   )

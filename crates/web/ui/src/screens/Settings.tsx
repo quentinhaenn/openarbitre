@@ -10,7 +10,7 @@ import { Environments } from './Environments.tsx'
 import { availability, type GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
 import { canSave, presenceMinutesInput, readTargets, toneOf, type TargetsRead } from '../settings.ts'
-import { canDeclare, declareInput, EFFORTS, MODELS, pinsOf, rolesOf, tierInput, tiersOf, unsetInput, type Pin, type RoleRow, type TierRow } from '../agentSettings.ts'
+import { canDeclare, declareInput, EFFORTS, limitsInput, limitsOf, MODELS, pinsOf, PRESSURES, rolesOf, runLimitsInput, tierInput, tiersOf, unsetInput, type Limits, type Pin, type RoleRow, type TierRow } from '../agentSettings.ts'
 import { pref, setPref, THEMES } from '../theme.ts'
 
 const SECTIONS = [
@@ -135,6 +135,72 @@ function Tiers() {
   )
 }
 
+function RunLimits() {
+  const s = useStore()
+  const [tokens, setTokens] = useState('')
+  const [minutes, setMinutes] = useState('')
+  const input = runLimitsInput(tokens, minutes)
+  const box = 'h-8 w-32 rounded-md border border-line-strong px-2 text-right tabular-nums'
+  return (
+    <div className="flex items-center gap-2 whitespace-nowrap">
+      <input aria-label="Longest run of an agent in tokens" type="number" min={1} placeholder="unchanged" value={tokens} onChange={(e) => setTokens(e.target.value)} className={box} />
+      <span className="shrink-0 text-xs text-soft">tokens</span>
+      <input aria-label="Longest run of an agent in minutes" type="number" min={1} placeholder="unchanged" value={minutes} onChange={(e) => setMinutes(e.target.value)} className={box} />
+      <span className="shrink-0 text-xs text-soft">min</span>
+      <Button size="sm" disabled={!input} onClick={() => input && void s.setting('agents.settings.run-limits', input)}>Save</Button>
+    </div>
+  )
+}
+
+const ROOM_FIELDS = [
+  ['memoryShare', 'Memory the sessions may take together', '%'],
+  ['sessionGb', 'Memory counted for one session', 'GB'],
+  ['diskGb', 'Free disk to keep', 'GB'],
+  ['load', 'Processor load per core', 'max'],
+] as const
+
+/** The limits of the machine (`agents.machine.show`, a plain read). */
+function Room() {
+  const s = useStore()
+  const [limits, setLimits] = useState<Limits | null | undefined>()
+  const can = s.catalogue?.has('agents.settings.machine-limits') === true
+  const load = () => void read('agents.machine.show').then((r) => setLimits(limitsOf(r)))
+  useEffect(load, [])
+  const edit = (patch: Partial<Limits>) => setLimits((l) => l && { ...l, ...patch })
+  const input = limits ? limitsInput(limits) : null
+  return (
+    <Card className="overflow-hidden">
+      <div className="px-5 pt-4 pb-2">
+        <p className="font-medium">Room on the machine</p>
+        <p className="text-xs text-soft">Anvil starts no session beyond these limits; a work item then waits and starts by itself once there is room.</p>
+      </div>
+      {!can && <Unoffered what="Limits cannot be set here" action="agents.settings.machine-limits" className="px-5 py-3 text-sm text-soft" />}
+      {limits === undefined && <p className="border-t border-line px-5 py-3 text-sm text-soft">Reading the limits…</p>}
+      {limits === null && <p className="border-t border-line px-5 py-3 text-sm text-soft">The limits could not be read.</p>}
+      {limits && (
+        <>
+          {ROOM_FIELDS.map(([k, label, unit]) => (
+            <label key={k} className="flex items-center gap-3 border-t border-line px-5 py-3">
+              <span className="flex-1 font-medium">{label}</span>
+              <input inputMode="decimal" value={limits[k]} onChange={(e) => edit({ [k]: e.target.value })} className={`${SEL} w-32 text-right tabular-nums`} />
+              <span className="w-8 text-xs text-soft">{unit}</span>
+            </label>
+          ))}
+          <label className="flex items-center gap-3 border-t border-line px-5 py-3">
+            <span className="flex-1 font-medium">Worst memory pressure</span>
+            <select className={SEL} value={limits.pressure} onChange={(e) => edit({ pressure: e.target.value })}>
+              {PRESSURES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <div className="border-t border-line px-5 py-3">
+            <Button size="sm" disabled={!can || !input} onClick={() => input && void s.setting('agents.settings.machine-limits', input).then((ok) => ok && load())}>Save</Button>
+          </div>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function Agents() {
   const s = useStore()
   const [rows, setRows] = useState<RoleRow[] | null>(null)
@@ -152,8 +218,12 @@ function Agents() {
         <Field label="Sessions at the same time" effect="Above this, a new session in a chantier waits for a free slot (1 to 100). The current value cannot be read yet.">
           <Number1 label="Sessions at the same time" unit="max" min={1} max={100} onSave={(n) => void s.setting('agents.settings.session-limit', { n_sessions: n })} />
         </Field>
+        <Field label="Longest run of an agent" effect="A run is stopped at the first of the two and continued by Anvil at most twice on a delegated work item. Cached tokens count. The current values cannot be read yet.">
+          <RunLimits />
+        </Field>
       </Card>
       <Tiers />
+      <Room />
       <Card className="overflow-hidden">
         <div className="px-5 pt-4 pb-2">
           <p className="font-medium">Pinned model and thinking per role</p>

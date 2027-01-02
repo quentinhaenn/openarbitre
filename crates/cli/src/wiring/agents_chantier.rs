@@ -491,7 +491,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 named("option", "validate, resume or back-<phase>."),
                 word(
                     "note",
-                    "With resume or back-<phase>: up to 500 characters, pushed to the project's orchestrator, else to the session that handed the phase over.",
+                    "With resume or back-<phase>: up to 500 characters, read by the session that starts the phase again, and pushed to the project's orchestrator.",
                     false,
                 ),
                 word(
